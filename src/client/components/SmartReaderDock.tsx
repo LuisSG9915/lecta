@@ -81,7 +81,6 @@ export interface SmartReaderDockProps {
 
   /** Estado de Lienzo Puro (ocultar barras para lectura inmersiva) */
   isPureCanvas: boolean;
-  onExitPureCanvas: () => void;
 
   /** Presets cognitivos de 1 clic */
   activePreset: ReadingPreset;
@@ -149,7 +148,6 @@ export default function SmartReaderDock({
   coveragePct,
   onOpenGlossary,
   isPureCanvas,
-  onExitPureCanvas,
   activePreset,
   onSelectPreset,
   modeOptions,
@@ -356,7 +354,9 @@ export default function SmartReaderDock({
 
   return (
     <>
-      {/* Botón flotante discreto del Michi en Modo Lienzo Puro */}
+      {/* Botón flotante discreto del Michi en Modo Lienzo Puro. Sin gato
+          (apagado o presencia «off») no hay botón: salir es tocar el centro. */}
+      {onOpenCatCorner && (
       <div
         className={`reader-pure-canvas-cat ${isPureCanvas ? "is-visible" : ""}`}
         aria-hidden={!isPureCanvas}
@@ -364,7 +364,7 @@ export default function SmartReaderDock({
         <button
           type="button"
           className="reader-mini-cat-btn"
-          onClick={onOpenCatCorner ?? onExitPureCanvas}
+          onClick={onOpenCatCorner}
           aria-label="Abrir rincón de tu gato o salir de lienzo puro"
           title="Toca para interactuar o salir de Lienzo Puro"
           tabIndex={isPureCanvas ? 0 : -1}
@@ -378,6 +378,7 @@ export default function SmartReaderDock({
           )}
         </button>
       </div>
+      )}
 
       {/* DOCK ÚNICO INFERIOR INTELIGENTE */}
       <div

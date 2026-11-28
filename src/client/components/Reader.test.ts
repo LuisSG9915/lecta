@@ -569,7 +569,6 @@ describe("Cableado Maestro e Integración en Reader.tsx (Fase 1 y Fase 2)", () =
     const baseDockProps = {
       progressText: "Pág. 12 de 40",
       isPureCanvas: false,
-      onExitPureCanvas: vi.fn(),
       activePreset: "clean" as const,
       onSelectPreset: vi.fn(),
       onOpenAdvancedSettings: vi.fn(),
@@ -639,7 +638,6 @@ describe("Cableado Maestro e Integración en Reader.tsx (Fase 1 y Fase 2)", () =
     const baseDockProps = {
       progressText: "Pág. 12 de 40",
       isPureCanvas: false,
-      onExitPureCanvas: vi.fn(),
       activePreset: "clean" as const,
       onSelectPreset: vi.fn(),
       onOpenAdvancedSettings: vi.fn(),
@@ -1149,7 +1147,6 @@ describe("Fase 4: Pruebas de Integración End-to-End en Reader.test.ts", () => {
         h(SmartReaderDock, {
           progressText: "Pág. 10 de 50",
           isPureCanvas: false,
-          onExitPureCanvas: vi.fn(),
           activePreset: "clean",
           onSelectPreset: vi.fn(),
           onOpenAdvancedSettings: vi.fn(),

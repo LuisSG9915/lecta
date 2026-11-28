@@ -3401,7 +3401,6 @@ export default function Reader({
           prediction={prediction}
           scrollRatio={scrollRatio}
           barsShown={barsShown}
-          setBarsVisible={setBarsVisible}
           setGlossaryOpen={setGlossaryOpen}
           setSettingsTab={setSettingsTab}
           setSheet={setSheet}

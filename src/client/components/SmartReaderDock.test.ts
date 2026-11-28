@@ -49,7 +49,6 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
   const defaultProps: SmartReaderDockProps = {
     progressText: "Pág. 14 de 62 · ~4 min",
     isPureCanvas: false,
-    onExitPureCanvas: vi.fn(),
     activePreset: "clean",
     onSelectPreset: vi.fn(),
     onOpenAdvancedSettings: vi.fn(),
@@ -325,11 +324,9 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
   });
 
   it("activa Modo Lienzo Puro ocultando el dock y mostrando al michi discreto", () => {
-    const onExitPureCanvas = vi.fn();
     const onOpenCatCorner = vi.fn();
     render({
       isPureCanvas: true,
-      onExitPureCanvas,
       onOpenCatCorner,
     });
 
@@ -343,6 +340,11 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     const miniCatBtn = container.querySelector(".reader-mini-cat-btn") as HTMLButtonElement;
     act(() => miniCatBtn.click());
     expect(onOpenCatCorner).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin gato (apagado o presencia «off») el Lienzo Puro no muestra al michi", () => {
+    render({ isPureCanvas: true });
+    expect(container.querySelector(".reader-pure-canvas-cat")).toBeNull();
   });
 
   describe("Fase 3: Sugerencia Silenciosa de Neuro-Foco en SmartReaderDock", () => {

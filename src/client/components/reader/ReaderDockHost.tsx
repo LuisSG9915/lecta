@@ -38,7 +38,6 @@ export interface ReaderDockHostProps {
   prediction: SectionPrediction | null;
   scrollRatio: number;
   barsShown: boolean;
-  setBarsVisible: (visible: boolean) => void;
   setGlossaryOpen: (open: boolean) => void;
   setSettingsTab: (tab: ReaderSettingsTab) => void;
   setSheet: (sheet: "settings" | null) => void;
@@ -126,7 +125,6 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
   prediction,
   scrollRatio,
   barsShown,
-  setBarsVisible,
   setGlossaryOpen,
   setSettingsTab,
   setSheet,
@@ -191,7 +189,6 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
       coveragePct={prediction?.coveragePct ?? null}
       onOpenGlossary={() => setGlossaryOpen(true)}
       isPureCanvas={!barsShown}
-      onExitPureCanvas={() => setBarsVisible(true)}
       layout={settings.layout}
       onSelectLayout={(layout) => {
         triggerHaptic("selection");
@@ -329,7 +326,7 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
       onOpenVoiceSelector={openVoiceSelector}
       onCaptureWord={handleTtsCaptureWord}
       onStopAudio={() => stopTts("user")}
-      onOpenCatCorner={onCatTap}
+      onOpenCatCorner={companion.enabled && companion.presence !== "off" ? onCatTap : undefined}
     />
   );
 }
