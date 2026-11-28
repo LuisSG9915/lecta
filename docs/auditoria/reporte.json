@@ -1,21 +1,21 @@
 {
   "tool": "audit-investigacion",
   "version": 1,
-  "generatedAt": "2026-11-28T22:37:49.898Z",
+  "generatedAt": "2026-11-28T22:38:14.162Z",
   "root": "/Users/luis/Desarrollos Devin/lecta",
-  "commit": "fb5249570fea48a324d6fca5f6be326d05ad3a6c",
+  "commit": "a2e45e6f743ccdd24732f4fafd144f8a1f6e018f",
   "doc": "docs/estrategia-aprendizaje-2026-10-24.md",
   "registry": "docs/auditoria/claims.json",
   "online": false,
   "summary": {
     "claims": 14,
     "pass": 1,
-    "fail": 1,
-    "unverified": 12,
+    "fail": 0,
+    "unverified": 13,
     "skipped": 0,
     "refutedExpected": 0,
-    "codePass": 13,
-    "codeFail": 1,
+    "codePass": 14,
+    "codeFail": 0,
     "referencePass": 0,
     "referenceUnverified": 32,
     "referenceFail": 0,
@@ -851,7 +851,7 @@
       "title": "Sin calificación implícita por velocidad y un solo registro por ejercicio",
       "statement": "La calificación por tiempo (≤ 650 ms/carácter ⇒ Easy) ya no existe en el código, y el cierre de capítulo ocurre igual en modo scroll y en modo páginas.",
       "section": "H6",
-      "status": "FAIL",
+      "status": "UNVERIFIED",
       "auditVerdict": {
         "status": "SOSTENIDA",
         "date": "2026-10-26",
@@ -861,7 +861,7 @@
           "src/client/hooks/useReaderNavigation.ts:225-295"
         ]
       },
-      "codeStatus": "FAIL",
+      "codeStatus": "PASS",
       "refStatus": "UNVERIFIED",
       "checks": [
         {
@@ -878,16 +878,12 @@
         },
         {
           "kind": "code-anchor",
-          "status": "FAIL",
-          "detail": "src/client/hooks/useReaderNavigation.ts:240-242 no contiene /const completeChapterTo/",
+          "status": "PASS",
+          "detail": "src/client/hooks/useReaderNavigation.ts:244 coincide con /const completeChapterTo/",
           "observed": {
             "file": "src/client/hooks/useReaderNavigation.ts",
-            "asked": 241,
-            "excerpt": [
-              "240:   // Cierre de capítulo: lo comparten el paso de página (modo `pages`)",
-              "241:   // y el enlace «Siguiente» del final del texto (modo `scroll`), para",
-              "242:   // que el lector reciba el mismo cierre y la misma consolidación en"
-            ]
+            "line": 244,
+            "text": "const completeChapterTo = useCallback("
           }
         },
         {
@@ -1723,5 +1719,5 @@
       }
     }
   ],
-  "verdict": "FAIL"
+  "verdict": "PASS_WITH_UNVERIFIED"
 }

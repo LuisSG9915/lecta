@@ -433,7 +433,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReaderNavigation.ts",
-          "line": 241,
+          "line": 244,
           "window": 1,
           "expect": "const completeChapterTo",
           "why": "el cierre de capítulo es compartido por scroll y páginas"

@@ -1,12 +1,12 @@
 # Reporte de auditoría — estrategia de aprendizaje de Lecta
 
-Generado: 2026-11-28T22:37:49.898Z
+Generado: 2026-11-28T22:38:14.162Z
 Documento auditado: `docs/estrategia-aprendizaje-2026-10-24.md`
 Registro: `docs/auditoria/claims.json`
-Commit: `fb5249570fea48a324d6fca5f6be326d05ad3a6c`
+Commit: `a2e45e6f743ccdd24732f4fafd144f8a1f6e018f`
 Red: no (solo forma de las referencias)
 
-**Veredicto: FAIL** — 1 afirmaciones aprobadas, 1 refutadas, 0 refutadas por auditoría, 12 sin verificar, 0 comprobaciones omitidas.
+**Veredicto: PASS_WITH_UNVERIFIED** — 1 afirmaciones aprobadas, 0 refutadas, 0 refutadas por auditoría, 13 sin verificar, 0 comprobaciones omitidas.
 
 ## Afirmaciones
 
@@ -218,11 +218,11 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - ⚠️ **UNVERIFIED** · referencia adesope2017: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":"10.3102/0034654316689306","url":null}`
 
-### ❌ H6-implicito-tiempo — Sin calificación implícita por velocidad y un solo registro por ejercicio
+### ⚠️ H6-implicito-tiempo — Sin calificación implícita por velocidad y un solo registro por ejercicio
 
 > La calificación por tiempo (≤ 650 ms/carácter ⇒ Easy) ya no existe en el código, y el cierre de capítulo ocurre igual en modo scroll y en modo páginas.
 
-Código: **FAIL** · Referencias: **UNVERIFIED**
+Código: **PASS** · Referencias: **UNVERIFIED**
 
 **Veredicto de auditoría (2026-10-26): SOSTENIDA** — La velocidad como proxy de dominio se eliminó en vez de conectarse, y el doble registro de repasos en el Cuaderno se corrigió: un ejercicio, un evento.
 - evidencia: `src/client/lib/practice.ts:535-555`
@@ -230,8 +230,8 @@ Código: **FAIL** · Referencias: **UNVERIFIED**
 
 - ✅ **PASS** · doc-mention: el documento contiene «Sin calificación implícita por velocidad»
 - ✅ **PASS** · code-absent: /computeImplicitFsrsGrade|msPerChar <= 650/ no aparece en src/client/lib/practice.ts
-- ❌ **FAIL** · code-anchor: src/client/hooks/useReaderNavigation.ts:240-242 no contiene /const completeChapterTo/
-  - observado: `{"file":"src/client/hooks/useReaderNavigation.ts","asked":241,"excerpt":["240:   // Cierre de capítulo: lo comparten el paso de página (modo `pages`)","241:   // y el enlace «Siguiente» del final del texto (modo `scroll`), para","242:   // que el lector reciba el mismo cierre y la misma consolidación en"]}`
+- ✅ **PASS** · code-anchor: src/client/hooks/useReaderNavigation.ts:244 coincide con /const completeChapterTo/
+  - observado: `{"file":"src/client/hooks/useReaderNavigation.ts","line":244,"text":"const completeChapterTo = useCallback("}`
 - ✅ **PASS** · code-anchor: src/client/hooks/useReviewSession.ts:713 coincide con /await grade\(item, wrongs/
   - observado: `{"file":"src/client/hooks/useReviewSession.ts","line":713,"text":"const saved = await grade(item, wrongs ? EXERCISE_RATING.wrong : EXERCISE_RATING.correct);"}`
 - ⚠️ **UNVERIFIED** · referencia rowland2014: forma válida; sin red no se resuelven metadatos (usar --online)
