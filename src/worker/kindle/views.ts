@@ -1461,7 +1461,9 @@ export function renderReaderView(options: {
     tocUrl,
   } = options;
 
-  const querySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}`;
+  // Con `font` (como renderQuerySuffix en routes.ts): sin él, una letra elegida en «Aa»
+  // se perdía al pasar página. `invert` no hace falta: viaja en la cookie lecta_k_invert.
+  const querySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(fontFamily)}`;
   const cleanPageUrl = `/k/read/${encodeURIComponent(bookHash)}?section=${sectionIndex}&page=${pageIndex}${querySuffix}`;
 
   const prevUrl =

@@ -284,6 +284,13 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
       expect(html).toContain("display: none;");
     });
 
+    it("los enlaces de página conservan la tipografía elegida", () => {
+      const html = renderReaderView({ ...baseProps, pageIndex: 1, fontFamily: "opendyslexic" });
+      const pageLinks = [...html.matchAll(/href="(\/k\/read\/hash-kindle-1\?section=0&(?:amp;)?page=[02][^"]*)"/g)].map((m) => m[1]);
+      expect(pageLinks.length).toBeGreaterThan(0);
+      for (const href of pageLinks) expect(href).toMatch(/font=opendyslexic/);
+    });
+
     it("no inyecta bloques de vocabulario ni notas por página para asegurar 100% Zero-Scroll", () => {
       const html = renderReaderView(baseProps);
       expect(html).not.toContain("cat-notes-box");
