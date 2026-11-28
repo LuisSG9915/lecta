@@ -11,7 +11,6 @@ import {
   formatElapsedMinutes,
 } from "../lib/deep-reading";
 import { toggleFullscreen } from "../lib/fullscreen";
-import { playCompanionSound } from "../lib/companion-audio";
 import { triggerHaptic } from "../lib/deep-reading";
 
 export type UseReaderDeepReadingCycleResult = UseReaderDeepReadingResult & {
@@ -47,8 +46,9 @@ export function useReaderDeepReadingCycle({
       }
       await toggleFullscreen(false);
 
+      // Sin ronroneo: el sonido del gato es solo al abrir su hoja o acariciarlo
+      // (lo que promete «Sonido del gato» en Cuenta).
       if (natural) {
-        playCompanionSound("purr");
         triggerHaptic("success");
       } else {
         triggerHaptic("light");

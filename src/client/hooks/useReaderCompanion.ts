@@ -6,7 +6,6 @@ import type { CompanionContextValue } from "../components/CompanionProvider";
 import type { CompanionMachine, CompanionSignal, CompanionState } from "../lib/companion-state";
 import { initialCompanion, reduceCompanion } from "../lib/companion-state";
 import { isReaderIdleSleepy } from "../lib/focus-telemetry";
-import { playCompanionSound } from "../lib/companion-audio";
 import { useReaderPresence } from "../lib/reader-presence";
 
 type ReaderState = "idle" | "opening" | "ready" | "error";
@@ -141,9 +140,6 @@ export function useReaderCompanion({
         full.kind === "fatigue_detected"
       )
         presenceReact();
-      if (full.kind === "goal_completed") {
-        playCompanionSound("purr");
-      }
     },
     [presenceReact],
   );
