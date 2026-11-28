@@ -282,6 +282,12 @@ function swManifest(): Plugin {
           // Las voces de Kitten (/tts/) son una descarga opcional con la voz neural
           // (3,2 MB): precachearlas se las bajaría a quien nunca la activó.
           if (path.indexOf("/tts/") === 0) continue;
+          // Diccionarios (/dict/, ~18 MB con versiones viejas): el cliente los baja
+          // al abrir un libro y los guarda en IndexedDB; el SW tampoco los recachea.
+          // /fonts/ son del portal Kindle (la app usa las de /assets/) y
+          // /README.md no lo pide nadie en runtime.
+          if (path.indexOf("/dict/") === 0 || path.indexOf("/fonts/") === 0) continue;
+          if (path === "/README.md") continue;
           // La landing (/inicio/) y el escáner público (/nivel/) no son parte de la app: no se precachean.
           if (path.indexOf("/inicio/") === 0) continue;
           if (path.indexOf("/nivel/") === 0 || path === "/nivel.html") continue;
