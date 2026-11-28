@@ -1329,6 +1329,7 @@ export default function Reader({
   // Aviso de récord mensual de lectura — extraído a useReaderLongestToast (B7).
   useReaderLongestToast({
     state,
+    isDeepReading,
     signalCompanion,
     setRecordToast,
     sessionStartRef,

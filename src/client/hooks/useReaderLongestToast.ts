@@ -9,6 +9,8 @@ type Ref<T> = { current: T };
 
 type Deps = {
   state: string;
+  /** En Retiro el récord espera: se avisa al salir si sigue siendo el más largo. */
+  isDeepReading: boolean;
   signalCompanion: (signal: Omit<CompanionSignal, "at"> & { at?: number }) => void;
   setRecordToast: (msg: string | null) => void;
   sessionStartRef: Ref<number | null>;
@@ -17,10 +19,10 @@ type Deps = {
 };
 
 export function useReaderLongestToast(deps: Deps): void {
-  const { state, signalCompanion, setRecordToast, sessionStartRef, intervalsRef, longestToastFiredRef } = deps;
+  const { state, isDeepReading, signalCompanion, setRecordToast, sessionStartRef, intervalsRef, longestToastFiredRef } = deps;
 
   useEffect(() => {
-    if (state !== "ready" || longestToastFiredRef.current) return;
+    if (state !== "ready" || isDeepReading || longestToastFiredRef.current) return;
     const check = () => {
       if (document.hidden || longestToastFiredRef.current) return;
       const now = Date.now();
@@ -36,5 +38,5 @@ export function useReaderLongestToast(deps: Deps): void {
     };
     const interval = window.setInterval(check, 60_000);
     return () => window.clearInterval(interval);
-  }, [state, signalCompanion, setRecordToast, sessionStartRef, intervalsRef, longestToastFiredRef]);
+  }, [state, isDeepReading, signalCompanion, setRecordToast, sessionStartRef, intervalsRef, longestToastFiredRef]);
 }
