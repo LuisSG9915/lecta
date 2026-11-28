@@ -93,6 +93,32 @@ describe("useReaderShortcutsAndGestures", () => {
     expect(onTurnPage).toHaveBeenCalledWith(-1);
   });
 
+  it("Espacio sobre un botón con foco lo activa en vez de pasar página", () => {
+    const onTurnPage = vi.fn();
+    renderHook({ onTurnPage });
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+    const ev = new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true, cancelable: true });
+    act(() => {
+      button.dispatchEvent(ev);
+    });
+    expect(onTurnPage).not.toHaveBeenCalled();
+    expect(ev.defaultPrevented).toBe(false);
+    button.remove();
+  });
+
+  it("flechas con Alt, Shift, Ctrl o Meta no pasan página (atrás del navegador, selección)", () => {
+    const onTurnPage = vi.fn();
+    renderHook({ onTurnPage });
+    for (const mod of ["altKey", "shiftKey", "ctrlKey", "metaKey"] as const) {
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", [mod]: true }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", [mod]: true }));
+      });
+    }
+    expect(onTurnPage).not.toHaveBeenCalled();
+  });
+
   it("C alterna los controles y Tab no", () => {
     const onCenterTap = vi.fn();
     renderHook({ onCenterTap });

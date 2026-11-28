@@ -199,7 +199,11 @@ export function useReaderShortcutsAndGestures({
         return;
       }
 
-      if (event.key === " " || event.code === "Space") {
+      // Espacio sobre un control con foco es para activarlo (teclado, lector de pantalla).
+      const onControl =
+        target instanceof HTMLElement &&
+        Boolean(target.closest("button, a[href], summary, [role=\"button\"], [role=\"radio\"], [role=\"checkbox\"], [role=\"switch\"]"));
+      if ((event.key === " " || event.code === "Space") && !onControl) {
         event.preventDefault();
         noteActivity();
         if (visualPacerActive && onTogglePacer) {
@@ -238,6 +242,10 @@ export function useReaderShortcutsAndGestures({
         return;
       }
 
+      // Con modificador la flecha es del sistema: Alt+← es «atrás» (y cerraba el lector
+      // además de pasar página), Shift amplía la selección con el teclado.
+      const arrowModified = event.altKey || event.shiftKey || event.ctrlKey || event.metaKey;
+      if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && arrowModified) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") noteActivity();
       if (event.key === "ArrowLeft") {
         if (layout === "pages") onTurnPage(-1);
