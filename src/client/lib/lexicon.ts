@@ -103,7 +103,10 @@ async function getCalibrationBankFallbackEntry(form: string, language: string): 
   return null;
 }
 
-async function resolveEnglishCoreEntry(form: string): Promise<LexiconEntry | null> {
+// Solo para libros en inglés: «real», «social», «animal»… existen en ambos idiomas
+// y la glosa inglesa no sirve para el español.
+async function resolveEnglishCoreEntry(form: string, language: string): Promise<LexiconEntry | null> {
+  if (!language.toLowerCase().startsWith("en")) return null;
   const { getEnglishCoreEntry } = await import("../../shared/english-core-lexicon");
   for (const cand of generateLookupCandidates(form, "en")) {
     const entry = getEnglishCoreEntry(cand);
@@ -176,7 +179,7 @@ async function lookupWordRaw(
     return { ok: true, found: true, entries: [bankFallback], offline: true };
   }
 
-  const englishCore = await resolveEnglishCoreEntry(normalized);
+  const englishCore = await resolveEnglishCoreEntry(normalized, language);
   if (englishCore) {
     lexiconMemoryCache.set(memKey, [englishCore]);
     return { ok: true, found: true, entries: [englishCore], offline: true };
@@ -217,7 +220,7 @@ async function lookupWordRaw(
       if (bankFallback) {
         return { ok: true, found: true, entries: [bankFallback], offline: true };
       }
-      const englishCore = await resolveEnglishCoreEntry(normalized);
+      const englishCore = await resolveEnglishCoreEntry(normalized, language);
       if (englishCore) {
         return { ok: true, found: true, entries: [englishCore], offline: true };
       }
@@ -233,7 +236,7 @@ async function lookupWordRaw(
       if (bankFallback) {
         return { ok: true, found: true, entries: [bankFallback], offline: true };
       }
-      const englishCore = await resolveEnglishCoreEntry(normalized);
+      const englishCore = await resolveEnglishCoreEntry(normalized, language);
       if (englishCore) {
         return { ok: true, found: true, entries: [englishCore], offline: true };
       }
@@ -272,7 +275,7 @@ async function lookupWordRaw(
     if (bankFallback) {
       return { ok: true, found: true, entries: [bankFallback], offline: true };
     }
-    const englishCore = await resolveEnglishCoreEntry(normalized);
+    const englishCore = await resolveEnglishCoreEntry(normalized, language);
     if (englishCore) {
       return { ok: true, found: true, entries: [englishCore], offline: true };
     }
@@ -306,7 +309,7 @@ async function lookupWordRaw(
     if (bankFallback) {
       return { ok: true, found: true, entries: [bankFallback], offline: true };
     }
-    const englishCore = await resolveEnglishCoreEntry(normalized);
+    const englishCore = await resolveEnglishCoreEntry(normalized, language);
     if (englishCore) {
       return { ok: true, found: true, entries: [englishCore], offline: true };
     }
@@ -475,7 +478,7 @@ export async function enrichWord(
     }
     const data = (await response.json()) as LexiconResponseBody;
     if (!response.ok) {
-      const core = await resolveEnglishCoreEntry(form);
+      const core = await resolveEnglishCoreEntry(form, language);
       if (core) {
         return { ok: true, found: true, entries: [core], offline: true };
       }
@@ -486,13 +489,13 @@ export async function enrichWord(
       void saveCachedLexicon(language, form, entries, scope).catch(() => undefined);
       return { ok: true, found: true, entries };
     }
-    const core = await resolveEnglishCoreEntry(form);
+    const core = await resolveEnglishCoreEntry(form, language);
     if (core) {
       return { ok: true, found: true, entries: [core], offline: true };
     }
     return { ok: true, found: true, entries };
   } catch {
-    const core = await resolveEnglishCoreEntry(form);
+    const core = await resolveEnglishCoreEntry(form, language);
     if (core) {
       return { ok: true, found: true, entries: [core], offline: true };
     }

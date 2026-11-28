@@ -129,4 +129,22 @@ describe("lexicon offline", () => {
       expect(result.entries["otra"]).toBeUndefined();
     }
   });
+
+  it("un libro en español no recibe la glosa del núcleo inglés (rival, real)", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    const { getEnglishCoreEntry } = await import("../../shared/english-core-lexicon");
+    for (const form of ["rival", "real"]) {
+      const english = getEnglishCoreEntry(form);
+      expect(english).toBeTruthy();
+      const result = await lookupWord(form, "es");
+      const defs = result.ok ? result.entries.flatMap((e) => e.senses.map((x) => x.definition)) : [];
+      expect(defs).not.toContain(english!.senses[0].definition);
+    }
+  });
+
+  it("un libro en inglés sí usa el núcleo inglés sin red", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    const result = await lookupWord("rival", "en");
+    expect(result.ok && result.found).toBe(true);
+  });
 });
