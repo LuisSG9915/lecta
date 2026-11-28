@@ -215,6 +215,16 @@ describe("translate con cortesía", () => {
     expect(refundMock).toHaveBeenCalledTimes(1);
   });
 
+  it("pide texto plano (sin json_object) y traduce al idioma de `to`", async () => {
+    aiContent = "Bonjour";
+    await post("/api/ai/translate", { text: `Hola ${uniq}`, from: "es", to: "fr" });
+    const sent = JSON.parse(String((aiFetch.mock.calls[0][1] as RequestInit).body));
+    expect(sent.response_format).toBeUndefined();
+    const prompts = sent.messages.map((m: { content: string }) => m.content).join("\n");
+    expect(prompts).toContain("fr");
+    expect(prompts).not.toContain("al español");
+  });
+
   it("caché de texto no consume", async () => {
     aiContent = "Hola";
     const b = body();

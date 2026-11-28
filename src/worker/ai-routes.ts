@@ -569,8 +569,11 @@ aiRoutes.post("/api/ai/page-recap", requireSessionWithPlan, async (context) => {
 aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
   const body = await context.req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text.trim() : "";
-  const from = typeof body?.from === "string" ? body.from : "en";
-  const to = typeof body?.to === "string" ? body.to : "es";
+  // Códigos de idioma cortos: van dentro del prompt, no se acepta texto libre.
+  const langCode = (v: unknown, fallback: string) =>
+    typeof v === "string" && /^[a-z]{2,3}(-[a-z]{2})?$/i.test(v) ? v : fallback;
+  const from = langCode(body?.from, "en");
+  const to = langCode(body?.to, "es");
 
   if (!text) {
     return context.json({ error: "Se requiere texto para traducir." }, 400);
@@ -612,7 +615,7 @@ aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
   });
   if (courtesy.deny) return context.json(courtesy.deny.body, courtesy.deny.status);
 
-  const { prompt, budget } = buildParagraphTranslationPrompt(text);
+  const { prompt, budget } = buildParagraphTranslationPrompt(text, to);
 
   const ai = await callDeepSeek(
     context.env,
@@ -622,9 +625,10 @@ aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
     },
     {
       operation: "explain_passage",
-      promptVersion: "bilingual_v1",
+      promptVersion: "bilingual_v2",
       maxTokens: budget.maxOutputTokens,
       temperature: budget.temperature,
+      responseFormat: "text",
     },
   );
 

@@ -160,6 +160,9 @@ export type DeepSeekCallOptions = {
   promptVersion: string;
   maxTokens: number;
   temperature?: number;
+  // "json" (por defecto) fija response_format json_object; DeepSeek rechaza ese
+  // modo si el prompt no pide JSON, así que las tareas de texto libre usan "text".
+  responseFormat?: "json" | "text";
   // Reintentos: las pruebas inyectan sleep para no esperar de verdad;
   // en producción se usa el temporizador real.
   retry?: {
@@ -347,7 +350,7 @@ export async function callDeepSeek(
       // para fichas breves en JSON solo encarece y retrasa, y además
       // ignora temperature.
       thinking: { type: "disabled" },
-      response_format: { type: "json_object" },
+      ...(options.responseFormat === "text" ? {} : { response_format: { type: "json_object" } }),
       messages: [
         { role: "system", content: prompt.system },
         { role: "user", content: prompt.user },
@@ -1234,7 +1237,7 @@ export function buildContextualWordPrompt(
 /**
  * 2. Prompt ultra-compacto para Doble Toque en Párrafo (BilingueParagraph.tsx / translate.ts)
  */
-export function buildParagraphTranslationPrompt(paragraph: string): {
+export function buildParagraphTranslationPrompt(paragraph: string, to = "es"): {
   prompt: string;
   budget: AiTaskBudget;
 } {
@@ -1242,7 +1245,7 @@ export function buildParagraphTranslationPrompt(paragraph: string): {
   const safeParagraph = clampInputText(paragraph, budget.maxInputChars);
 
   const prompt =
-    `Traduce al español manteniendo el tono literario. Devuelve SOLO la traducción:\n` +
+    `Traduce ${to === "es" ? "al español" : `al idioma «${to}»`} manteniendo el tono literario. Devuelve SOLO la traducción:\n` +
     safeParagraph;
 
   return { prompt, budget };
