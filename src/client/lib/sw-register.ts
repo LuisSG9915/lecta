@@ -25,6 +25,8 @@ const NAV_STALE_WINDOW_MS = 45_000;
  */
 export const PERSISTENT_DLC_CACHE_NAMES = [
   "lecta-kitten-tts-v2",
+  // Modelo Piper (PIPER_CACHE_NAME en piperModel.ts); igual que en public/sw.js.
+  "lecta-tts-models-v1",
   "lecta-offline-dict-v1",
 ] as const;
 

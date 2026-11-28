@@ -56,6 +56,21 @@ describe("css-guard", () => {
       expect(mockReload).toHaveBeenCalledTimes(1);
     });
 
+    it("conserva las cachés DLC (modelos de voz y diccionario)", async () => {
+      mockCachesKeys.mockResolvedValue([
+        "lecta-v2-12345",
+        "lecta-kitten-tts-v2",
+        "lecta-tts-models-v1",
+        "lecta-offline-dict-v1",
+      ]);
+      await triggerSafeAssetRecovery({ onReload: mockReload, storage: sessionStorage });
+
+      expect(mockCachesDelete).toHaveBeenCalledWith("lecta-v2-12345");
+      expect(mockCachesDelete).not.toHaveBeenCalledWith("lecta-kitten-tts-v2");
+      expect(mockCachesDelete).not.toHaveBeenCalledWith("lecta-tts-models-v1");
+      expect(mockCachesDelete).not.toHaveBeenCalledWith("lecta-offline-dict-v1");
+    });
+
     it("rechaza ejecuciones repetidas dentro de la ventana de 15 segundos (anti-bucle)", async () => {
       const first = await triggerSafeAssetRecovery({
         onReload: mockReload,

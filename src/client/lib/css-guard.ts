@@ -1,3 +1,5 @@
+import { isPersistentDlcCache } from "./sw-register";
+
 // Guardia de integridad de assets y hojas de estilo (CSS Guard).
 // Protege a la aplicación de estados degradados (FOUC / HTML sin estilos) causados
 // por fallos de red en despliegues, preloadError de Vite o respuestas corruptas del SW.
@@ -30,11 +32,15 @@ export async function triggerSafeAssetRecovery(options: AssetRecoveryOptions = {
     // Si sessionStorage no está accesible, continuar con precaución
   }
 
-  // 2. Limpieza exhaustiva de cachés locales del Service Worker
+  // 2. Limpieza de cachés locales del Service Worker, salvo las DLC
+  // (modelos de voz ~90 MB y diccionario): no causan el fallo y cuestan
+  // volver a bajar.
   try {
     if (typeof window.caches !== "undefined") {
       const keys = await window.caches.keys();
-      await Promise.all(keys.map((key) => window.caches.delete(key)));
+      await Promise.all(
+        keys.filter((key) => !isPersistentDlcCache(key)).map((key) => window.caches.delete(key)),
+      );
     }
   } catch {
     // ignore
