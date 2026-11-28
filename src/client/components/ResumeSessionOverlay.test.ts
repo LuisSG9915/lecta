@@ -64,7 +64,6 @@ describe("ResumeSessionOverlay", () => {
         h(ResumeSessionOverlay, {
           recapLine: "En escena con Alicia.",
           lastReadSentences: "El conejo blanco miró su reloj. Se hacía tarde.",
-          hasPendingReviewsDosing: false,
           onResumeReading: onResume,
         })
       );
@@ -86,36 +85,6 @@ describe("ResumeSessionOverlay", () => {
       button?.click();
     });
     expect(onResume).toHaveBeenCalledTimes(1);
-  });
-
-  it("muestra el toggle pre-activado de dosificación cuando hasPendingReviewsDosing es true", () => {
-    const onToggle = vi.fn();
-    act(() => {
-      root.render(
-        h(ResumeSessionOverlay, {
-          recapLine: "En escena con Alicia.",
-          lastReadSentences: "El conejo blanco miró su reloj.",
-          hasPendingReviewsDosing: true,
-          onResumeReading: vi.fn(),
-          onToggleDoseReviews: onToggle,
-        })
-      );
-    });
-
-    expect(container.textContent).toContain(
-      "Dosificar repasos pendientes (3/día) para ir directo a la historia"
-    );
-
-    const checkbox = container.querySelector(
-      "input[type='checkbox']"
-    ) as HTMLInputElement | null;
-    expect(checkbox).not.toBeNull();
-    expect(checkbox?.checked).toBe(true);
-
-    act(() => {
-      checkbox?.click();
-    });
-    expect(onToggle).toHaveBeenCalledWith(false);
   });
 });
 

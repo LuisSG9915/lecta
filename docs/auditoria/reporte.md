@@ -1,12 +1,12 @@
 # Reporte de auditoría — estrategia de aprendizaje de Lecta
 
-Generado: 2026-11-25T07:11:31.021Z
+Generado: 2026-11-28T22:22:18.287Z
 Documento auditado: `docs/estrategia-aprendizaje-2026-10-24.md`
 Registro: `docs/auditoria/claims.json`
-Commit: `558a5fd45094eea82117185d155315eca43785f8`
+Commit: `5ef316e7231dad148bc340e5f710d9df80a79d26`
 Red: no (solo forma de las referencias)
 
-**Veredicto: FAIL** — 1 afirmaciones aprobadas, 2 refutadas, 0 refutadas por auditoría, 11 sin verificar, 0 comprobaciones omitidas.
+**Veredicto: PASS_WITH_UNVERIFIED** — 1 afirmaciones aprobadas, 0 refutadas, 0 refutadas por auditoría, 13 sin verificar, 0 comprobaciones omitidas.
 
 ## Afirmaciones
 
@@ -27,7 +27,7 @@ Código: **PASS** · Referencias: **UNVERIFIED**
   - observado: `{"file":"src/client/lib/knowledge.ts","line":291,"text":"const total = forms.length;"}`
 - ✅ **PASS** · code-absent: /\btokens?\b/ no aparece en src/client/lib/coverage.ts
 - ✅ **PASS** · reachable: createCoverageInputsLoader se usa en producción (3 archivo/s)
-  - observado: `{"symbol":"createCoverageInputsLoader","callers":[{"file":"src/client/components/CommunityShelf.tsx","line":134,"text":"loader: ReturnType<typeof createCoverageInputsLoader>;"},{"file":"src/client/components/DiscoverRail.tsx","line":133,"text":"loader: ReturnType<typeof createCoverageInputsLoader>;"},{"file":"src/client/components/Shelf.tsx","line":498,"text":"const inputsFor = createCoverageInputsLoader(scope);"}]}`
+  - observado: `{"symbol":"createCoverageInputsLoader","callers":[{"file":"src/client/components/CommunityShelf.tsx","line":134,"text":"loader: ReturnType<typeof createCoverageInputsLoader>;"},{"file":"src/client/components/DiscoverRail.tsx","line":139,"text":"loader: ReturnType<typeof createCoverageInputsLoader>;"},{"file":"src/client/components/Shelf.tsx","line":535,"text":"{ createCoverageInputsLoader, coverageOfBook },"}]}`
 - ⚠️ **UNVERIFIED** · referencia laufer2010: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":null,"url":"https://eric.ed.gov/?id=EJ887873"}`
 - ⚠️ **UNVERIFIED** · referencia nation2006: forma válida; sin red no se resuelven metadatos (usar --online)
@@ -47,12 +47,12 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - evidencia: `src/client/components/DiscoverRail.tsx:216-230`
 
 - ✅ **PASS** · doc-mention: el documento contiene «Una sola escala de umbrales»
-- ✅ **PASS** · code-anchor: src/client/lib/coverage.ts:256 coincide con /COVERAGE_FLUID_MIN = 94/
-  - observado: `{"file":"src/client/lib/coverage.ts","line":256,"text":"export const COVERAGE_FLUID_MIN = 94;"}`
-- ✅ **PASS** · code-anchor: src/client/lib/coverage.ts:257 coincide con /COVERAGE_IDEAL_MIN = 86/
-  - observado: `{"file":"src/client/lib/coverage.ts","line":257,"text":"export const COVERAGE_IDEAL_MIN = 86;"}`
-- ✅ **PASS** · code-anchor: src/client/lib/coverage.ts:214 coincide con /reencuentrosCount: reencounterLemmas\.size/
-  - observado: `{"file":"src/client/lib/coverage.ts","line":214,"text":"reencuentrosCount: reencounterLemmas.size,"}`
+- ✅ **PASS** · code-anchor: src/client/lib/coverage-display.ts:38 coincide con /COVERAGE_FLUID_MIN = 94/
+  - observado: `{"file":"src/client/lib/coverage-display.ts","line":38,"text":"export const COVERAGE_FLUID_MIN = 94;"}`
+- ✅ **PASS** · code-anchor: src/client/lib/coverage-display.ts:39 coincide con /COVERAGE_IDEAL_MIN = 86/
+  - observado: `{"file":"src/client/lib/coverage-display.ts","line":39,"text":"export const COVERAGE_IDEAL_MIN = 86;"}`
+- ✅ **PASS** · code-anchor: src/client/lib/coverage.ts:222 coincide con /reencuentrosCount: reencounterLemmas\.size/
+  - observado: `{"file":"src/client/lib/coverage.ts","line":222,"text":"reencuentrosCount: reencounterLemmas.size,"}`
 - ✅ **PASS** · code-anchor: src/client/lib/catalog.ts:364 coincide con /COVERAGE_FLUID_MIN/
   - observado: `{"file":"src/client/lib/catalog.ts","line":364,"text":"if (bookDifficultyOrLevel >= COVERAGE_FLUID_MIN) {"}`
 - ⚠️ **UNVERIFIED** · referencia schmitt2011: forma válida; sin red no se resuelven metadatos (usar --online)
@@ -73,8 +73,8 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - ✅ **PASS** · doc-mention: el documento contiene «hasta **40 filas**»
 - ✅ **PASS** · code-anchor: src/client/lib/section-words.ts:186 coincide con /PREPARATION_ROWS_CAP = 40/
   - observado: `{"file":"src/client/lib/section-words.ts","line":186,"text":"export const PREPARATION_ROWS_CAP = 40;"}`
-- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:418 coincide con /chapterPrimingMode: "auto"/
-  - observado: `{"file":"src/client/lib/settings.ts","line":418,"text":"chapterPrimingMode: \"auto\","}`
+- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:411 coincide con /chapterPrimingMode: "auto"/
+  - observado: `{"file":"src/client/lib/settings.ts","line":411,"text":"chapterPrimingMode: \"auto\","}`
 - ✅ **PASS** · code-anchor: src/client/hooks/useReaderChapterPrep.ts:54 coincide con /unknownKeyWordsCount <= 0/
   - observado: `{"file":"src/client/hooks/useReaderChapterPrep.ts","line":54,"text":"if (unknownKeyWordsCount <= 0) return false;"}`
 - ✅ **PASS** · code-anchor: src/client/hooks/useReaderChapterPrep.ts:399 coincide con /opening = "notice"/
@@ -123,27 +123,27 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - ✅ **PASS** · code-absent: /setItem\(\s*USER_THETA_KEY/ no aparece en src/client/lib/profile-models.ts
 - ✅ **PASS** · code-anchor: src/client/lib/profile-models.ts:530 coincide con /4\.0 - zipf/
   - observado: `{"file":"src/client/lib/profile-models.ts","line":530,"text":"return Number(Math.max(-3.0, Math.min(3.5, 4.0 - zipf)).toFixed(2));"}`
-- ✅ **PASS** · code-anchor: src/client/lib/calibration.ts:596 coincide con /saveUserLanguageProfile\(updatedProfile\)/
-  - observado: `{"file":"src/client/lib/calibration.ts","line":596,"text":"saveUserLanguageProfile(updatedProfile);"}`
+- ✅ **PASS** · code-anchor: src/client/lib/calibration.ts:595 coincide con /saveUserLanguageProfile\(updatedProfile\)/
+  - observado: `{"file":"src/client/lib/calibration.ts","line":595,"text":"saveUserLanguageProfile(updatedProfile);"}`
 - ✅ **PASS** · code-absent: /saveUserTheta\(/ no aparece en src/client/lib/calibration.ts
 - ✅ **PASS** · probe: una sola escala (β = 4 − zipf, neutra en 0), una sola llave y un solo ajuste por acto; la llave vieja solo se migra restando 3
   - observado: `{"betaFromZipf_zipf6":-2,"theta_L1_porDefecto":0,"theta_L2_porDefecto":-0.6,"theta_L2_esperado":-0.6,"exporta_escala_vieja":[],"escribe_llave_vieja":false,"migracion_resta":3,"saveUserTheta_en_calibracion":0,"updateLanguageTheta_en_reader":0,"applyPreviewKnownSignal_en_reader":1,"applyPreviewKnownSignal_en_wordPanel":1,"ajustes_por_acto_en_wordPanel":1,"sectionWords_usa_7_menos_zipf":false,"sectionWords_usa_4_menos_zipf":true}`
 - ⚠️ **UNVERIFIED** · referencia wilson2019: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":"10.1038/s41467-019-12552-4","url":null}`
 
-### ❌ H4-jol — «Ya la conozco» alimenta el nivel como si fuera una prueba
+### ⚠️ H4-jol — «Ya la conozco» alimenta el nivel como si fuera una prueba
 
 > Marcar «ya la conozco» ajusta θ con outcome 1 y un delta de 0,18 × (1 − P), sin ninguna recuperación verificada de por medio, y el acto se registra sin pagar XP de repaso.
 
-Código: **FAIL** · Referencias: **UNVERIFIED**
+Código: **PASS** · Referencias: **UNVERIFIED**
 
 **Veredicto de auditoría (2026-10-26): MATIZADA** — La conclusión se sostiene: «Ya la sé» sigue siendo un juicio. Ahora ajusta θ una sola vez con la dificultad real de la palabra y no paga XP; el pretest bloqueante se descartó por la regla de 1 toque.
 - evidencia: `src/client/components/WordPanel.tsx:636-670`
 - evidencia: `src/client/lib/profile-models.ts:405-415`
 
 - ✅ **PASS** · doc-mention: el documento contiene ««Ya la conozco» es un juicio, no una prueba»
-- ❌ **FAIL** · code-anchor: src/client/components/Reader.tsx:3580-3584 no contiene /applyPreviewKnownSignal\(currentLang, beta\)/
-  - observado: `{"file":"src/client/components/Reader.tsx","asked":3582,"excerpt":["3580:         onRetryPrep={() => void retryPrep()}","3581:         onClosePrep={() => {","3582:           releaseOverlay();","3583:           closePrepLayer();","3584:         }}"]}`
+- ✅ **PASS** · code-anchor: src/client/components/Reader.tsx:3636 coincide con /applyPreviewKnownSignal\(currentLang, beta\)/
+  - observado: `{"file":"src/client/components/Reader.tsx","line":3636,"text":"applyPreviewKnownSignal(currentLang, beta);"}`
 - ✅ **PASS** · code-anchor: src/client/lib/profile-models.ts:417 coincide con /0\.18 \* \(1 - pKnow\)/
   - observado: `{"file":"src/client/lib/profile-models.ts","line":417,"text":"delta = 0.18 * (1 - pKnow);"}`
 - ✅ **PASS** · code-anchor: src/client/components/WordPanel.tsx:814 coincide con /award: false/
@@ -186,11 +186,11 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - ⚠️ **UNVERIFIED** · referencia waring2003: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":null,"url":"https://eric.ed.gov/?id=EJ676380"}`
 
-### ❌ H6-fsrs-manual — Tarjetas FSRS limpias y consolidación de fin de capítulo conectada
+### ⚠️ H6-fsrs-manual — Tarjetas FSRS limpias y consolidación de fin de capítulo conectada
 
 > Las tarjetas nacen vacías, sin dificultad ni estabilidad prefijadas por origen de captura, y resolver el reto de cierre consolida la tarjeta de verdad en FSRS con Rating.Good y un solo repaso registrado.
 
-Código: **FAIL** · Referencias: **UNVERIFIED**
+Código: **PASS** · Referencias: **UNVERIFIED**
 
 **Veredicto de auditoría (2026-10-26): SOSTENIDA** — Antes el reto de fin de capítulo solo pagaba XP y las tarjetas se creaban con D/S inventados por origen. Hoy la tarjeta nace limpia y el ejercicio resuelto la avanza con Rating.Good.
 - evidencia: `src/client/lib/fsrs.ts:1-28`
@@ -203,8 +203,8 @@ Código: **FAIL** · Referencias: **UNVERIFIED**
 - ✅ **PASS** · code-absent: /CAPTURE_SOURCE_PARAMS|newCardWithSource|scheduleEpisodicReview/ no aparece en src/client/lib/fsrs.ts
 - ✅ **PASS** · code-anchor: src/client/lib/reviews.ts:128 coincide con /export async function consolidateEpisodicWord/
   - observado: `{"file":"src/client/lib/reviews.ts","line":128,"text":"export async function consolidateEpisodicWord("}`
-- ❌ **FAIL** · code-anchor: src/client/components/DeepReadingSummaryModal.tsx:140-142 no contiene /consolidateEpisodicWord\(current\.item/
-  - observado: `{"file":"src/client/components/DeepReadingSummaryModal.tsx","asked":141,"excerpt":["140:     if (current) {","141:       // El reto se califica por lo que pasó antes de acertar: error o","142:       // pista = Again, primer intento = Hard. Una palabra nueva solo se"]}`
+- ✅ **PASS** · code-anchor: src/client/components/DeepReadingSummaryModal.tsx:145 coincide con /consolidateEpisodicWord\(current\.item/
+  - observado: `{"file":"src/client/components/DeepReadingSummaryModal.tsx","line":145,"text":"void consolidateEpisodicWord(current.item, bookId, undefined, metrics)"}`
 - ⚠️ **UNVERIFIED** · referencia ye2022: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":"10.1145/3534678.3539081","url":null}`
 - ⚠️ **UNVERIFIED** · referencia lindsey2014: forma válida; sin red no se resuelven metadatos (usar --online)
@@ -282,10 +282,10 @@ Código: **PASS** · Referencias: **UNVERIFIED**
 - evidencia: `doi:10.1016/j.edurev.2018.09.003`
 
 - ✅ **PASS** · doc-mention: el documento contiene «`scroll` (`settings.ts:388`)»
-- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:388 coincide con /layout: "scroll"/
-  - observado: `{"file":"src/client/lib/settings.ts","line":388,"text":"layout: \"scroll\","}`
-- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:385 coincide con /measure: 65/
-  - observado: `{"file":"src/client/lib/settings.ts","line":385,"text":"measure: 65,"}`
+- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:383 coincide con /layout: "scroll"/
+  - observado: `{"file":"src/client/lib/settings.ts","line":383,"text":"layout: \"scroll\","}`
+- ✅ **PASS** · code-anchor: src/client/lib/settings.ts:380 coincide con /measure: 65/
+  - observado: `{"file":"src/client/lib/settings.ts","line":380,"text":"measure: 65,"}`
 - ⚠️ **UNVERIFIED** · referencia delgado2018: forma válida; sin red no se resuelven metadatos (usar --online)
   - observado: `{"doi":"10.1016/j.edurev.2018.09.003","url":null}`
 - ⚠️ **UNVERIFIED** · referencia haverkamp2023: forma válida; sin red no se resuelven metadatos (usar --online)
@@ -357,8 +357,8 @@ Código: **PASS** · Referencias: **SKIP**
 - evidencia: `src/client/lib/calibration.ts:407`
 
 - ✅ **PASS** · doc-mention: el documento contiene «el CAT arranca en 0,0»
-- ✅ **PASS** · code-anchor: src/client/lib/calibration.ts:441 coincide con /startTheta = typeof initialTheta === "number" \? initialTheta : 0\.0/
-  - observado: `{"file":"src/client/lib/calibration.ts","line":441,"text":"const startTheta = typeof initialTheta === \"number\" ? initialTheta : 0.0;"}`
+- ✅ **PASS** · code-anchor: src/client/lib/calibration.ts:440 coincide con /startTheta = typeof initialTheta === "number" \? initialTheta : 0\.0/
+  - observado: `{"file":"src/client/lib/calibration.ts","line":440,"text":"const startTheta = typeof initialTheta === \"number\" ? initialTheta : 0.0;"}`
 - ✅ **PASS** · code-absent: /CALIBRATION_PRIOR_THETA|estimateThetaMAP/ no aparece en src/client/lib/profile-models.ts
 
 ## Referencias

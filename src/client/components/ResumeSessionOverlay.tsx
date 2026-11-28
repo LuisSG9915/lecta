@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { SceneReturnRecap } from "../lib/page-recap";
 import { requestCharacterRecap } from "../lib/lexicon";
 import { trackPlanEvent } from "../lib/plan-events";
@@ -10,12 +10,8 @@ export interface ResumeSessionOverlayProps {
   recapLine: string;
   /** Extracto sombreado con las últimas 2 oraciones leídas */
   lastReadSentences: string;
-  /** Si el usuario tiene >25 repasos FSRS acumulados */
-  hasPendingReviewsDosing?: boolean;
   /** Acción principal para reanudar la lectura */
   onResumeReading: () => void;
-  /** Callback al alternar el toggle de dosificación de repasos */
-  onToggleDoseReviews?: (dosed: boolean) => void;
   /** Nombres propios del pasaje para «¿Quién era…?» (opcional). */
   characters?: string[];
   bookTitle?: string;
@@ -50,14 +46,11 @@ export function formatSceneRecapOneLine(recap: SceneReturnRecap): string {
 export default function ResumeSessionOverlay({
   recapLine,
   lastReadSentences,
-  hasPendingReviewsDosing = false,
   onResumeReading,
-  onToggleDoseReviews,
   characters = [],
   bookTitle,
   className = "",
 }: ResumeSessionOverlayProps) {
-  const [doseReviews, setDoseReviews] = useState(true);
   const [recaps, setRecaps] = useState<Record<string, string>>({});
   const [locked, setLocked] = useState(false);
   const askedRef = useRef<Set<string>>(new Set());
@@ -94,12 +87,6 @@ export default function ResumeSessionOverlay({
     } else {
       setPending((prev) => ({ ...prev, [name]: "error" }));
     }
-  };
-
-  const handleToggleDose = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const checked = e.target.checked;
-    setDoseReviews(checked);
-    onToggleDoseReviews?.(checked);
   };
 
   return (
@@ -163,23 +150,6 @@ export default function ResumeSessionOverlay({
               />
             )}
           </div>
-        </div>
-      )}
-
-      {/* Toggle de dosificación si hay > 25 repasos FSRS pendientes */}
-      {hasPendingReviewsDosing && (
-        <div className="resume-session-dose-container">
-          <label className="resume-session-dose-label">
-            <input
-              type="checkbox"
-              className="resume-session-dose-checkbox"
-              checked={doseReviews}
-              onChange={handleToggleDose}
-            />
-            <span>
-              Dosificar repasos pendientes (3/día) para ir directo a la historia
-            </span>
-          </label>
         </div>
       )}
 

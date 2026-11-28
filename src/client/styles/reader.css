@@ -5045,31 +5045,6 @@ b.lecta-anchor {
   color: var(--ink-soft);
 }
 
-.resume-session-dose-container {
-  margin-bottom: 1.25rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--action-tint-bg);
-  border-radius: var(--r-2);
-  border: 1px solid var(--action-tint-border);
-}
-
-.resume-session-dose-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  font-size: 0.86rem;
-  line-height: 1.35;
-  color: var(--ink);
-}
-
-.resume-session-dose-checkbox {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent-primary);
-  cursor: pointer;
-}
-
 .resume-session-primary-btn {
   width: 100%;
   justify-content: center;
