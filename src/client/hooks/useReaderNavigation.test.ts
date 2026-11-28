@@ -443,14 +443,38 @@ describe("useReaderPagination", () => {
     const opts = pageOptions({
       focusTelemetryRef: { current: { recordPageTurn: () => true } },
       settingsRef: { current: { bionicAnchors: false } as never },
+      sessionStartRef: { current: Date.now() - 6 * 60_000 },
     });
     render(opts);
     await act(async () => {
       await api.goPage(1);
     });
     expect(mocks.saveFocusTelemetryProfile).toHaveBeenCalled();
+    expect(mocks.evaluateReadingFatigue).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ wordCountOnPage: 20 }),
+      expect.anything(),
+    );
     expect(opts.showNotice).toHaveBeenCalledWith(
       "¿Pasaje denso? Puedes activar «Resaltar inicio de palabra» en el menú Aa.",
     );
+  });
+
+  it("no sugiere la guía visual en Retiro ni durante los primeros 5 minutos", async () => {
+    for (const extra of [
+      { isDeepReading: true, sessionStartRef: { current: Date.now() - 6 * 60_000 } },
+      { sessionStartRef: { current: Date.now() - 60_000 } },
+    ]) {
+      const opts = pageOptions({
+        focusTelemetryRef: { current: { recordPageTurn: () => true } },
+        settingsRef: { current: { bionicAnchors: false } as never },
+        ...extra,
+      });
+      render(opts);
+      await act(async () => {
+        await api.goPage(1);
+      });
+      expect(opts.showNotice).not.toHaveBeenCalled();
+    }
   });
 });

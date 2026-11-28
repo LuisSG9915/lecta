@@ -1,21 +1,21 @@
 {
   "tool": "audit-investigacion",
   "version": 1,
-  "generatedAt": "2026-11-28T22:22:18.287Z",
+  "generatedAt": "2026-11-28T22:37:49.898Z",
   "root": "/Users/luis/Desarrollos Devin/lecta",
-  "commit": "5ef316e7231dad148bc340e5f710d9df80a79d26",
+  "commit": "fb5249570fea48a324d6fca5f6be326d05ad3a6c",
   "doc": "docs/estrategia-aprendizaje-2026-10-24.md",
   "registry": "docs/auditoria/claims.json",
   "online": false,
   "summary": {
     "claims": 14,
     "pass": 1,
-    "fail": 0,
-    "unverified": 13,
+    "fail": 1,
+    "unverified": 12,
     "skipped": 0,
     "refutedExpected": 0,
-    "codePass": 14,
-    "codeFail": 0,
+    "codePass": 13,
+    "codeFail": 1,
     "referencePass": 0,
     "referenceUnverified": 32,
     "referenceFail": 0,
@@ -519,10 +519,10 @@
         {
           "kind": "code-anchor",
           "status": "PASS",
-          "detail": "src/client/components/Reader.tsx:3636 coincide con /applyPreviewKnownSignal\\(currentLang, beta\\)/",
+          "detail": "src/client/components/Reader.tsx:3637 coincide con /applyPreviewKnownSignal\\(currentLang, beta\\)/",
           "observed": {
             "file": "src/client/components/Reader.tsx",
-            "line": 3636,
+            "line": 3637,
             "text": "applyPreviewKnownSignal(currentLang, beta);"
           }
         },
@@ -851,7 +851,7 @@
       "title": "Sin calificación implícita por velocidad y un solo registro por ejercicio",
       "statement": "La calificación por tiempo (≤ 650 ms/carácter ⇒ Easy) ya no existe en el código, y el cierre de capítulo ocurre igual en modo scroll y en modo páginas.",
       "section": "H6",
-      "status": "UNVERIFIED",
+      "status": "FAIL",
       "auditVerdict": {
         "status": "SOSTENIDA",
         "date": "2026-10-26",
@@ -861,7 +861,7 @@
           "src/client/hooks/useReaderNavigation.ts:225-295"
         ]
       },
-      "codeStatus": "PASS",
+      "codeStatus": "FAIL",
       "refStatus": "UNVERIFIED",
       "checks": [
         {
@@ -878,12 +878,16 @@
         },
         {
           "kind": "code-anchor",
-          "status": "PASS",
-          "detail": "src/client/hooks/useReaderNavigation.ts:241 coincide con /const completeChapterTo/",
+          "status": "FAIL",
+          "detail": "src/client/hooks/useReaderNavigation.ts:240-242 no contiene /const completeChapterTo/",
           "observed": {
             "file": "src/client/hooks/useReaderNavigation.ts",
-            "line": 241,
-            "text": "const completeChapterTo = useCallback("
+            "asked": 241,
+            "excerpt": [
+              "240:   // Cierre de capítulo: lo comparten el paso de página (modo `pages`)",
+              "241:   // y el enlace «Siguiente» del final del texto (modo `scroll`), para",
+              "242:   // que el lector reciba el mismo cierre y la misma consolidación en"
+            ]
           }
         },
         {
@@ -1719,5 +1723,5 @@
       }
     }
   ],
-  "verdict": "PASS_WITH_UNVERIFIED"
+  "verdict": "FAIL"
 }

@@ -2385,6 +2385,7 @@ export default function Reader({
     savedWordsRef,
     focusTelemetryRef,
     settingsRef,
+    isDeepReading,
   });
 
   // Avanzar a la sección siguiente habiendo llegado casi al final

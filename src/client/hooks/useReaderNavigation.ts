@@ -33,6 +33,7 @@ import {
 } from "../lib/settings";
 import { isTtsProgrammaticNav } from "../lib/ttsGuards";
 import type { FocusSuggestion } from "../components/SmartReaderDock";
+import { DENSE_STALL_SETTLING_IN_MS } from "./useReaderDenseStall";
 import type { NavIntent, ReaderState } from "../components/Reader";
 
 /** Un ref de React visto desde el hook. */
@@ -115,6 +116,8 @@ export interface UseReaderPaginationOptions {
     recordPageTurn: (wordsOnPage?: number, dwellMs?: number) => boolean;
   }>;
   settingsRef: Ref<ReaderSettings | null>;
+  /** Retiro activo: ningún aviso interrumpe la lectura. */
+  isDeepReading?: boolean;
 }
 
 export function useReaderNavigation(options: UseReaderNavigationOptions) {
@@ -288,6 +291,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
         sessionStartRef,
         focusTelemetryRef,
         settingsRef,
+        isDeepReading,
       } = optionsRef.current;
       noteActivity();
       trackMove(delta < 0);
@@ -303,6 +307,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
       const dwellTimeMs = Math.max(500, now - pageTurnTimeRef.current);
       pageTurnTimeRef.current = now;
       const direction: "forward" | "backward" = delta > 0 ? "forward" : "backward";
+      const wordsOnPage = Math.max(1, Math.round(sectionWords / Math.max(1, pageCountRef.current)));
       const isL2 = (language || (bookRef.current ? getBookLanguage(bookRef.current) : "es")) !== loadNativeLanguage();
       if (isFeatureFlagEnabled("focusTelemetry")) {
         const telemetryProfile = loadFocusTelemetryProfile();
@@ -311,7 +316,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
           {
             dwellTimeMs,
             direction,
-            wordCountOnPage: 80,
+            wordCountOnPage: wordsOnPage,
             sessionMinutesElapsed: Math.max(0, (now - sessionStartRef.current) / 60000),
             bookId: bookHash,
             lang: language || "es",
@@ -334,12 +339,15 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
       }
 
       // Sugerencia consentida de Guía Visual (Lectura Biónica) ante pasaje denso
-      const shouldSuggestBionic = focusTelemetryRef.current.recordPageTurn(
-        Math.max(1, Math.round(sectionWords / Math.max(1, pageCountRef.current))),
-        dwellTimeMs,
-      );
+      const shouldSuggestBionic = focusTelemetryRef.current.recordPageTurn(wordsOnPage, dwellTimeMs);
+      // Mismas guardas que la burbuja de pasaje denso: nada en Retiro ni en la
+      // fase de acomodación (un primer minuto lento no es un pasaje denso).
+      const settledIn =
+        sessionStartRef.current > 0 && now - sessionStartRef.current >= DENSE_STALL_SETTLING_IN_MS;
       if (
         shouldSuggestBionic &&
+        !isDeepReading &&
+        settledIn &&
         !settingsRef.current?.bionicAnchors &&
         !(settingsRef.current as { bionicReading?: boolean } | null)?.bionicReading
       ) {
