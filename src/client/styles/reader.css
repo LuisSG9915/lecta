@@ -6956,16 +6956,16 @@ b.lecta-anchor {
 .font-preview-literata {
   font-family: var(--font-book, serif);
 }
-.font-preview-source-serif {
+.font-preview-serif {
   font-family: var(--font-source-serif, "Source Serif 4 Variable", serif);
 }
-.font-preview-alegreya-sans {
+.font-preview-sans {
   font-family: var(--font-ui, "Alegreya Sans", sans-serif);
 }
 .font-preview-atkinson {
   font-family: var(--font-atkinson, "Atkinson Hyperlegible Next", sans-serif);
 }
-.font-preview-opendyslexic {
+.font-preview-dyslexic {
   font-family: var(--font-dyslexic, "OpenDyslexic", sans-serif);
 }
 

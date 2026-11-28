@@ -7,6 +7,7 @@ import {
   THEME_LABELS,
   THEME_CHOICES,
   THEME_SWATCHES,
+  READER_FONTS,
   type ReaderFont,
   type ReaderLineHeight,
   type ReaderMargins,
@@ -34,7 +35,9 @@ export interface ThemeMenuProps {
   onToggleBilingualScaffolding?: (val: boolean) => void;
 }
 
-const FONTS: ReaderFont[] = ["literata", "source-serif", "alegreya-sans", "atkinson", "opendyslexic"];
+// Las ids salen de READER_FONTS: antes iban escritas a mano con otros nombres
+// («opendyslexic», «source-serif», «alegreya-sans») y el lector no las reconocía.
+const FONTS: ReaderFont[] = READER_FONTS.map((f) => f.id);
 const LINE_HEIGHTS: ReaderLineHeight[] = ["compact", "comfortable", "spacious"];
 const MARGINS: ReaderMargins[] = ["narrow", "medium", "wide"];
 const TEXT_SPACINGS: TextSpacingPreset[] = ["normal", "relaxed", "wide"];

@@ -40,22 +40,16 @@ const READER_KEY = "lecta:reader";
 
 export type ReaderFont =
   | "literata"
-  | "source-serif"
-  | "alegreya-sans"
   | "atkinson"
-  | "opendyslexic"
   | "sans"
   | "serif"
   | "dyslexic";
 
 export const FONT_LABELS: Record<string, { name: string; hint: string }> = {
   literata: { name: "Literata", hint: "Clásica y legible para novelas" },
-  "source-serif": { name: "Source Serif", hint: "Elegante y nítida" },
   serif: { name: "Source Serif", hint: "Elegante y nítida" },
-  "alegreya-sans": { name: "Alegreya Sans", hint: "Moderna y suave a la vista" },
   sans: { name: "Alegreya Sans", hint: "Moderna y suave a la vista" },
   atkinson: { name: "Atkinson", hint: "Diseñada para máxima distinción" },
-  opendyslexic: { name: "OpenDyslexic", hint: "Base pesada que evita saltos" },
   dyslexic: { name: "OpenDyslexic", hint: "Base pesada que evita saltos" },
 };
 

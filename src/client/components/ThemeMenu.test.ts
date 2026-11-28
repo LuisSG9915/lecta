@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ThemeMenu from "./ThemeMenu";
-import { READER_DEFAULTS } from "../lib/settings";
+import { READER_DEFAULTS, READER_FONTS, parseReaderSettings } from "../lib/settings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -230,5 +230,22 @@ describe("ThemeMenu", () => {
     expect(onUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ soundscape: "rain", ambientPurr: false }),
     );
+  });
+
+  it("cada letra emite una id que el lector reconoce y sobrevive a recargar", async () => {
+    const onUpdateSettings = vi.fn();
+    act(() => {
+      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings }));
+    });
+    const buttons = host.querySelectorAll<HTMLButtonElement>(".font-choice");
+    expect(buttons).toHaveLength(READER_FONTS.length);
+    for (const b of buttons) {
+      await act(async () => b.click());
+    }
+    const emitted = onUpdateSettings.mock.calls.map(([p]) => p.font);
+    expect(emitted).toEqual(READER_FONTS.map((f) => f.id));
+    for (const font of emitted) {
+      expect(parseReaderSettings(JSON.stringify({ ...READER_DEFAULTS, font })).font).toBe(font);
+    }
   });
 });
