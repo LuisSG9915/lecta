@@ -37,7 +37,9 @@ export function useAmbientSoundscape(deps: Deps): void {
       !strategyPaused &&
       state === "ready" &&
       !readingPaused &&
-      ttsStatus !== "speaking";
+      // Solo sin voz o con ella en pausa: el controlador neural emite «playing» y
+      // también «preparing»/«stopping», no solo «speaking».
+      (ttsStatus === "idle" || ttsStatus === "paused");
 
     if (shouldPlay) {
       if (activeSound === "purr") {
