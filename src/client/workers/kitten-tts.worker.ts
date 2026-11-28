@@ -593,7 +593,12 @@ async function configureOrtWasmEnv(): Promise<OrtModule> {
           typeof self !== "undefined" && self.location?.origin
             ? new URL(`/assets/${name}`, self.location.origin).href
             : `/assets/${name}`;
-        const resp = await fetch(url, { method: "HEAD" });
+        // Primero la caché del SW (refillable guarda /assets/ al pedirlos): el SW no
+        // atiende HEAD, así que sin red el sondeo fallaba y caía al CDN aunque el
+        // .wasm estuviera guardado.
+        const cached =
+          typeof caches !== "undefined" ? await caches.match(url).catch(() => undefined) : undefined;
+        const resp = cached ?? (await fetch(url, { method: "HEAD" }));
         const contentType = (resp.headers.get("content-type") || "").toLowerCase();
         return (
           resp.ok &&

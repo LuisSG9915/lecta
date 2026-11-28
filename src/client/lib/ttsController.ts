@@ -212,9 +212,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
         typeof engine.getModelProgress === "function"
           ? engine.getModelProgress(kind)
           : engine.getModelProgress();
-      const isReadyOrDownloaded =
-        engine.isReady() || prog.status === "ready";
-      return engine.isSupported() && isReadyOrDownloaded ? kind : null;
+      // Sin engine.isReady(): es global al worker y con Kitten cargado habilitaba
+      // Piper, que synthesize() bajaba (63 MB) sin consentimiento.
+      return engine.isSupported() && prog.status === "ready" ? kind : null;
     }
     return null;
   };

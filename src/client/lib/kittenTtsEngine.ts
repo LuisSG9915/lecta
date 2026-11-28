@@ -219,6 +219,10 @@ export class KittenTtsEngine {
           this.progressByEngine.kitten = { status: "ready", percent: 100 };
         }
       });
+      // Piper también: sin esto, tras recargar, «auto» ignoraba el modelo ya bajado.
+      void this.isEngineModelDownloaded("piper").then((cached) => {
+        if (cached) this.progressByEngine.piper = { status: "ready", percent: 100 };
+      });
     }
   }
 

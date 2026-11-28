@@ -1763,6 +1763,46 @@ describe("ttsController", () => {
     expect(ctl.snapshot().activeEngine).toBe("browser");
   });
 
+  it("en modo auto, con Kitten listo y Piper sin descargar, un libro en español no baja Piper", async () => {
+    consent();
+    saveTtsSettings({ ...loadTtsSettings(), engine: "auto" });
+    const nativeSpeaker = {
+      speak: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      cancel: vi.fn(),
+      speakingNow: () => false,
+      setRate: vi.fn(),
+    };
+    // Worker vivo con Kitten (se leyó antes un libro en inglés): isReady() es global.
+    const fakeKitten = {
+      isSupported: () => true,
+      isReady: () => true,
+      getModelProgress: (kind: string) =>
+        kind === "piper"
+          ? { status: "idle" as const, percent: 0 }
+          : { status: "ready" as const, percent: 100 },
+      synthesize: vi.fn(async () => ({ sampleRate: 24000, length: 100, duration: 0.2 }) as AudioBuffer),
+      play: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      stop: vi.fn(),
+      setKeepAlive: vi.fn(),
+      isPlaying: () => false,
+    };
+    const { deps } = makeDeps([section("<p>Este es un texto en idioma español.</p>")]);
+    deps.language = () => "es";
+    deps.kittenEngine = fakeKitten as unknown as KittenTtsEngine;
+    deps.makeSpeaker = () => nativeSpeaker;
+
+    const ctl = createTtsController(deps);
+    ctl.start(CTX, 0);
+    await flush();
+
+    expect(fakeKitten.synthesize).not.toHaveBeenCalled();
+    expect(ctl.snapshot().activeEngine).toBe("browser");
+  });
+
   it("playSentencesLoop pasa language a speakWithSystemVoice para evitar voz en español al leer inglés", async () => {
     vi.spyOn(kittenTtsEngine, "isModelDownloaded").mockResolvedValue(false);
     const speech = await import("./ttsSpeech");
