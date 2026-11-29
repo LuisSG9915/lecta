@@ -267,8 +267,28 @@ export async function speakWithBestVoice(
     }
   }
   if (stale()) return;
+  // Chrome en Android pausa la voz del sistema con la pestaña oculta: cada
+  // frase se daba por terminada al instante y el repaso recorría las palabras
+  // en silencio (visto en un Z Flip5). Espera a que vuelva la pestaña.
+  await whenVisible(stale);
+  if (stale()) return;
   // La neural ya se decidió arriba: speakWord no debe volver a Kitten.
   await speakWord(text, language, rate, { neural: false });
+}
+
+function whenVisible(stale: () => boolean): Promise<void> {
+  if (typeof document === "undefined" || !document.hidden) return Promise.resolve();
+  return new Promise((resolve) => {
+    // Una parada mientras espera también la suelta.
+    const timer = setInterval(() => check(), 1000);
+    function check() {
+      if (document.hidden && !stale()) return;
+      document.removeEventListener("visibilitychange", check);
+      clearInterval(timer);
+      resolve();
+    }
+    document.addEventListener("visibilitychange", check);
+  });
 }
 
 export function stopBestVoice(): void {

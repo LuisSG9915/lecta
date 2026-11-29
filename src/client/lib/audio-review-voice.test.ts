@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const speakWord = vi.fn(
   async (_text: string, _lang?: string, _rate?: number, _opts?: { neural?: boolean }) => {},
@@ -67,6 +67,47 @@ describe("voz del repaso en audio", () => {
     await speakWithBestVoice("trinkets", "en");
     expect(engine.speakSentenceWithLookahead).toHaveBeenCalledTimes(1);
     expect(speakWord.mock.calls.map((c) => c[0])).toEqual(["The market deflates.", "trinkets"]);
+  });
+
+  describe("con la pestaña oculta", () => {
+    let hidden = true;
+    beforeEach(() => {
+      hidden = true;
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      Reflect.deleteProperty(document, "hidden");
+    });
+
+    it("la voz del sistema espera a que vuelva en vez de correr en silencio", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      const done = speakWithBestVoice("swirling", "en");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(speakWord).not.toHaveBeenCalled();
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await done;
+      expect(speakWord).toHaveBeenCalledWith("swirling", "en", 1, { neural: false });
+    });
+
+    it("parar mientras espera no habla al volver", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      const done = speakWithBestVoice("swirling", "en");
+      await vi.advanceTimersByTimeAsync(100);
+      stopBestVoice();
+      await vi.advanceTimersByTimeAsync(1000);
+      await done;
+      expect(speakWord).not.toHaveBeenCalled();
+    });
+
+    it("la voz neural sigue sonando oculta", async () => {
+      const done = speakWithBestVoice("lantern", "en");
+      await vi.advanceTimersByTimeAsync(0);
+      await done;
+      expect(engine.speakSentenceWithLookahead).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("parar corta la frase en curso: no cae a la voz del sistema", async () => {
