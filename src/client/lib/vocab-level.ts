@@ -1,15 +1,16 @@
-// Traduce el θ del ajuste rápido a una etiqueta entendible para la
+// Traduce el nivel (θ = 4 − umbral zipf) a una etiqueta entendible para la
 // pantalla de resultado y Cuenta. No es un diagnóstico psicométrico:
 // solo orienta qué tanto vocabulario reconoció la persona en la
 // prueba de 15 segundos.
 
 export type VocabLevel = "broad" | "medium" | "developing";
 
-// θ de Rasch en [-2.5, 2.5]: 0.8 separa «reconoce casi todo» de un
-// nivel medio, y -0.8 marca la frontera «aún en desarrollo».
+// Escala única: θ = 4 − umbral zipf. «Amplio» desde θ 1.75 (umbral ≤ 2.25:
+// reconoce hasta lo raro; nativo de partida, 2.0), «medio» desde 0.75
+// (umbral ≤ 3.25; segunda lengua de partida, 3.0) y por debajo «en desarrollo».
 export function vocabLevelOf(theta: number): VocabLevel {
-  if (theta >= 0.8) return "broad";
-  if (theta >= -0.8) return "medium";
+  if (theta >= 1.75) return "broad";
+  if (theta >= 0.75) return "medium";
   return "developing";
 }
 

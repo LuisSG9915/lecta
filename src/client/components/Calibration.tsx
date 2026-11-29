@@ -9,7 +9,14 @@ import {
   type CatResponseRecord,
   type CatSessionState,
 } from "../lib/calibration";
-import { getCalibrationBankByLang } from "../../shared/calibration-bank";
+import { calibrationBankZipf, getCalibrationBankByLang } from "../../shared/calibration-bank";
+import { levelThetaOf } from "../lib/coverage";
+import {
+  DEFAULT_THRESHOLD_LEARNER,
+  DEFAULT_THRESHOLD_NATIVE,
+  estimateProfile,
+} from "../lib/profile-models";
+import { loadNativeLanguage, readerProfileFor } from "../lib/settings";
 import { catLevelLabel } from "../lib/vocab-level";
 import { languageName } from "../lib/epub";
 
@@ -24,6 +31,21 @@ export type CalibrationProps = {
   onComplete?: (result: { theta: number; history: CatResponseRecord[] }) => void;
 };
 
+// Etiqueta del resultado en la misma escala que Cuenta: las respuestas
+// del ajuste son evidencia del umbral (zipf medido del banco), y el nivel
+// es 4 − umbral. El θ interno del CAT usa otra escalera de dificultades.
+function levelLabelFromCat(history: CatResponseRecord[], lang: string): string {
+  const base =
+    readerProfileFor(loadNativeLanguage(), lang) === "native"
+      ? DEFAULT_THRESHOLD_NATIVE
+      : DEFAULT_THRESHOLD_LEARNER;
+  const evidence = history.map((record) => ({
+    zipf: calibrationBankZipf(record.word, lang),
+    known: record.known,
+  }));
+  return catLevelLabel(levelThetaOf(estimateProfile(evidence, 0, base).threshold));
+}
+
 export default function Calibration({
   language = "es",
   hasPendingBook = false,
@@ -37,7 +59,7 @@ export default function Calibration({
   );
   // La prueba terminó: se queda abierta esta pantalla de resultado
   // hasta que la persona toca el botón — nada se cierra solo.
-  const [result, setResult] = useState<{ theta: number } | null>(null);
+  const [result, setResult] = useState<{ theta: number; label: string } | null>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
 
   // Reiniciar sesión adaptativa si cambia la prop de idioma (sin useEffect sincrónico)
@@ -68,7 +90,7 @@ export default function Calibration({
       setSession(next);
 
       if (next.isComplete) {
-        setResult({ theta: next.theta });
+        setResult({ theta: next.theta, label: levelLabelFromCat(next.history, session.lang) });
         onComplete?.({ theta: next.theta, history: next.history });
       }
     },
@@ -146,7 +168,7 @@ export default function Calibration({
             </div>
             <p className="cat-celebration-msg">
               {languageName(session.lang)} listo · Nivel estimado:{" "}
-              {catLevelLabel(result.theta)}
+              {result.label}
             </p>
             <p className="cat-celebration-sub">
               Lecta ajustará las ayudas de cada capítulo a tu nivel.
