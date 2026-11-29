@@ -169,5 +169,17 @@ describe("TtsConsentDialog", () => {
     });
     expect(onDeleteModel).toHaveBeenCalledTimes(1);
   });
+
+  it("es modal de verdad: enfoca dentro y deja inerte el fondo", () => {
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    render({ onAccept: vi.fn(), onDismiss: vi.fn() });
+    const dialog = container.querySelector("[role=dialog]");
+    expect(dialog?.contains(document.activeElement)).toBe(true);
+    expect(outside.inert).toBe(true);
+    act(() => root.render(h("div")));
+    expect(outside.inert).toBe(false);
+    outside.remove();
+  });
 });
 

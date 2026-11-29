@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useRef, useState } from "react";
+import { useModalBehavior } from "../lib/modal";
 import Icon from "./Icon";
 import type { TtsEngineMode } from "../lib/ttsTypes";
 import { kittenTtsEngine } from "../lib/kittenTtsEngine";
@@ -45,13 +46,11 @@ export default function TtsConsentDialog({
     downloadProgress <= 99;
   const isBusy = downloading || isDownloadingProp;
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isBusy) onDismiss();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onDismiss, isBusy]);
+  // Foco atrapado, Escape y fondo inerte; mientras descarga no se cierra.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalBehavior(dialogRef, () => {
+    if (!isBusy) onDismiss();
+  });
 
   const handleDownloadNeural = async () => {
     setDownloading(true);
@@ -83,6 +82,7 @@ export default function TtsConsentDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="tts-consent"
         role="dialog"
         aria-modal="true"

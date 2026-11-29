@@ -90,4 +90,14 @@ describe("TtsVoiceSelector", () => {
     await act(async () => btn.click());
     expect(order).toEqual(["download", "init", "select"]);
   });
+
+  it("es modal de verdad: enfoca dentro y deja inerte el fondo", async () => {
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    await render();
+    const dialog = container.querySelector("[role=dialog]");
+    expect(dialog?.contains(document.activeElement)).toBe(true);
+    expect(outside.inert).toBe(true);
+    outside.remove();
+  });
 });

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useModalBehavior } from "../lib/modal";
 import { KITTEN_VOICES, type KittenVoiceId, type TtsSnapshot } from "../lib/ttsTypes";
 import { PIPER_VOICE_ID } from "../lib/piperModel";
 import { ensureVoices, normalizeLang } from "../lib/ttsSpeech";
@@ -62,13 +63,11 @@ export default function TtsVoiceSelector({
 
   const busy = pending !== null;
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onDismiss();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onDismiss, busy]);
+  // Foco atrapado, Escape y fondo inerte; mientras descarga no se cierra.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useModalBehavior(sheetRef, () => {
+    if (!busy) onDismiss();
+  });
 
   const neuralActive = snap.activeEngine !== "browser";
   const systemActive = (uri: string | null) =>
@@ -118,6 +117,7 @@ export default function TtsVoiceSelector({
   return (
     <div className="tts-consent-backdrop" onClick={() => (busy ? undefined : onDismiss())}>
       <div
+        ref={sheetRef}
         className="tts-consent tts-voice-sheet"
         role="dialog"
         aria-modal="true"
