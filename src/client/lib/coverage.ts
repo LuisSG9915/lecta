@@ -223,3 +223,23 @@ export function coverageOfBook(
     reencuentrosPonderados: [...reencounterLemmas.values()].reduce((sum, n) => sum + n, 0),
   };
 }
+
+// ---------- Nivel único por idioma ----------
+//
+// El nivel visible (Cuenta, Camino, Explora) y la preparación salen del
+// mismo umbral zipf que decide las marcas: θ = 4 − umbral (P(conoce) = 0.5
+// donde zipf = umbral, la escala de betaFromZipf). Así hay una sola fuente,
+// por cuenta y sincronizada; θ en localStorage ya no se lee para esto.
+export function levelThetaOf(threshold: number): number {
+  return 4 - threshold;
+}
+
+// Nivel de partida sin evidencia: el umbral base del lector (nativo 2.0,
+// segunda lengua 3.0), el mismo que usa estimateProfile.
+export function defaultLevelTheta(language: string): number {
+  return levelThetaOf(
+    readerProfileFor(loadNativeLanguage(), coverageLanguageOf(language)) === "native"
+      ? DEFAULT_THRESHOLD_NATIVE
+      : DEFAULT_THRESHOLD_LEARNER,
+  );
+}

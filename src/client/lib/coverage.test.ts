@@ -363,3 +363,13 @@ describe("createCoverageInputsLoader", () => {
     await expect(inputsFor("en")).resolves.toBeNull();
   });
 });
+
+describe("nivel único por idioma", () => {
+  it("θ = 4 − umbral y el de partida sale del umbral base del lector", async () => {
+    const { levelThetaOf, defaultLevelTheta } = await import("./coverage");
+    expect(levelThetaOf(2.5)).toBe(1.5);
+    // Lengua materna por defecto: español (nativo 2.0); inglés, segunda (3.0).
+    expect(defaultLevelTheta("es")).toBe(2);
+    expect(defaultLevelTheta("en-US")).toBe(1);
+  });
+});

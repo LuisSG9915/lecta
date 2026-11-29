@@ -18,7 +18,6 @@ import {
   type EnglishLadderTier,
 } from "../lib/catalog";
 import { normalizeSearchText } from "../lib/search-text";
-import { getLanguageTheta } from "../lib/profile-models";
 import {
   compareBookCoverages,
   coverageIsReliable,
@@ -26,6 +25,8 @@ import {
   coverageOfBook,
   COVERAGE_UNMEASURED_LABEL,
   createCoverageInputsLoader,
+  defaultLevelTheta,
+  levelThetaOf,
   inputsForCoverage,
   type BookCoverage,
   type CoverageInputs,
@@ -115,6 +116,8 @@ export default function DiscoverRail({
   const [confidenceByLang, setConfidenceByLang] = useState<
     Map<string, CoverageInputs["confidence"]>
   >(new Map());
+  // Nivel por idioma: el mismo umbral que da la cobertura (θ = 4 − umbral).
+  const [thetaByLang, setThetaByLang] = useState<Map<string, number>>(new Map());
   const [getting, setGetting] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
   const [coverBroken, setCoverBroken] = useState<Set<string>>(new Set());
@@ -207,11 +210,6 @@ export default function DiscoverRail({
     ].sort();
   }, [books]);
 
-  const thetaByLang = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const lang of catalogLanguages) map.set(lang, getLanguageTheta(lang));
-    return map;
-  }, [catalogLanguages]);
 
   // Mismo criterio que la tarjeta: cobertura medida si el perfil la
   // sostiene; si no, la dificultad/θ del idioma. Se usa para el filtro
@@ -226,7 +224,7 @@ export default function DiscoverRail({
       return getBookAffinityBadge(
         book.language || "es",
         value,
-        thetaByLang.get(lang) ?? getLanguageTheta(lang),
+        thetaByLang.get(lang) ?? defaultLevelTheta(lang),
       ).tone;
     },
     [coverages, confidenceByLang, thetaByLang],
@@ -267,12 +265,17 @@ export default function DiscoverRail({
         // este mismo libro vuelve a la cola y sí se mide.
         if (!inputs) continue;
         inputsByLangRef.current.set(lang, inputs);
-        if (!cancelledRef.current)
+        if (!cancelledRef.current) {
+          setThetaByLang((prev) => {
+            const theta = levelThetaOf(inputs.threshold);
+            return prev.get(lang) === theta ? prev : new Map(prev).set(lang, theta);
+          });
           setConfidenceByLang((prev) =>
             prev.get(lang) === inputs.confidence
               ? prev
               : new Map(prev).set(lang, inputs.confidence),
           );
+        }
         attemptedRef.current.add(book.id);
         const manifest = await fetchVocab(book.id, scope).catch(() => null);
         if (cancelled) return;
@@ -326,12 +329,17 @@ export default function DiscoverRail({
         if (cancelled) return;
         if (!inputs) continue;
         inputsByLangRef.current.set(lang, inputs);
-        if (!cancelledRef.current)
+        if (!cancelledRef.current) {
+          setThetaByLang((prev) => {
+            const theta = levelThetaOf(inputs.threshold);
+            return prev.get(lang) === theta ? prev : new Map(prev).set(lang, theta);
+          });
           setConfidenceByLang((prev) =>
             prev.get(lang) === inputs.confidence
               ? prev
               : new Map(prev).set(lang, inputs.confidence),
           );
+        }
         const coverage = coverageOfBook(
           source.forms,
           source.entriesByForm,
@@ -427,7 +435,7 @@ export default function DiscoverRail({
     const palette = coverPalette(book.id);
     const showCover = book.cover && !coverBroken.has(book.id);
     const userTheta =
-      thetaByLang.get(lang) ?? getLanguageTheta(book.language || "es");
+      thetaByLang.get(lang) ?? defaultLevelTheta(book.language || "es");
     const affinity = getBookAffinityBadge(
       book.language || "es",
       coverage && confidence !== "low" ? coverage.percent : book.difficulty,

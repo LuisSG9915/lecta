@@ -503,9 +503,12 @@ describe("DiscoverRail", () => {
   });
 
   it("filtra por idioma y por ritmo de afinidad", async () => {
+    // Sin evidencia el nivel es el de partida (θ = 4 − umbral base): nativo
+    // de español 2.0, inglés como segunda lengua 1.0. C2 queda ideal para el
+    // nativo y C1 pide apoyo en la segunda lengua.
     const books = [
-      book("es-1", { title: "Libro en español", language: "es" }),
-      book("en-1", { title: "Book in English", language: "en" }),
+      book("es-1", { title: "Libro en español", language: "es", difficulty: "C2" }),
+      book("en-1", { title: "Book in English", language: "en", difficulty: "C1" }),
     ];
     await act(async () => {
       root.render(

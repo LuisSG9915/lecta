@@ -5,8 +5,14 @@ import {
   type DbScope,
 } from "./idb";
 import type { LexiconEntry } from "./lexicon";
-import { getLanguageTheta } from "./profile-models";
-import { coverageIsReliable, COVERAGE_FLUID_MIN, COVERAGE_IDEAL_MIN, type BookCoverage } from "./coverage";
+import {
+  coverageIsReliable,
+  COVERAGE_FLUID_MIN,
+  COVERAGE_IDEAL_MIN,
+  defaultLevelTheta,
+  type BookCoverage,
+} from "./coverage";
+import { loadNativeLanguage, readerProfileFor } from "./settings";
 
 // Catálogo público de Lecta: clásicos de dominio público servidos por
 // el worker desde R2 (`/api/catalog*` en src/worker/catalog.ts). Las
@@ -333,8 +339,9 @@ export function getBookAffinityBadge(
   const theta =
     typeof userTheta === "number" && Number.isFinite(userTheta)
       ? userTheta
-      : getLanguageTheta(normLang);
-  const isL2 = normLang !== "es";
+      : defaultLevelTheta(normLang);
+  // Segunda lengua respecto de la materna del lector, no respecto del español.
+  const isL2 = readerProfileFor(loadNativeLanguage(), normLang) !== "native";
 
   // Atajos si se especifica el tono de forma directa
   if (bookDifficultyOrLevel === "ideal") {
