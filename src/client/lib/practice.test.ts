@@ -10,6 +10,7 @@ import {
   ratingToCorrect,
   rescueChallenge,
   scrambleWord,
+  shuffleOptions,
   shuffleStable,
   smartContextSnippet,
   buildPostChapterConsolidationQueue,
@@ -783,3 +784,22 @@ describe("Track 10 — Consolidación Episódica Post-Capítulo", () => {
 
 
 
+
+describe("shuffleOptions (modo acepción)", () => {
+  const senses = ["primera", "segunda", "tercera", "cuarta"];
+
+  it("conserva las opciones y apunta a la correcta tras mezclar", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const mixed = shuffleOptions(senses, 0, seed);
+      expect([...mixed.options].sort()).toEqual([...senses].sort());
+      expect(mixed.options[mixed.correctIndex]).toBe("primera");
+    }
+  });
+
+  it("la correcta no queda siempre en la misma posición", () => {
+    const positions = new Set(
+      Array.from({ length: 40 }, (_, seed) => shuffleOptions(senses, 0, seed + 1).correctIndex),
+    );
+    expect(positions.size).toBeGreaterThan(1);
+  });
+});

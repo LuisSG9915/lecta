@@ -39,6 +39,7 @@ import {
   pickDistractors,
   ratingToCorrect,
   rescueChallenge,
+  shuffleOptions,
   shuffleStable,
 } from "../lib/practice";
 import {
@@ -262,7 +263,20 @@ export function useReviewSession({
           return word.meaning != null && sense.definition === word.meaning;
         });
         if (correctIndex < 0) continue;
-        items.push({ word, mode: "sense", entry, correctIndex });
+        // Acepciones mezcladas con la misma semilla que «elegir palabra»
+        // (palabra + repasos): si no, la correcta quedaba siempre en la
+        // posición de su acepción (casi siempre la primera).
+        const mixed = shuffleOptions(
+          entry.senses,
+          correctIndex,
+          seedFor(`${word.key}:${word.card?.reps ?? 0}`),
+        );
+        items.push({
+          word,
+          mode: "sense",
+          entry: { ...entry, senses: mixed.options },
+          correctIndex: mixed.correctIndex,
+        });
       }
     });
     return items;

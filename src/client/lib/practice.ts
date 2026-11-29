@@ -173,6 +173,20 @@ export function pickDistractors(
 // Fisher-Yates con semilla (mulberry32): la misma semilla produce la
 // misma mezcla, así las opciones de una tarjeta no «bailan» entre
 // renders ni entre sesiones del mismo repaso.
+// Opciones de «acepción» mezcladas con semilla por palabra y repasos (igual
+// que «elegir palabra»); devuelve el índice nuevo de la correcta.
+export function shuffleOptions<T>(
+  options: T[],
+  correctIndex: number,
+  seed: number,
+): { options: T[]; correctIndex: number } {
+  const order = shuffleStable(
+    options.map((_, i) => i),
+    seed,
+  );
+  return { options: order.map((i) => options[i]), correctIndex: order.indexOf(correctIndex) };
+}
+
 export function shuffleStable<T>(items: T[], seed: number): T[] {
   const result = [...items];
   let state = seed >>> 0;
