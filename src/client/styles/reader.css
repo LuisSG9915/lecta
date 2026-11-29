@@ -4764,6 +4764,14 @@ b.lecta-anchor {
   background: rgba(255, 255, 255, 0.08);
 }
 
+/* «Lento»: texto en vez de icono, misma zona táctil de 44 px. */
+.word-panel__slow-btn {
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  min-width: 0;
+  padding-inline: 6px;
+}
+
 /* Botón X siempre visible en móvil y escritorio con área táctil de 44x44px */
 .word-panel__close-btn {
   display: inline-flex !important;

@@ -1774,3 +1774,40 @@ describe("WordPanel - foco", () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe("WordPanel - pronunciación lenta", () => {
+  const panel = (onSpeakWord: (w: string, l: "es" | "en", r?: number) => void) =>
+    h(WordPanel, {
+      word: "efimero",
+      context: "Un momento efimero.",
+      language: "es",
+      bookHash: "book123",
+      onClose: vi.fn(),
+      onSaved: vi.fn(),
+      onSpeakWord,
+    });
+
+  it("el botón «Lento» pronuncia a 0.6× sin presión larga", async () => {
+    const onSpeakWord = vi.fn();
+    render(panel(onSpeakWord));
+    await flush();
+    const slow = host.querySelector<HTMLButtonElement>('button[aria-label="Pronunciar despacio"]');
+    expect(slow?.textContent).toBe("Lento");
+    click(slow!);
+    expect(onSpeakWord).toHaveBeenCalledWith("efimero", "es", 0.6);
+  });
+
+  it("Shift+P pronuncia despacio y P a velocidad normal", async () => {
+    const onSpeakWord = vi.fn();
+    render(panel(onSpeakWord));
+    await flush();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "P", shiftKey: true }));
+    });
+    expect(onSpeakWord).toHaveBeenLastCalledWith("efimero", "es", 0.6);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "p" }));
+    });
+    expect(onSpeakWord).toHaveBeenLastCalledWith("efimero", "es");
+  });
+});

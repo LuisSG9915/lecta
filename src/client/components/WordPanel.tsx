@@ -686,6 +686,16 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     }
   };
 
+  // Despacio (0.6×): botón «Lento», Shift+P o presión larga sobre el altavoz.
+  const speakSlow = () => {
+    triggerHaptic(12);
+    if (onSpeakWord) {
+      onSpeakWord(cleanWord, effectiveLang, 0.6);
+    } else {
+      speakWord(cleanWord, effectiveLang, 0.6);
+    }
+  };
+
   const handleAudioPointerDown = () => {
     pressConsumedRef.current = false;
     if (longPressTimerRef.current !== null) {
@@ -694,12 +704,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       pressConsumedRef.current = true;
-      triggerHaptic(12);
-      if (onSpeakWord) {
-        onSpeakWord(cleanWord, effectiveLang, 0.6);
-      } else {
-        speakWord(cleanWord, effectiveLang, 0.6);
-      }
+      speakSlow();
     }, 450);
   };
 
@@ -865,6 +870,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
   const keyboardHandlersRef = useRef({
     handleSpeak,
+    speakSlow,
     handleSave,
     handleQuickKnown,
     onClose,
@@ -872,6 +878,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   useEffect(() => {
     keyboardHandlersRef.current = {
       handleSpeak,
+      speakSlow,
       handleSave,
       handleQuickKnown,
       onClose,
@@ -889,7 +896,8 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
       if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
       if (e.key === "p" || e.key === "P") {
         e.preventDefault();
-        keyboardHandlersRef.current.handleSpeak();
+        if (e.shiftKey) keyboardHandlersRef.current.speakSlow();
+        else keyboardHandlersRef.current.handleSpeak();
       } else if (e.key === "g" || e.key === "G") {
         e.preventDefault();
         void keyboardHandlersRef.current.handleSave();
@@ -1028,10 +1036,19 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
               onPointerUp={handleAudioPointerUp}
               onPointerLeave={handleAudioPointerUp}
               onPointerCancel={handleAudioPointerUp}
-              aria-label="Pronunciar palabra (mantener pulsado para lento)"
-              title="Escuchar pronunciación (mantener pulsado para lento)"
+              aria-label="Pronunciar palabra"
+              title="Escuchar pronunciación (P)"
             >
               <Icon name="speaker" size={16} />
+            </button>
+            <button
+              type="button"
+              className="word-panel__audio-btn word-panel__slow-btn"
+              onClick={speakSlow}
+              aria-label="Pronunciar despacio"
+              title="Escuchar despacio (Shift + P)"
+            >
+              Lento
             </button>
           </div>
 
