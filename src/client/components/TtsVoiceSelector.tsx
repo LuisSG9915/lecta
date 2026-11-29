@@ -29,9 +29,10 @@ export default function TtsVoiceSelector({
 }: TtsVoiceSelectorProps) {
   const isEs = bookLanguage?.toLowerCase().startsWith("es") ?? false;
   const lang2 = (bookLanguage ?? "es").toLowerCase().slice(0, 2);
+  const hasNeuralForLang = lang2 === "es" || lang2 === "en";
   const neuralKind: TtsEngineKind = isEs ? "piper" : "kitten";
   const neuralSize = isEs ? "~63 MB" : "~24 MB";
-  const neuralEnabled = isFeatureFlagEnabled("neuralTts");
+  const neuralEnabled = isFeatureFlagEnabled("neuralTts") && hasNeuralForLang;
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [downloaded, setDownloaded] = useState<boolean | null>(null);
   const [pending, setPending] = useState<NeuralVoiceChoice | null>(null);

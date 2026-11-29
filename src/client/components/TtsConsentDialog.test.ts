@@ -181,5 +181,23 @@ describe("TtsConsentDialog", () => {
     expect(outside.inert).toBe(false);
     outside.remove();
   });
+
+  it("en idiomas sin modelo neural (p. ej. francés) solo ofrece la voz del sistema (0 MB)", () => {
+    const onAccept = vi.fn();
+    render({
+      onAccept,
+      onDismiss: vi.fn(),
+      bookLanguage: "fr",
+    });
+
+    expect(container.textContent).not.toContain("KittenTTS");
+    expect(container.textContent).not.toContain("Piper");
+    const systemBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Usar voz del sistema (0 MB)"),
+    );
+    expect(systemBtn).toBeTruthy();
+    act(() => systemBtn?.click());
+    expect(onAccept).toHaveBeenCalledWith("browser");
+  });
 });
 

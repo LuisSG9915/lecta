@@ -27,9 +27,9 @@ export default function TtsConsentDialog({
   onDeleteModel,
   bookLanguage,
 }: TtsConsentDialogProps) {
-  const neuralKind: TtsEngineKind = bookLanguage?.toLowerCase().startsWith("es")
-    ? "piper"
-    : "kitten";
+  const lang2 = (bookLanguage ?? "en").toLowerCase().slice(0, 2);
+  const hasNeuralForLang = lang2 === "es" || lang2 === "en";
+  const neuralKind: TtsEngineKind = lang2 === "es" ? "piper" : "kitten";
   const neuralName = neuralKind === "piper" ? "Piper VITS es_MX" : "KittenTTS Neural";
   const neuralSize = neuralKind === "piper" ? "~63 MB" : "~24 MB";
   const neuralDescription =
@@ -93,10 +93,20 @@ export default function TtsConsentDialog({
           Lectura en voz alta
         </h3>
         <p className="tts-consent-text">
-          Lecta incluye el motor neural <strong>{neuralName} ({neuralSize})</strong>{" "}
-          {neuralDescription} (se descarga <strong>una sola vez</strong> y funciona sin
-          conexión), además de la voz de tu dispositivo al instante. Lecta jamás envía
-          el texto de tus libros a servidores externos.
+          {hasNeuralForLang ? (
+            <>
+              Lecta incluye el motor neural <strong>{neuralName} ({neuralSize})</strong>{" "}
+              {neuralDescription} (se descarga <strong>una sola vez</strong> y funciona sin
+              conexión), además de la voz de tu dispositivo al instante. Lecta jamás envía
+              el texto de tus libros a servidores externos.
+            </>
+          ) : (
+            <>
+              Para este idioma Lecta lee al instante usando{" "}
+              <strong>la voz integrada de tu dispositivo (0 MB)</strong>. Lecta jamás envía
+              el texto de tus libros a servidores externos.
+            </>
+          )}
         </p>
 
         {isDownloadingProp ? (
@@ -146,24 +156,38 @@ export default function TtsConsentDialog({
         <div className="tts-consent-actions">
           {!isBusy ? (
             <>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleDownloadNeural}
-                data-autofocus
-                aria-label={`Descargar modelo neural ${neuralName}`}
-              >
-                Descargar {neuralName} ({neuralSize})
-              </button>
-              <button
-                type="button"
-                className="btn--quiet"
-                onClick={handleUseBrowser}
-                aria-label="Usar voz ligera del sistema sin descargar"
-              >
-                Usar voz ligera del sistema (0 MB)
-              </button>
-              {isModelDownloaded && onDeleteModel ? (
+              {hasNeuralForLang ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={handleDownloadNeural}
+                    data-autofocus
+                    aria-label={`Descargar modelo neural ${neuralName}`}
+                  >
+                    Descargar {neuralName} ({neuralSize})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn--quiet"
+                    onClick={handleUseBrowser}
+                    aria-label="Usar voz ligera del sistema sin descargar"
+                  >
+                    Usar voz ligera del sistema (0 MB)
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={handleUseBrowser}
+                  data-autofocus
+                  aria-label="Usar voz del sistema sin descargar"
+                >
+                  Usar voz del sistema (0 MB)
+                </button>
+              )}
+              {hasNeuralForLang && isModelDownloaded && onDeleteModel ? (
                 <button
                   type="button"
                   className="btn--quiet tts-delete-model-btn"

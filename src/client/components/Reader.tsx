@@ -2719,8 +2719,8 @@ export default function Reader({
   const handleActivateFocusRule = useCallback(() => {
     const updatedSettings: ReaderSettings = {
       ...settings,
-      paragraphFocus: true,
-      focusMode: "paragraph",
+      focusRuler: true,
+      focusMode: "ruler",
     };
     setSettings(updatedSettings);
     saveReaderSettings(updatedSettings, bookHash);

@@ -565,4 +565,31 @@ describe("recursos /assets/ en public/sw.js sin red", () => {
     expect(sw.deleted).toEqual(["lecta-v2-vX"]);
     expect(sw.postMessage).toHaveBeenCalledWith({ type: "ASSET_MISMATCH_RELOAD" });
   });
+
+  it("sirve modelos Piper de lecta-tts-models-v1 offline sin ir a la red y usa iconos/deep-links válidos", async () => {
+    const sw = await loadSw(async () => {
+      throw new TypeError("Offline");
+    });
+    const piperCache = await sw.stores.get("lecta-v2-vX");
+    expect(piperCache).toBeTruthy();
+
+    // Sembrar la caché persistente de Piper
+    const modelUrl = "https://app.test/models/piper/es_MX-claude-high.onnx";
+    const map = new Map<string, Response>();
+    map.set(modelUrl, new Response(new Uint8Array([1, 2, 3, 4]), {
+      status: 200,
+      headers: { "content-type": "application/octet-stream" },
+    }));
+    sw.stores.set("lecta-tts-models-v1", map);
+
+    const res = await sw.request("/models/piper/es_MX-claude-high.onnx");
+    expect(res.status).toBe(200);
+    expect(sw.fetchMock).not.toHaveBeenCalled();
+
+    const fsMod = await import("node:fs");
+    const pathMod = await import("node:path");
+    const swSource = fsMod.readFileSync(pathMod.resolve(process.cwd(), "public/sw.js"), "utf8");
+    expect(swSource).not.toContain("/icons/badge-72.png");
+    expect(swSource).toContain("/?abrir=");
+  });
 });

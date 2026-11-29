@@ -105,8 +105,15 @@ export async function flushPendingReadingSync(): Promise<void> {
   if (dirtyCollections.size === 0 || !pendingFlushRunner) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
+  const flushed = [...dirtyCollections];
   dirtyCollections.clear();
-  await pendingFlushRunner();
+  try {
+    await pendingFlushRunner();
+  } catch (err) {
+    // Conexiones «lie-fi» o errores 5xx: reencolar para el próximo visibilitychange/online.
+    for (const collection of flushed) dirtyCollections.add(collection);
+    throw err;
+  }
 }
 
 // Vacía lo sucio y el temporizador sin disparar nada: solo para el

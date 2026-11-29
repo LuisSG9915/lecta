@@ -644,6 +644,9 @@ export default function Shelf({
       saveReaderSettings({
         ...settings,
         focusMode: tip.action === "focus_ruler" ? "ruler" : "syntactic",
+        ...(tip.action === "focus_ruler"
+          ? { focusRuler: true }
+          : { syntacticLines: true }),
       });
     }
     void trackReadingEvent(

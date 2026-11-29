@@ -2667,11 +2667,18 @@ kindleRoutes.get("/practice", async (c) => {
     }
   }
 
-  const fallbackDistractors = [
-    "Dicho de una persona o cosa que se encuentra en todas partes a la vez.",
-    "Sosiego, tranquilidad y templanza del ánimo ante las dificultades.",
-    "Sentimiento de afecto o nostalgia profunda por el pasado.",
-  ];
+  const fallbackDistractors =
+    normalizeKindleLanguage(targetWord.language) === "en"
+      ? [
+          "Present, appearing, or found everywhere at the same time.",
+          "Calmness and composure of mind in the face of difficulty.",
+          "A deep feeling of longing or affection for the past.",
+        ]
+      : [
+          "Dicho de una persona o cosa que se encuentra en todas partes a la vez.",
+          "Sosiego, tranquilidad y templanza del ánimo ante las dificultades.",
+          "Sentimiento de afecto o nostalgia profunda por el pasado.",
+        ];
 
   const distractor1 = otherMeanings[0] || fallbackDistractors[0];
   const distractor2 = otherMeanings[1] || fallbackDistractors[1];

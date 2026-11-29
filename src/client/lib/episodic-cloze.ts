@@ -32,7 +32,11 @@ export const episodicForm = (item: EpisodicWordItem) => (item.surfaceForm || ite
  * 3 o 4 opciones (objetivo + 2–3 palabras del cuaderno) barajadas de forma
  * estable, o `null` si no hay ≥2 distractores o la frase no tiene hueco.
  */
-export function episodicClozeOptions(item: EpisodicWordItem, pool: SavedWord[]): string[] | null {
+export function episodicClozeOptions(
+  item: EpisodicWordItem,
+  pool: SavedWord[],
+  salt = 0,
+): string[] | null {
   const form = episodicForm(item);
   if (!form) return null;
   // Sin hueco en la frase, o con la palabra sola de frase (algunos
@@ -60,9 +64,13 @@ export function episodicClozeOptions(item: EpisodicWordItem, pool: SavedWord[]):
     pos: item.partOfSpeech,
     savedAt: 0,
   } as SavedWord;
-  const distractors = pickDistractors(target, candidates, 3).map((word) => matchCase(form, word.form.trim()));
+  const saltStr = salt ? String(salt) : "";
+  const distractors = pickDistractors(target, candidates, 3, saltStr).map((word) =>
+    matchCase(form, word.form.trim()),
+  );
   if (distractors.length < 2) return null;
-  return shuffleStable([form, ...distractors], seedFor(item.lemma || form));
+  const seedKey = salt ? `${item.lemma || form}:${salt}` : item.lemma || form;
+  return shuffleStable([form, ...distractors], seedFor(seedKey));
 }
 
 const SCRAMBLE_MAX_LETTERS = 10;
@@ -73,14 +81,18 @@ const SCRAMBLE_MAX_LETTERS = 10;
  * opciones válidas, un cloze pasa a «word-scramble» si la palabra mide ≤10
  * letras (el juego corre con 10 s) o sale de la cola.
  */
-export function attachClozeOptions(queue: QueueEntry[], pool: SavedWord[]): QueueEntry[] {
+export function attachClozeOptions(
+  queue: QueueEntry[],
+  pool: SavedWord[],
+  salt = 0,
+): QueueEntry[] {
   const result: QueueEntry[] = [];
   for (const entry of queue) {
     if (entry.modality === "word-scramble") {
       result.push({ item: { ...entry.item }, modality: entry.modality });
       continue;
     }
-    const options = episodicClozeOptions(entry.item, pool);
+    const options = episodicClozeOptions(entry.item, pool, salt);
     if (options) {
       result.push({ item: { ...entry.item, options }, modality: entry.modality });
     } else if (episodicForm(entry.item).length > 0 && episodicForm(entry.item).length <= SCRAMBLE_MAX_LETTERS) {

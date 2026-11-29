@@ -186,6 +186,20 @@ export function useReaderDeepReadingCycle({
     setDeepReading,
   ]);
 
+  useEffect(
+    () => () => {
+      if (wakeLockRef.current) {
+        void releaseScreenWakeLock(wakeLockRef.current);
+        wakeLockRef.current = null;
+      }
+      if (fullscreenRef.current) {
+        fullscreenRef.current = false;
+        void toggleFullscreen(false);
+      }
+    },
+    [],
+  );
+
   return {
     ...base,
     finishDeepReading,

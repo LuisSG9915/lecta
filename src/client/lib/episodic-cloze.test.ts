@@ -95,6 +95,17 @@ describe("episodicClozeOptions", () => {
     expect(episodicClozeOptions(item("quimérico", { chapterSentence: "¡Quimérico!" }), POOL)).toBeNull();
     expect(episodicClozeOptions(item("quimérico", { chapterSentence: "Otra frase sin ella." }), POOL)).toBeNull();
   });
+
+  it("rotar salt produce distractores o orden distintos sin perder determinismo con salt=0", () => {
+    const bigPool = [
+      "quimera", "montaña", "linterna", "amanecer", "sombra",
+      "brújula", "pantano", "ceniza", "ventana", "horizonte",
+    ].map((f) => saved(f));
+    const base = episodicClozeOptions(item("inteligibles"), bigPool);
+    expect(episodicClozeOptions(item("inteligibles"), bigPool, 0)).toEqual(base);
+    const rotated = [1, 2, 3].map((s) => episodicClozeOptions(item("inteligibles"), bigPool, s));
+    expect(rotated.some((opts) => JSON.stringify(opts) !== JSON.stringify(base))).toBe(true);
+  });
 });
 
 describe("attachClozeOptions", () => {

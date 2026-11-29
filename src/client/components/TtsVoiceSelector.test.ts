@@ -100,4 +100,9 @@ describe("TtsVoiceSelector", () => {
     expect(outside.inert).toBe(true);
     outside.remove();
   });
+
+  it("en idiomas sin modelo neural (p. ej. francés) oculta las voces naturales", async () => {
+    await render({ bookLanguage: "fr" });
+    expect(container.querySelector('[aria-label="Voces naturales"]')).toBeNull();
+  });
 });

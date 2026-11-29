@@ -25,6 +25,7 @@ var CACHE_PREFIX = "lecta-v2-";
 var MANIFEST_URL = "/sw-manifest.json";
 var NAVIGATION_TIMEOUT_MS = 3500;
 const KITTEN_TTS_CACHE = 'lecta-kitten-tts-v2';
+const PIPER_TTS_CACHE = 'lecta-tts-models-v1';
 
 // Lista blanca de cachés persistentes que NUNCA deben borrarse al actualizar la app
 const PERSISTENT_DLC_CACHES = new Set([
@@ -281,10 +282,17 @@ self.addEventListener("fetch", function (event) {
       (async function () {
         try {
           const dlcCache = await caches.open(KITTEN_TTS_CACHE);
-          const cachedModel =
+          let cachedModel =
             (await dlcCache.match(req)) ||
             (await dlcCache.match(url.pathname)) ||
             (await dlcCache.match(req, { ignoreSearch: true }));
+          if (!cachedModel || cachedModel.status !== 200) {
+            const piperCache = await caches.open(PIPER_TTS_CACHE);
+            cachedModel =
+              (await piperCache.match(req)) ||
+              (await piperCache.match(url.pathname)) ||
+              (await piperCache.match(req, { ignoreSearch: true }));
+          }
 
           if (cachedModel && cachedModel.status === 200) {
             const contentType = (cachedModel.headers.get("content-type") || "").toLowerCase();
@@ -517,7 +525,7 @@ self.addEventListener("message", function (event) {
         body: p.subtitle ? p.subtitle + "\n" + p.body : p.body,
         tag: p.tag,
         icon: "/icons/icon-192.png",
-        badge: "/icons/badge-72.png",
+        badge: "/icons/icon-192.png",
         data: { bookHash: p.bookHash },
       });
     }
@@ -542,16 +550,23 @@ self.addEventListener("notificationclick", function (event) {
   if ("clearAppBadge" in self.navigator && typeof self.navigator.clearAppBadge === "function") {
     self.navigator.clearAppBadge().catch(function () {});
   }
+  var bookHash = event.notification.data && event.notification.data.bookHash;
+  var targetUrl = bookHash ? "/?abrir=" + encodeURIComponent(bookHash) : "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
         if (client.url && "focus" in client) {
+          if (bookHash && "navigate" in client) {
+            return client.navigate(targetUrl).then(function () {
+              return client.focus();
+            });
+          }
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow("/");
+        return self.clients.openWindow(targetUrl);
       }
     })
   );

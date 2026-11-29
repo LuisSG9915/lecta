@@ -495,6 +495,17 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
       expect(html).toContain("font-weight: bold");
       expect(html).not.toContain("mode-anchors .w .anc {\n    animation");
     });
+
+    it("propaga from=link al paginar cuando llega desde una nota (returnUrl)", () => {
+      const html = renderReaderView({
+        ...k3Props,
+        pageIndex: 1,
+        totalPages: 3,
+        returnUrl: "/k/read/hash-kindle-1?mode=clean",
+      });
+      expect(html).toContain("page=0&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;from=link");
+      expect(html).toContain("page=2&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;from=link");
+    });
   });
 
   describe("renderKindleSettingsView (K2)", () => {

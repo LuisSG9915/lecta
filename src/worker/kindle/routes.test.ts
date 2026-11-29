@@ -1398,6 +1398,8 @@ describe("Kindle Routes (/k and /kindle)", () => {
       );
       const html = await (await app.request("/k/practice", {}, env)).text();
       expect(html).toContain('name="language" value="en"');
+      expect(html).not.toContain("Sosiego, tranquilidad");
+      expect(html).toContain("Present, appearing, or found everywhere");
     });
   });
 
