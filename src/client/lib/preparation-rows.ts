@@ -6,7 +6,6 @@
 import type { ChapterAnalysis } from "./chapter-analysis";
 import type { PreparationRow } from "./preparation";
 import { buildSuggestionRows, type SuggestionRows } from "./section-words";
-import { loadUserTheta } from "./profile-models";
 import { loadNativeLanguage } from "./settings";
 import type { MarkLevel } from "./word-level";
 
@@ -51,7 +50,8 @@ export function buildChapterSuggestionRows(
     knowledge: ctx.knowledge,
     threshold: ctx.threshold,
     bookFrequencies: ctx.bookFrequencies,
-    userTheta: loadUserTheta(lang),
+    // Sin θ del dispositivo: el nivel es uno solo, el umbral (θ = 4 − umbral
+    // dentro de nextChapterUtility).
     isSecondLanguage: lang !== loadNativeLanguage(),
     lex,
   });

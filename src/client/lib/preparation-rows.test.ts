@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChapterSuggestionRows } from "./preparation-rows";
 import { buildSuggestionRows } from "./section-words";
-import { loadUserTheta } from "./profile-models";
 import { loadNativeLanguage } from "./settings";
 import type { LexiconEntry } from "./lexicon";
 
@@ -46,7 +45,6 @@ describe("buildChapterSuggestionRows", () => {
       saved: ctx.saved,
       knowledge: ctx.knowledge,
       threshold: ctx.threshold,
-      userTheta: loadUserTheta("es"),
       isSecondLanguage: "es" !== loadNativeLanguage(),
       lex: undefined,
     });
@@ -83,5 +81,29 @@ describe("buildChapterSuggestionRows", () => {
     const allKeys = (r: { rows: { key: string }[]; deferred: { key: string }[] }) =>
       [...r.rows, ...r.deferred].map((x) => x.key);
     expect(allKeys(low)).not.toEqual(allKeys(high));
+  });
+
+  it("el orden de la hoja no depende de θ guardado en el dispositivo (un solo nivel: el umbral)", () => {
+    const pair = {
+      state: "ready" as const,
+      forms: ["lóbrego", "umbrío"],
+      entries: { lóbrego: [entry("lóbrego", 1.9, "adjetivo")], umbrío: [entry("umbrío", 1.0, "adjetivo")] },
+      capitalOnly: new Set<string>(),
+      text: "Un pasillo lóbrego y un patio umbrío.",
+    };
+    const ctx = { saved: new Map<string, never>(), knowledge: new Map(), threshold: 2.0 };
+    const order = (theta: number) => {
+      localStorage.setItem(
+        "lecta:user_language_profile:v1",
+        JSON.stringify({ thetaByLang: { es: theta, en: 0 } }),
+      );
+      const r = buildChapterSuggestionRows(pair, "es", ctx);
+      return [...r.rows, ...r.deferred].map((x) => x.form);
+    };
+    try {
+      expect(order(0)).toEqual(order(2));
+    } finally {
+      localStorage.removeItem("lecta:user_language_profile:v1");
+    }
   });
 });
