@@ -60,6 +60,21 @@ describe("GET /api/fluency-forecast", () => {
     expect(body.forecast.at).toBeGreaterThan(Date.now());
   });
 
+  it("cuenta lemas, no formas: «cascada» y «cascadas» son una palabra", async () => {
+    loadUserPlanMock.mockResolvedValue({ plan: "lecta_plus", degraded: false });
+    const t = Date.now() - 86_400_000;
+    queryMock.mockResolvedValue({
+      rows: [
+        { language: "es", saved_at: t, lemma: "cascada", form: "cascada" },
+        { language: "es", saved_at: t - 1000, lemma: "cascada", form: "cascadas" },
+        { language: "es", saved_at: t, lemma: null, form: "perenne" },
+      ],
+    });
+    const res = await app().request("/api/fluency-forecast?lang=es", {}, {} as WorkerEnv);
+    const body = (await res.json()) as { forecast: { consolidated: number } };
+    expect(body.forecast.consolidated).toBe(2);
+  });
+
   it("tabla ausente: no-data, no error", async () => {
     loadUserPlanMock.mockResolvedValue({ plan: "lecta_plus", degraded: false });
     queryMock.mockRejectedValue(Object.assign(new Error("relation does not exist"), { code: "42P01" }));
