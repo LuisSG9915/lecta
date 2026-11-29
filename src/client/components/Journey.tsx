@@ -61,6 +61,7 @@ import { summarizeChapterFollows } from "../lib/chapter-follow";
 import {
   parseReadingGoal,
   READING_GOAL_KEY,
+  serializeGoal,
   serializeReadingGoal,
 } from "../lib/reading-goal";
 import {
@@ -513,13 +514,12 @@ export default function Journey({ onClose, books }: JourneyProps) {
           ? await loadSessionValue(READING_GOAL_KEY, scope)
           : null;
       const parsed = parseReadingGoal(raw);
-      const serialized = serializeReadingGoal(
-        parsed?.daysPerWeek ?? 5,
-        Date.now(),
-        parsed?.streakShields ?? 0,
-        parsed?.lastShieldUsedDay ?? null,
-        minutes * 60_000,
-      );
+      const base = parsed ?? parseReadingGoal(serializeReadingGoal(5))!;
+      const serialized = serializeGoal({
+        ...base,
+        updatedAt: Date.now(),
+        dailyGoalMs: minutes * 60_000,
+      });
       if (typeof saveSessionValue === "function") {
         await saveSessionValue(READING_GOAL_KEY, serialized, scope);
       }

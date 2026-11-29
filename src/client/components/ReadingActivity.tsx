@@ -31,10 +31,11 @@ import {
 } from "../lib/focus-telemetry";
 import {
   evaluateStreakProtection,
+  grantShieldForStreak,
+  serializeGoal,
   MAX_STREAK_SHIELDS,
   parseReadingGoal,
   READING_GOAL_KEY,
-  serializeReadingGoal,
   weeklyGoalProgress,
   type ReadingGoal,
 } from "../lib/reading-goal";
@@ -114,21 +115,13 @@ export default function ReadingActivity({
             today,
             yesterday,
           );
-          if (protectedYesterday && catMessage) {
-            setShieldMsg(catMessage);
-            if (updatedGoal && updatedGoal !== parsedGoal) {
-              activeGoal = updatedGoal;
-              void saveSessionValue(
-                READING_GOAL_KEY,
-                serializeReadingGoal(
-                  updatedGoal.daysPerWeek,
-                  updatedGoal.updatedAt,
-                  updatedGoal.streakShields,
-                  updatedGoal.lastShieldUsedDay,
-                ),
-                scope,
-              );
-            }
+          if (protectedYesterday && catMessage) setShieldMsg(catMessage);
+          // Tres días seguidos cerrados ayer recargan un escudo (una vez por tramo).
+          const nextGoal = grantShieldForStreak(updatedGoal ?? parsedGoal, readDays, yesterday);
+          if (nextGoal !== parsedGoal) {
+            activeGoal = nextGoal;
+            // serializeGoal guarda la meta entera: antes se perdía la meta diaria.
+            void saveSessionValue(READING_GOAL_KEY, serializeGoal(nextGoal), scope);
           }
         }
         setGoal(activeGoal);

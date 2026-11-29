@@ -44,6 +44,8 @@ export type ReadingGoal = {
   streakShields?: number;
   /** Clave del último día protegido por un escudo (ej. «2026-03-10»). */
   lastShieldUsedDay?: string | null;
+  /** Último día del tramo de 3 días seguidos que ya recargó un escudo. */
+  lastShieldGrantedDay?: string | null;
   /** Meta de lectura diaria configurable en ms (por ej. 180000 ms, 300000 ms, 600000 ms). Default: 60000 ms */
   dailyGoalMs?: number;
 };
@@ -57,6 +59,7 @@ export function parseReadingGoal(raw: string | null | undefined): ReadingGoal | 
       updatedAt?: unknown;
       streakShields?: unknown;
       lastShieldUsedDay?: unknown;
+      lastShieldGrantedDay?: unknown;
       dailyGoalMs?: unknown;
     };
     if (v?.version !== 1) return null;
@@ -85,6 +88,8 @@ export function parseReadingGoal(raw: string | null | undefined): ReadingGoal | 
       updatedAt: typeof v.updatedAt === "number" ? v.updatedAt : 0,
       streakShields,
       lastShieldUsedDay,
+      lastShieldGrantedDay:
+        typeof v.lastShieldGrantedDay === "string" ? v.lastShieldGrantedDay : null,
       dailyGoalMs,
     };
   } catch {
@@ -107,6 +112,44 @@ export function serializeReadingGoal(
     lastShieldUsedDay,
     dailyGoalMs,
   });
+}
+
+/** Serializa la meta completa: ningún campo se pierde al guardar. */
+export function serializeGoal(goal: ReadingGoal): string {
+  return JSON.stringify({
+    version: 1,
+    daysPerWeek: goal.daysPerWeek,
+    updatedAt: goal.updatedAt,
+    streakShields: Math.min(MAX_STREAK_SHIELDS, Math.max(0, goal.streakShields ?? 0)),
+    lastShieldUsedDay: goal.lastShieldUsedDay ?? null,
+    lastShieldGrantedDay: goal.lastShieldGrantedDay ?? null,
+    dailyGoalMs: goal.dailyGoalMs ?? DAY_GOAL_MS,
+  });
+}
+
+const shiftDayKey = (dayKey: string, days: number): string => {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  return dayKeyFromUtc(Date.UTC(y, m - 1, d + days, 12));
+};
+
+/**
+ * Recarga un escudo cuando ayer cerró 3 días seguidos de lectura (lo que
+ * promete «Completa 3 días seguidos de lectura para recargar un escudo»).
+ * Un tramo premia una sola vez: el siguiente tiene que empezar después del
+ * último día premiado. Solo cuenta días ya cerrados (hasta ayer).
+ */
+export function grantShieldForStreak(
+  goal: ReadingGoal,
+  readDaysSet: Set<string>,
+  yesterdayKey: string,
+  now = Date.now(),
+): ReadingGoal {
+  const run = [yesterdayKey, shiftDayKey(yesterdayKey, -1), shiftDayKey(yesterdayKey, -2)];
+  if (!run.every((day) => readDaysSet.has(day))) return goal;
+  const lastGrant = goal.lastShieldGrantedDay ?? null;
+  if (lastGrant && lastGrant >= run[2]) return goal;
+  if ((goal.streakShields ?? 0) >= MAX_STREAK_SHIELDS) return goal;
+  return { ...grantStreakShield(goal, 1, now), lastShieldGrantedDay: yesterdayKey };
 }
 
 /**

@@ -54,6 +54,7 @@ import { KindleAppearancePanel } from "./KindleAppearancePanel";
 import {
   parseReadingGoal,
   READING_GOAL_KEY,
+  serializeGoal,
   serializeReadingGoal,
 } from "../lib/reading-goal";
 import {
@@ -686,11 +687,19 @@ export default function Account({
     const next = raw === "" ? null : Number(raw);
     if (next !== null && (!Number.isInteger(next) || next < 1 || next > 7)) return;
     setGoalDays(next);
-    void saveSessionValue(
-      READING_GOAL_KEY,
-      serializeReadingGoal(next),
-      captureDbScope(),
-    ).catch(() => {
+    const scope = captureDbScope();
+    // Conserva escudos, meta diaria y recargas: antes cambiar los días por
+    // semana guardaba una meta nueva y los ponía a cero.
+    void loadSessionValue(READING_GOAL_KEY, scope)
+      .then((current) => {
+        const goal = parseReadingGoal(current) ?? parseReadingGoal(serializeReadingGoal(null))!;
+        return saveSessionValue(
+          READING_GOAL_KEY,
+          serializeGoal({ ...goal, daysPerWeek: next, updatedAt: Date.now() }),
+          scope,
+        );
+      })
+      .catch(() => {
       setGoalDays(prev);
       setError("No se pudo guardar la preferencia. Intenta de nuevo.");
     });

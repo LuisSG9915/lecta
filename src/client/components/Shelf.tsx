@@ -292,6 +292,7 @@ export default function Shelf({
   const [bootReady, setBootReady] = useState(false);
   const [weekDays, setWeekDays] = useState<{ day: number; read: boolean }[]>([]);
   const [goalProgress, setGoalProgress] = useState<WeeklyGoalProgress | null>(null);
+  const [shieldUsedYesterday, setShieldUsedYesterday] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [optionsBook, setOptionsBook] = useState<ShelfItem | null>(null);
   // Género elegido en los chips al compartir: se siembra con el
@@ -450,6 +451,11 @@ export default function Shelf({
         // que llegaron por sync); «readingDays» sigue siendo solo el
         // registro histórico de los puntos de arriba.
         const goal = parseReadingGoal(rawGoal);
+        // El aviso «Tu escudo cuidó tu progreso» solo si un escudo protegió ayer.
+        const [gy, gm, gd] = dayKeyOf(now, tz).split("-").map(Number);
+        setShieldUsedYesterday(
+          goal?.lastShieldUsedDay === dayKeyOf(Date.UTC(gy, gm - 1, gd - 1, 12), tz),
+        );
         setGoalProgress(
           goal?.daysPerWeek != null
             ? weeklyGoalProgress(
@@ -694,7 +700,7 @@ export default function Shelf({
         },
         {
           companion: {
-            streakShieldUsedRecently: Boolean(companion.state?.stats?.lastDayKey),
+            streakShieldUsedRecently: shieldUsedYesterday,
           },
         },
       );
@@ -711,7 +717,7 @@ export default function Shelf({
     return () => {
       cancelled = true;
     };
-  }, [current, positions, companion.state?.stats?.lastDayKey]);
+  }, [current, positions, shieldUsedYesterday]);
 
   // Precarga en tiempo muerto de los chunks de Explora: cuando el
   // lector baje hasta la pestaña (o la abra vacía) ya están en caché.
