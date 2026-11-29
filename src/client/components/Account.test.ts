@@ -156,7 +156,7 @@ describe("Account componente Tú y Login", () => {
 
   it("el nivel de Cuenta sale de θ, el mismo que usan preparación y Explora", async () => {
     const idb = await import("../lib/idb");
-    vi.mocked(idb.listKnowledge).mockImplementation(async (lang: string) =>
+    vi.mocked(idb.listKnowledge).mockImplementation(async (lang?: string) =>
       lang === "es"
         ? ([{ lemma: "perenne", known: true, source: "calibration", updatedAt: 1 }] as never)
         : [],

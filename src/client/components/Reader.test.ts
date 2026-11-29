@@ -1954,7 +1954,7 @@ describe("Fase 4: Pruebas de Integración End-to-End en Reader.test.ts", () => {
 
     // Inicialmente solo el resumen tiene scrim (1 solo .dialog-scrim)
     expect(document.querySelectorAll(".dialog-scrim").length).toBe(1);
-    expect(host.textContent).toContain("Retiro completado");
+    expect(host.textContent).toContain("Cumpliste tus 20 min");
     expect(host.querySelector(".quote-modal")).toBeNull();
 
     // Clic en Crear postal del capítulo
@@ -1969,7 +1969,7 @@ describe("Fase 4: Pruebas de Integración End-to-End en Reader.test.ts", () => {
 
     // Unicidad: DeepReadingSummaryModal desmontado, QuoteCardModal montado, exactamente 1 scrim
     expect(document.querySelectorAll(".dialog-scrim").length).toBe(1);
-    expect(host.textContent).not.toContain("Retiro completado");
+    expect(host.textContent).not.toContain("Cumpliste tus 20 min");
     expect(host.querySelector(".quote-modal")).not.toBeNull();
 
     // Interactividad: botón guardar en Herbario

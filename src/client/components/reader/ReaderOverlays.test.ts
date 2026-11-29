@@ -232,7 +232,7 @@ describe("ReaderOverlays: Integración flujo postal y unicidad de capas (FASE 3)
     anchorBtn.focus();
     expect(document.activeElement).toBe(anchorBtn);
 
-    expect(container.textContent).toContain("Retiro completado");
+    expect(container.textContent).toContain("Cumpliste tus 15 min");
     expect(container.textContent).toContain("Crear postal del capítulo");
     expect(container.querySelector(".quote-modal")).toBeNull();
     // Exactamente 1 .dialog-scrim
@@ -250,7 +250,7 @@ describe("ReaderOverlays: Integración flujo postal y unicidad de capas (FASE 3)
 
     // 3. Unicidad de capa:
     // - DeepReadingSummaryModal se desmonta
-    expect(container.textContent).not.toContain("Retiro completado");
+    expect(container.textContent).not.toContain("Cumpliste tus 15 min");
     // - QuoteCardModal es visible
     expect(container.querySelector(".quote-modal")).not.toBeNull();
     // - Solo existe UN elemento .dialog-scrim en el DOM
