@@ -7,6 +7,7 @@ import * as epubReader from "./epub-reader";
 import { app } from "../app";
 import {
   correctKeyFor,
+  KINDLE_DUE_SQL,
   memoryCodeStore,
   parseKindleViewportCookie,
   resetKindleStatusLimiter,
@@ -483,6 +484,21 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(html).toContain("Repaso del día");
       expect(html).toContain("3 palabras esperan repaso");
       expect(html).toContain("Cerrar sesión");
+    });
+
+    it("K1: el repaso del día cuenta como /k/practice (introducidas, con significado, por $2)", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const calls: { sql: string; params: unknown[] }[] = [];
+      dbQueryMock.mockImplementation(async (sql: string, params: unknown[]) => {
+        calls.push({ sql, params });
+        if (typeof sql === "string" && sql.includes("lecta_user_words")) return { rows: [{ n: 2 }] };
+        return { rows: [] };
+      });
+      await app.request("/k", {}, env);
+      const due = calls.find((c) => c.sql.includes("COUNT(*)") && c.sql.includes("lecta_user_words"));
+      expect(due?.sql).toContain(KINDLE_DUE_SQL);
+      expect(due?.sql).toContain("meaning IS NOT NULL");
+      expect(typeof due?.params[1]).toBe("string");
     });
 
     it("K7: pagina la biblioteca con ?pag=N y muestra el paginador", async () => {

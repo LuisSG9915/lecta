@@ -1191,10 +1191,11 @@ kindleRoutes.get("/", async (c) => {
           .catch(() => []),
         client
           .query<{ n: number }>(
+            // Misma condición que /k/practice: si no, el aviso anunciaba repasos que la
+            // práctica no ofrece (palabras sin presentar o sin significado).
             `SELECT COUNT(*)::int AS n FROM lecta_user_words
-             WHERE user_id = $1 AND deleted = false
-               AND card ? 'due' AND (card->>'due')::timestamptz <= now()`,
-            [user.id],
+             WHERE user_id = $1 AND meaning IS NOT NULL AND ${KINDLE_DUE_SQL}`,
+            [user.id, new Date().toISOString()],
           )
           .then((res) => res.rows)
           .catch(() => []),
