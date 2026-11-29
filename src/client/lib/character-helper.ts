@@ -218,7 +218,7 @@ export function isLikelyProperNoun(
  * Extrae candidatos de personajes válidos de una página de texto aplicando
  * filtros de stopwords, sustantivos comunes capitalizados y contexto intraoracional.
  */
-export function extractCharacterCandidates(pageText: string, lang = "es"): string[] {
+export function extractCharacterCandidates(pageText: string, lang = "es", limit = 4): string[] {
   if (!pageText || pageText.trim().length === 0) return [];
 
   // Captura cadenas de 1 a 4 tokens capitalizados consecutivos tolerando comillas/apóstrofes iniciales
@@ -309,7 +309,7 @@ export function extractCharacterCandidates(pageText: string, lang = "es"): strin
     return a.name.localeCompare(b.name);
   });
 
-  return candidates.slice(0, 4).map((c) => c.name);
+  return candidates.slice(0, limit).map((c) => c.name);
 }
 
 /**
@@ -467,4 +467,97 @@ export async function getCharactersOnPageWithoutSpoilers(params: {
   }
 
   return results;
+}
+
+export interface CastEntry {
+  name: string;
+  /** Variantes con honorífico («Señor Darcy») unidas al nombre base. */
+  aliases: string[];
+  mentions: number;
+  firstChapterIndex: number;
+  firstChapterTitle: string;
+}
+
+const CAST_LIMIT = 40;
+
+function countName(text: string, name: string): number {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.match(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "gu"))?.length ?? 0;
+}
+
+/**
+ * Elenco acumulado hasta el punto de lectura, sin spoilers: solo mira los
+ * capítulos `<= boundary.chapterIndex` y, en el actual, el texto anterior a
+ * `charOffsetInChapter` (sin desplazamiento cuenta entero, como en
+ * `buildZeroSpoilerCharacterCard`: quien llama puede recortarlo antes).
+ * Une «Señor Darcy» con «Darcy» y deja fuera nombres de una sola mención.
+ * Ordena por menciones.
+ */
+export function buildCastUpTo(
+  chapters: Array<{ index: number; title: string; plainText: string }>,
+  boundary: SpoilerBoundary,
+  lang = "es",
+): CastEntry[] {
+  const allowed = [...chapters]
+    .filter((ch) => ch.index <= boundary.chapterIndex)
+    .sort((a, b) => a.index - b.index)
+    .map((ch) => ({
+      ...ch,
+      text:
+        ch.index === boundary.chapterIndex && boundary.charOffsetInChapter !== undefined
+          ? ch.plainText.slice(0, boundary.charOffsetInChapter)
+          : ch.plainText,
+    }));
+
+  const names = new Set<string>();
+  for (const ch of allowed) {
+    for (const name of extractCharacterCandidates(ch.text, lang, Infinity)) names.add(name);
+  }
+
+  // «Señor Darcy» → «Darcy» si el nombre base también aparece.
+  const aliasOf = new Map<string, string>();
+  for (const name of names) {
+    const tokens = name.split(/\s+/);
+    if (tokens.length >= 2 && HONORIFICS.has(tokens[0].toLowerCase())) {
+      const base = tokens.slice(1).join(" ");
+      if (names.has(base)) aliasOf.set(name, base);
+    }
+  }
+
+  const entries = new Map<string, CastEntry>();
+  for (const name of names) {
+    const base = aliasOf.get(name) ?? name;
+    let mentions = 0;
+    let first = -1;
+    let firstTitle = "";
+    for (const ch of allowed) {
+      const count = countName(ch.text, name);
+      if (count > 0 && first < 0) {
+        first = ch.index;
+        firstTitle = ch.title || `Capítulo ${ch.index + 1}`;
+      }
+      mentions += count;
+    }
+    if (first < 0) continue;
+    const entry = entries.get(base) ?? {
+      name: base,
+      aliases: [],
+      mentions: 0,
+      firstChapterIndex: first,
+      firstChapterTitle: firstTitle,
+    };
+    if (base !== name) entry.aliases.push(name);
+    // El honorífico contiene al nombre base: sus menciones ya están contadas.
+    if (base === name) entry.mentions += mentions;
+    if (first < entry.firstChapterIndex) {
+      entry.firstChapterIndex = first;
+      entry.firstChapterTitle = firstTitle;
+    }
+    entries.set(base, entry);
+  }
+
+  return [...entries.values()]
+    .filter((entry) => entry.mentions >= 2 || entry.name.includes(" "))
+    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name, lang))
+    .slice(0, CAST_LIMIT);
 }

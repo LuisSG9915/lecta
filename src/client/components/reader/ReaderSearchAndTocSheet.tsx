@@ -43,6 +43,8 @@ export interface ReaderSearchAndTocSheetProps {
   ) => void;
   annotations: SavedAnnotation[];
   setGlossaryOpen: (open: boolean) => void;
+  /** «Personajes (hasta aquí)»: sin él no se ofrece. */
+  onOpenCast?: () => void;
   searchQ: string;
   setSearchQ: (q: string) => void;
   searchDone: boolean;
@@ -75,6 +77,7 @@ export function ReaderSearchAndTocSheet({
   jumpTo,
   annotations,
   setGlossaryOpen,
+  onOpenCast,
   searchQ,
   setSearchQ,
   searchDone,
@@ -172,6 +175,18 @@ export function ReaderSearchAndTocSheet({
         >
           Glosario y singularidades de la obra
         </button>
+        {onOpenCast ? (
+          <button
+            type="button"
+            className="btn--quiet toc-vocab"
+            onClick={() => {
+              closeSheet();
+              onOpenCast();
+            }}
+          >
+            Personajes (hasta aquí)
+          </button>
+        ) : null}
       </Sheet>
     );
   }

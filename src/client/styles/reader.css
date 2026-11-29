@@ -7872,3 +7872,53 @@ b.lecta-anchor {
 .optical-recipe-retry:hover {
   color: var(--ink);
 }
+
+/* «Personajes (hasta aquí)» */
+.cast-boundary {
+  margin-block: var(--s-1) var(--s-3);
+}
+.cast-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cast-row {
+  border-block-end: var(--border);
+}
+.cast-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-2) 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cast-name strong {
+  font-family: var(--font-book);
+  font-size: var(--fs-md);
+}
+.cast-card {
+  display: grid;
+  gap: var(--s-2);
+  padding-block-end: var(--s-3);
+}
+.cast-quote {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-inline-start: 2px solid var(--vermilion);
+  background: var(--paper-sunken);
+  border-radius: var(--r-1);
+}
+.cast-quote p {
+  margin: var(--s-1) 0 0;
+  font-family: var(--font-book);
+  font-style: italic;
+  color: var(--ink);
+}

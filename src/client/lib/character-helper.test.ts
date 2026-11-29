@@ -351,3 +351,43 @@ describe("character-helper", () => {
     });
   });
 });
+
+describe("buildCastUpTo", () => {
+  const chapters = [
+    {
+      index: 0,
+      title: "Uno",
+      plainText:
+        "Por la mañana Augusto salió a la calle. Luego Augusto vio a Eugenia en la plaza. El señor Domingo saludó a Augusto.",
+    },
+    {
+      index: 1,
+      title: "Dos",
+      plainText: "Más tarde Eugenia habló con Mauricio. Entonces Mauricio rió y Augusto calló.",
+    },
+    {
+      index: 2,
+      title: "Tres",
+      plainText: "Al final Rosario llegó y Rosario lo supo todo.",
+    },
+  ];
+
+  it("no mira más allá del punto de lectura", async () => {
+    const { buildCastUpTo } = await import("./character-helper");
+    const cast = buildCastUpTo(chapters, { chapterIndex: 1, charOffsetInChapter: 40 }, "es");
+    const names = cast.map((entry) => entry.name);
+    expect(names[0]).toBe("Augusto");
+    expect(names).toContain("Eugenia");
+    // «Mauricio» aparece dos veces en el capítulo 1, pero la segunda después del punto.
+    expect(names).not.toContain("Mauricio");
+    expect(names).not.toContain("Rosario");
+  });
+
+  it("cuenta menciones y recuerda el capítulo de la primera", async () => {
+    const { buildCastUpTo } = await import("./character-helper");
+    const cast = buildCastUpTo(chapters, { chapterIndex: 2, charOffsetInChapter: 0 }, "es");
+    const augusto = cast.find((entry) => entry.name === "Augusto");
+    expect(augusto).toMatchObject({ mentions: 4, firstChapterIndex: 0, firstChapterTitle: "Uno" });
+    expect(cast.find((entry) => entry.name === "Mauricio")?.firstChapterIndex).toBe(1);
+  });
+});

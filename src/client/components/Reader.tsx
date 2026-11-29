@@ -1,5 +1,7 @@
 import "../styles/reader.css";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -9,6 +11,8 @@ import {
   type MouseEvent,
 } from "react";
 import type { EpubBook } from "../lib/epub";
+import type { SpoilerBoundary } from "../lib/character-helper";
+const CharacterCastSheet = lazy(() => import("./reader/CharacterCastSheet"));
 import { bookDisplayName } from "../lib/cover";
 import type { WordHit } from "../lib/words";
 import { extractWordAtPoint, offsetInBlock, sentenceRangeForHit, textBlockOf } from "../lib/words";
@@ -3165,6 +3169,46 @@ export default function Reader({
     currentChapterTarget?.label ??
     catalog?.targets?.find((t) => t.sectionIndex === sectionIndex)?.label ??
     sectionTitle;
+  // «Personajes (hasta aquí)»: el capítulo actual se recorta en el bloque
+  // visible para no contar nada que el lector aún no leyó.
+  const [castBoundary, setCastBoundary] = useState<SpoilerBoundary | null>(null);
+  const [castReadAnchor, setCastReadAnchor] = useState<string | null>(null);
+  const openCast = useCallback(() => {
+    const container = containerRef.current;
+    const metrics = metricsRef.current;
+    const anchor = container
+      ? layoutRef.current === "pages" && metrics
+        ? anchorAtPage(container, metrics, pageRef.current)
+        : (viewTopAnchor(container)?.text ?? null)
+      : null;
+    setCastReadAnchor(anchor);
+    setCastBoundary({ chapterIndex: sectionIndex });
+  }, [containerRef, sectionIndex]);
+  const loadCastChapters = useCallback(async () => {
+    const sections = bookSections ?? [];
+    const last = castBoundary?.chapterIndex ?? 0;
+    const loaded: Array<{ index: number; title: string; plainText: string }> = [];
+    for (let index = 0; index <= Math.min(last, sections.length - 1); index += 1) {
+      let plainText: string;
+      try {
+        plainText = (await sections[index].createDocument()).body?.textContent ?? "";
+      } catch {
+        plainText = "";
+      }
+      if (index === last) {
+        const head = castReadAnchor?.replace(/\s+/g, " ").trim().slice(0, 60) ?? "";
+        const flat = plainText.replace(/\s+/g, " ");
+        const at = head ? flat.indexOf(head) : -1;
+        // Sin el bloque visible localizado, el capítulo actual no cuenta.
+        plainText = at >= 0 ? flat.slice(0, at + (castReadAnchor?.length ?? head.length)) : "";
+      }
+      const title =
+        catalog?.targets?.find((t) => t.sectionIndex === index)?.label ?? `Capítulo ${index + 1}`;
+      loaded.push({ index, title, plainText });
+    }
+    return loaded;
+  }, [bookSections, castBoundary, castReadAnchor, catalog]);
+
   const featuredQuote =
     postChapterQueue.find((q) => q.item.chapterSentence?.trim())?.item.chapterSentence?.trim() ||
     passages.find((p) => !p.deleted && p.sectionIndex === sectionIndex && p.text?.trim())?.text?.trim();
@@ -3596,6 +3640,7 @@ export default function Reader({
         jumpTo={jumpTo}
         annotations={annotations}
         setGlossaryOpen={setGlossaryOpen}
+        onOpenCast={bookSections?.length ? openCast : undefined}
         searchQ={searchQ}
         setSearchQ={setSearchQ}
         searchDone={searchDone}
@@ -3661,6 +3706,22 @@ export default function Reader({
           ttsSnap.status === "speaking" || ttsSnap.status === "paused" ? listenFromSelection : undefined
         }
       />
+
+      {castBoundary ? (
+        <Suspense fallback={null}>
+          <CharacterCastSheet
+            loadChapters={loadCastChapters}
+            boundary={castBoundary}
+            language={language}
+            chapterLabel={currentChapterTitle || `el capítulo ${sectionIndex + 1}`}
+            onClose={() => setCastBoundary(null)}
+            onJump={(index, snippet) => {
+              setCastBoundary(null);
+              jumpTo(index, { snippet });
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <ReaderPassageBar
         key={passageBar?.passage.key ?? "none"}
