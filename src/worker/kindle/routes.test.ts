@@ -1312,6 +1312,43 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(select![1]).toEqual(["user-1", "real", "en"]);
     });
 
+    it("con 1 vencida la sesión es de 1 y los distractores salen del Cuaderno", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      dbQueryMock.mockImplementation(async (sql: string) => {
+        if (typeof sql !== "string") return { rows: [] };
+        if (sql.includes("SELECT meaning FROM lecta_user_words"))
+          return { rows: [{ meaning: "Glosa uno del cuaderno." }, { meaning: "Glosa dos del cuaderno." }] };
+        if (sql.includes("FROM lecta_user_words"))
+          return { rows: [{ form: "perenne", lemma: "perenne", pos: null, meaning: "Que dura.", context: null, card: null, language: "es" }] };
+        return { rows: [] };
+      });
+      const html = await (await app.request("/k/practice", {}, env)).text();
+      expect(html).toContain("Palabra 1 de 1");
+      expect(html).toContain("Glosa uno del cuaderno.");
+      expect(html).toContain("Glosa dos del cuaderno.");
+      expect(html).not.toContain("Sosiego, tranquilidad");
+    });
+
+    it("la siguiente pregunta es la primera vencida que queda (no salta palabras)", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const row = (form: string) => ({ form, lemma: form, pos: null, meaning: `Glosa de ${form}.`, context: null, card: null, language: "es" });
+      dbQueryMock.mockImplementation(async (sql: string) =>
+        typeof sql === "string" && sql.includes("FROM lecta_user_words") && !sql.includes("SELECT meaning")
+          ? { rows: [row("beta"), row("gamma"), row("delta")] }
+          : { rows: [] },
+      );
+      const html = await (await app.request("/k/practice?q=1&total=3", {}, env)).text();
+      expect(html).toContain("«beta»");
+      expect(html).toContain("Palabra 2 de 3");
+    });
+
+    it("sin vencidas a mitad de sesión cierra con lo respondido", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      dbQueryMock.mockResolvedValue({ rows: [] });
+      const html = await (await app.request("/k/practice?q=2&score=1&total=3", {}, env)).text();
+      expect(html).toContain("Acertaste <strong>1 de 3</strong>");
+    });
+
     it("la pregunta manda el idioma de la palabra en el formulario", async () => {
       getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
       dbQueryMock.mockImplementation(async (sql: string) =>

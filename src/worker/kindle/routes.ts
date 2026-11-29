@@ -2527,7 +2527,11 @@ kindleRoutes.get("/practice", async (c) => {
     c.req.query("returnTo"),
     bookHash ? `/k/read/${encodeURIComponent(bookHash)}` : "/k",
   );
-  const isDone = c.req.query("done") === "1" || qIndex >= 3;
+  // El total se fija en la primera pregunta (min(3, vencidas)) y viaja en
+  // la URL: la lista de vencidas se encoge al responder.
+  const totalParam = Math.min(3, Math.max(0, parseInt(c.req.query("total") || "0", 10) || 0));
+  const isDone =
+    c.req.query("done") === "1" || qIndex >= 3 || (totalParam > 0 && qIndex >= totalParam);
 
   if (isDone) {
     return c.html(
@@ -2535,7 +2539,7 @@ kindleRoutes.get("/practice", async (c) => {
         user,
         isFinished: true,
         correctCount,
-        totalQuestions: 3,
+        totalQuestions: totalParam || 3,
         returnTo,
         bookHash,
       }),
@@ -2557,6 +2561,19 @@ kindleRoutes.get("/practice", async (c) => {
   );
 
   const pool = Array.isArray(wordsRows) ? wordsRows : [];
+  if (pool.length === 0 && qIndex > 0) {
+    // Ya no quedan vencidas a mitad de sesión: se cierra con lo respondido.
+    return c.html(
+      renderPracticeView({
+        user,
+        isFinished: true,
+        correctCount,
+        totalQuestions: totalParam || qIndex,
+        returnTo,
+        bookHash,
+      }),
+    );
+  }
   if (pool.length === 0) {
     return c.html(
       renderPracticeView({
@@ -2570,7 +2587,11 @@ kindleRoutes.get("/practice", async (c) => {
       }),
     );
   }
-  const targetWord = pool[qIndex % pool.length];
+  const totalQuestions = totalParam || Math.min(3, pool.length);
+  // La palabra respondida sale de las vencidas (su due queda en el futuro):
+  // la siguiente pendiente es siempre la primera. Con pool[qIndex] se
+  // saltaban palabras al encogerse la lista.
+  const targetWord = pool[0];
 
   // Distractores del mismo idioma: una glosa de otra lengua delata la respuesta.
   const otherMeanings = pool
@@ -2580,7 +2601,32 @@ kindleRoutes.get("/practice", async (c) => {
         w.lemma !== targetWord.lemma &&
         w.meaning !== targetWord.meaning,
     )
-    .map((w) => w.meaning);
+    .map((w) => w.meaning as string);
+
+  // Con pocas vencidas, glosas de otras palabras del Cuaderno del mismo idioma.
+  if (otherMeanings.length < 2) {
+    const extra = await withClient(c.env, (client) =>
+      client
+        .query(
+          `SELECT meaning FROM lecta_user_words
+           WHERE user_id = $1 AND language = $2 AND meaning IS NOT NULL
+             AND deleted = false AND lemma IS DISTINCT FROM $3
+           ORDER BY saved_at DESC LIMIT 20`,
+          [user.id, targetWord.language, targetWord.lemma],
+        )
+        .then((res) => res.rows as { meaning: string }[])
+        .catch(() => [] as { meaning: string }[]),
+    );
+    for (const row of Array.isArray(extra) ? extra : []) {
+      if (
+        row.meaning &&
+        row.meaning !== targetWord.meaning &&
+        !otherMeanings.includes(row.meaning)
+      ) {
+        otherMeanings.push(row.meaning);
+      }
+    }
+  }
 
   const fallbackDistractors = [
     "Dicho de una persona o cosa que se encuentra en todas partes a la vez.",
@@ -2610,10 +2656,10 @@ kindleRoutes.get("/practice", async (c) => {
         language: typeof targetWord.language === "string" ? targetWord.language : undefined,
         options: optionsList,
         questionIndex: qIndex,
-        totalQuestions: 3,
+        totalQuestions,
       },
       correctCount,
-      totalQuestions: 3,
+      totalQuestions,
       returnTo,
       bookHash,
     }),
@@ -2631,7 +2677,7 @@ kindleRoutes.post("/practice/answer", async (c) => {
   const word = typeof body.word === "string" ? body.word.trim() : "";
   const selectedOption = typeof body.selectedOption === "string" ? body.selectedOption.trim() : "";
   const questionIndex = parseInt(String(body.questionIndex || "0"), 10) || 0;
-  const totalQuestions = parseInt(String(body.totalQuestions || "3"), 10) || 3;
+  const totalQuestions = Math.min(3, Math.max(1, parseInt(String(body.totalQuestions || "3"), 10) || 3));
   let correctCount = parseInt(String(body.correctCount || "0"), 10) || 0;
   const bookHash = typeof body.bookHash === "string" ? body.bookHash.trim() : "";
   const returnTo = safeKindleReturn(body.returnTo);
@@ -2754,8 +2800,8 @@ kindleRoutes.post("/practice/answer", async (c) => {
   const isFinished = nextIndex >= totalQuestions;
 
   const redirectUrl = isFinished
-    ? `/k/practice?done=1&score=${correctCount}&bookHash=${encodeURIComponent(bookHash)}&returnTo=${encodeURIComponent(returnTo)}`
-    : `/k/practice?q=${nextIndex}&score=${correctCount}&bookHash=${encodeURIComponent(bookHash)}&returnTo=${encodeURIComponent(returnTo)}`;
+    ? `/k/practice?done=1&score=${correctCount}&total=${totalQuestions}&bookHash=${encodeURIComponent(bookHash)}&returnTo=${encodeURIComponent(returnTo)}`
+    : `/k/practice?q=${nextIndex}&score=${correctCount}&total=${totalQuestions}&bookHash=${encodeURIComponent(bookHash)}&returnTo=${encodeURIComponent(returnTo)}`;
 
   return c.redirect(redirectUrl);
 });
