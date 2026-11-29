@@ -16,6 +16,8 @@ type Deps = {
     anchor?: string;
     anchorOffset?: number;
     resumeAudio?: boolean;
+    snippet?: string;
+    reason?: "quote";
   } | null;
   positionSyncVersion: number | undefined;
   state: string;
@@ -53,12 +55,15 @@ export function useReaderPositionSync(deps: Deps): void {
         ratio: resumeRequest.ratio,
         anchor: resumeRequest.anchor,
         anchorOffset: resumeRequest.anchorOffset,
+        snippet: resumeRequest.snippet,
       },
     });
     onStatus(
-      resumeRequest.resumeAudio
-        ? "Retomando donde dejaste de escuchar…"
-        : "Continuando desde tu otro dispositivo…",
+      resumeRequest.reason === "quote"
+        ? "Abriendo tu cita…"
+        : resumeRequest.resumeAudio
+          ? "Retomando donde dejaste de escuchar…"
+          : "Continuando desde tu otro dispositivo…",
     );
   }, [resumeRequest, state, navigate, onStatus]);
 

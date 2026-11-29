@@ -58,6 +58,7 @@ import AudioReviewPlayer from "./notebook/AudioReviewPlayer";
 import { QuotesPanel, type QuoteCardRequest } from "./notebook/QuotesPanel";
 import { ReviewDone } from "./notebook/ReviewDone";
 import { isSpeechAvailable } from "../lib/speech";
+import { pushAnnotationsToServer } from "../lib/reading-sync";
 
 
 // Reexportados desde lib/word-highlight: los tests y el herbario los
@@ -69,6 +70,7 @@ import {
   downloadNotebookMarkdown,
   downloadText,
   passagesToCsv,
+  annotationsToMarkdown,
   exportAnkiTsv,
   wordsToCsv,
 } from "../lib/export";
@@ -110,6 +112,9 @@ export type VocabularyProps = {
   // papel»). El padre remonta la vista en cada petición: la semilla
   // solo se aplica al montar y el select queda libre después.
   initialBookFilter?: string;
+  // «Abrir en el libro» desde Citas y Hallazgos; sin él no se ofrece.
+  onOpenQuote?: (quote: SavedAnnotation) => void;
+  canOpenQuote?: (quote: SavedAnnotation) => boolean;
 };
 
 export function Vocabulary({
@@ -122,6 +127,8 @@ export function Vocabulary({
   presentation = "overlay",
   backLabel,
   initialBookFilter,
+  onOpenQuote,
+  canOpenQuote,
 }: VocabularyProps) {
   const userPlan = useUserPlan();
   const ref = useRef<HTMLDivElement>(null);
@@ -533,16 +540,34 @@ export function Vocabulary({
       exportAnkiTsv(filtered.filter((w) => !w.deleted), bookName, { cloze: true }),
       "text/plain;charset=utf-8",
     );
-  const exportPassages = async () => {
-    const stored = await listAnnotations(undefined, captureDbScope()).catch(
-      () => [],
-    );
-    const passages = stored.filter((item) => item.kind === "passage" && !item.deleted);
+  const exportPassages = (passages: SavedAnnotation[], format: "csv" | "md") => {
+    const day = new Date().toISOString().slice(0, 10);
+    if (format === "md") {
+      downloadText(
+        `citas-lecta-${day}.md`,
+        annotationsToMarkdown(passages, bookName),
+        "text/markdown;charset=utf-8",
+      );
+      return;
+    }
     downloadText(
-      `pasajes-lecta-${new Date().toISOString().slice(0, 10)}.csv`,
+      `pasajes-lecta-${day}.csv`,
       passagesToCsv(passages, bookName),
       "text/csv;charset=utf-8",
     );
+  };
+  const saveQuoteNote = async (item: SavedAnnotation, note: string) => {
+    const scope = captureDbScope();
+    try {
+      const updated = await updateAnnotation({ ...item, note: note.trim() || undefined }, scope);
+      setQuotes((prev) => (prev ? prev.map((q) => (q.key === item.key ? updated : q)) : prev));
+      void pushAnnotationsToServer([updated], scope);
+      setSaveError("");
+      return true;
+    } catch {
+      setSaveError("No se pudo guardar la nota. Intenta de nuevo.");
+      return false;
+    }
   };
   const exportMarkdownNotebook = () => {
     triggerHaptic("selection");
@@ -818,7 +843,10 @@ export function Vocabulary({
             quotes={quotes}
             bookTitle={bookTitle}
             bookAuthor={bookAuthor}
-            onExport={() => void exportPassages()}
+            onExport={exportPassages}
+            onSaveNote={saveQuoteNote}
+            onOpen={onOpenQuote}
+            canOpen={canOpenQuote}
             onCopy={(text) => void copyQuoteText(text)}
             onRemove={(item) => void removeQuote(item)}
             onQuoteCard={setQuoteModal}

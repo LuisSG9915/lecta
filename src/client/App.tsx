@@ -80,6 +80,7 @@ import {
   type DbStorageError,
   type StoredBook,
   type SavedBookPosition,
+  type SavedAnnotation,
 } from "./lib/idb";
 import {
   clearSessionExpired,
@@ -328,7 +329,13 @@ export default function App() {
     anchor?: string;
     anchorOffset?: number;
     resumeAudio?: boolean;
+    // Salto a una cita del Cuaderno: se busca el texto en la sección.
+    snippet?: string;
+    reason?: "quote";
   } | null>(null);
+  // Libro que se abre para mostrar una cita: su apertura no pregunta por
+  // la posición de otro dispositivo (el aviso taparía la cita).
+  const quoteJumpHashRef = useRef<string | null>(null);
   // Hash del libro que está delante, para no aplicar un sync que llega
   // después de que la persona volvió a la estantería.
   const openBookHashRef = useRef<string | null>(null);
@@ -466,6 +473,7 @@ export default function App() {
   const closeReader = () => {
     const flush = positionFlushRef.current;
     positionFlushRef.current = null;
+    quoteJumpHashRef.current = null;
     openBookHashRef.current = null;
     setReaderInitialWord(undefined);
     setResumeRequest(null);
@@ -1764,6 +1772,7 @@ export default function App() {
     const scope = captureDbScope();
     const stored = await getStoredBook(item.hash, scope).catch(() => undefined);
     if (!stored) {
+      setResumeRequest(null);
       setError("Este libro ya no está en este dispositivo.");
       void refreshLibrary();
       return;
@@ -1787,7 +1796,7 @@ export default function App() {
       .then((sync) => {
         if (!sync || openBookHashRef.current !== item.hash) return;
         const conflict = sync.conflicts.find((entry) => entry.bookHash === item.hash);
-        if (conflict) {
+        if (conflict && quoteJumpHashRef.current !== item.hash) {
           showPositionPrompt(conflict, () => undefined, () => {
             setResumeRequest({
               hash: item.hash,
@@ -1894,7 +1903,7 @@ export default function App() {
         const conflict = hadLocalPosition
           ? sync?.conflicts.find((entry) => entry.bookHash === item.hash)
           : undefined;
-        if (conflict) showPositionPrompt(conflict, open);
+        if (conflict && quoteJumpHashRef.current !== item.hash) showPositionPrompt(conflict, open);
         else open();
       } else {
         setMessage(`«${bookDisplayName({ ...item, title: meta?.title ?? item.title })}» guardado en este dispositivo.`);
@@ -1954,6 +1963,38 @@ export default function App() {
       });
     }
     openShelfItem(item);
+  };
+
+  // «Abrir en el libro» desde Citas y Hallazgos. Solo libros que abren en
+  // el lector: los de papel, sin archivo o ausentes de la estantería no.
+  const quoteShelfItem = (hash: string) => {
+    const item = library.find((lib) => lib.hash === hash);
+    if (!item || item.paperOnly || item.mediaKind) return undefined;
+    if (item.remoteOnly && (item.hasFile === false || planStore.get()?.plan === "free")) {
+      return undefined;
+    }
+    return item;
+  };
+  const quoteResumeRequest = (quote: SavedAnnotation) => ({
+    hash: quote.bookHash,
+    key: Date.now(),
+    sectionIndex: quote.sectionIndex,
+    snippet: quote.anchor ?? quote.text ?? "",
+    reason: "quote" as const,
+  });
+  const openQuoteFromNotebook = (quote: SavedAnnotation) => {
+    const item = quoteShelfItem(quote.bookHash);
+    if (!item) return;
+    quoteJumpHashRef.current = item.hash;
+    setResumeRequest(quoteResumeRequest(quote));
+    openShelfItem(item);
+  };
+  // Con un libro abierto, el Herbario flotante solo vuelve a ese libro:
+  // cambiar de libro exigiría cerrar el lector antes (guardar y desmontar).
+  const openQuoteInCurrentBook = (quote: SavedAnnotation) => {
+    if (!book || quote.bookHash !== book.hash) return;
+    closeNotebookOverlay();
+    setResumeRequest(quoteResumeRequest(quote));
   };
 
   const handleSelectBook = (
@@ -2563,6 +2604,8 @@ export default function App() {
                 vocabVersion={vocabVersion}
                 onVocabChange={() => setVocabVersion((v) => v + 1)}
                 onOpenJourney={() => openJourneyFrom("vocab")}
+                onOpenQuote={openQuoteInCurrentBook}
+                canOpenQuote={(quote) => quote.bookHash === book.hash}
               />
             </Suspense>
           ) : null}
@@ -2752,6 +2795,8 @@ export default function App() {
                       onVocabChange={() => setVocabVersion((v) => v + 1)}
                       onOpenJourney={() => openJourneyFrom("vocab")}
                       initialBookFilter={vocabFilterRequest?.bookHash}
+                      onOpenQuote={openQuoteFromNotebook}
+                      canOpenQuote={(quote) => Boolean(quoteShelfItem(quote.bookHash))}
                     />
                   </Suspense>
                 </Activity>

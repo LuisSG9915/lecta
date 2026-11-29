@@ -1,6 +1,6 @@
 # Auditoría del Cuaderno — estudio antes que prueba
 
-Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T06:08:21.065Z. Commit: `4c49cfddb04c`.
+Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T08:56:25.891Z. Commit: `1f3adb0f26a7`.
 
 ## La queja, en palabras del usuario
 
@@ -63,7 +63,7 @@ _Por qué:_ «no recuerdo para nada las palabras al dar iniciar sesión fluida�
 
 _Por qué:_ Se fue la rama scopedWords.slice(0,5), que servía palabras no vencidas, «Ya la conozco» y adelantaba repasos.
 
-- ✔ src/client/components/Vocabulary.tsx:266 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
+- ✔ src/client/components/Vocabulary.tsx:275 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
   - `() => reviewQueue(scopedWords, knownKeys, exposure),`
 - ✔ src/client/lib/learn.ts:151 ~ /!isLearnPending\(word, knownKeys, exposure\) &&/
   - `!isLearnPending(word, knownKeys, exposure) &&`
@@ -90,7 +90,7 @@ _Por qué:_ Una palabra sin oración ya no cae en choose (adivinar al 25 %): pas
 
 - ✔ src/client/lib/practice.ts:438 ~ /if \(isNew \|\| stability < 2\.5\) \{/
   - `if (isNew || stability < 2.5) {`
-- ✔ src/client/hooks/useReviewSession.ts:419 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
+- ✔ src/client/hooks/useReviewSession.ts:421 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
   - `if (!isEligible(ch.word, mode)) {`
 - ✔ src/client/components/notebook/PracticeCard.tsx:411 ~ /Toca la palabra que falta\./
   - `<p className="meta">Toca la palabra que falta.</p>`
@@ -115,7 +115,7 @@ _Por qué:_ Buscar «deleted» dentro de dueWords era una ausencia usada como pr
 
 - ✔ src/client/lib/idb.ts:1768 ~ /return all\.filter\(\(word\) => !word\.deleted\);/
   - `return all.filter((word) => !word.deleted);`
-- ✔ src/client/hooks/useNotebookData.ts:69 ~ /listSavedWords\(/
+- ✔ src/client/hooks/useNotebookData.ts:87 ~ /listSavedWords\(/
   - `void listSavedWords(undefined, scope)`
 
 ### ✔ `C7-copia-no-dice-cuantas-faltan`
@@ -124,7 +124,7 @@ _Por qué:_ Buscar «deleted» dentro de dueWords era una ausencia usada como pr
 
 _Por qué:_ «~2 min» y «1 min» describían la misma sesión, y «Aprender 43 palabras nuevas» abría una tanda de 5. Ahora el botón lleva la cifra de la tanda (`Aprender 5 de 43`) y desaparece la promesa de duración.
 
-- ✔ src/client/components/Vocabulary.tsx:292 ~ /Aprender \$\{learnBatch\} de \$\{learnable\.length\}/
+- ✔ src/client/components/Vocabulary.tsx:301 ~ /Aprender \$\{learnBatch\} de \$\{learnable\.length\}/
   - `? `Aprender ${learnBatch} de ${learnable.length} ${learnNoun}``
 - ✔ src/client/components/notebook/NotebookHero.tsx:229 ~ /Repasar \{Math\.min\(REVIEW_SESSION_SIZE, reviewWordCount\)\}/
   - `Repasar {Math.min(REVIEW_SESSION_SIZE, reviewWordCount)}{" "}`
@@ -136,9 +136,9 @@ _Por qué:_ «~2 min» y «1 min» describían la misma sesión, y «Aprender 43
 
 _Por qué:_ Dos trabajos distintos ya no comparten una sola cifra: la de aprender solo cuenta palabras que pueden entrar a la ficha.
 
-- ✔ src/client/components/Vocabulary.tsx:658 ~ /por aprender/
+- ✔ src/client/components/Vocabulary.tsx:685 ~ /por aprender/
   - `learnable.length > 0 ? ` · ${learnable.length} por aprender` : ""`
-- ✔ src/client/components/Vocabulary.tsx:659 ~ /para repasar/
+- ✔ src/client/components/Vocabulary.tsx:686 ~ /para repasar/
   - `} · ${reviewWords.length} para repasar``
 
 ### ✔ `C9-el-rescate-llega-despues-de-fallar`
@@ -149,7 +149,7 @@ _Por qué:_ rescueChallenge solo actúa si el fallo fue en Nivel 2 o 3. Para la 
 
 - ✔ src/client/lib/practice.ts:482 ~ /export function rescueChallenge\(/
   - `export function rescueChallenge(`
-- ✔ src/client/hooks/useReviewSession.ts:764 ~ /challenge\.level <= 1/
+- ✔ src/client/hooks/useReviewSession.ts:767 ~ /challenge\.level <= 1/
   - `if (!challenge || challenge.level <= 1) return false;`
 
 ### ✔ `C10-dos-puertas-a-la-misma-sesion`
@@ -158,7 +158,7 @@ _Por qué:_ rescueChallenge solo actúa si el fallo fue en Nivel 2 o 3. Para la 
 
 _Por qué:_ Se quitó «Repaso rápido», que caía a startAdaptiveFlow con otro texto. El CTA adaptive_flow de GamePanel nunca se pinta: el único montaje usa dashboard o ai_workshop.
 
-- ✔ src/client/components/Vocabulary.tsx:746 ~ /mode=\{workshopOpen \? "ai_workshop" : "dashboard"\}/
+- ✔ src/client/components/Vocabulary.tsx:773 ~ /mode=\{workshopOpen \? "ai_workshop" : "dashboard"\}/
   - `mode={workshopOpen ? "ai_workshop" : "dashboard"}`
 - ✔ ningún archivo del Cuaderno contiene /notebook-quick-review-cta/
 
@@ -181,9 +181,9 @@ _Por qué:_ isLearnPending + withExposure arbitran estudio vs repaso y migran de
 
 _Por qué:_ isEligible define qué pide cada modo; startAdaptiveFlow ahora lo consulta antes de armar el ítem.
 
-- ✔ src/client/lib/notebook-model.ts:236 ~ /const isEligible = \(word: SavedWord, mode: PracticeMode\) => \{/
+- ✔ src/client/lib/notebook-model.ts:243 ~ /const isEligible = \(word: SavedWord, mode: PracticeMode\) => \{/
   - `export const isEligible = (word: SavedWord, mode: PracticeMode) => {`
-- ✔ src/client/hooks/useReviewSession.ts:419 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
+- ✔ src/client/hooks/useReviewSession.ts:421 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
   - `if (!isEligible(ch.word, mode)) {`
 
 ### ✔ `X3-el-primer-paso-del-lector-ya-es-una-ficha`
@@ -216,7 +216,7 @@ _Por qué:_ isLearnPending sigue excluyendo reps > 0, pero ahora reviewQueue exi
 
 _Por qué:_ startPractice usaba dueWords y podía preguntar por palabras nunca presentadas, además de adelantar repasos. Ahora comparte la regla de la sesión y explica por qué los botones están apagados.
 
-- ✔ src/client/components/Vocabulary.tsx:265 ~ /reviewWords/
+- ✔ src/client/components/Vocabulary.tsx:274 ~ /reviewWords/
   - `const reviewWords = useMemo(`
 - ✔ src/client/components/notebook/FreeModes.tsx:46 ~ /disabled=.*eligibleCount\.cloze === 0/
   - `disabled={eligibleCount.cloze === 0}`
@@ -229,11 +229,11 @@ _Por qué:_ startPractice usaba dueWords y podía preguntar por palabras nunca p
 
 _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints: 0 y una respuesta tardía se pintaba sobre la tarjeta siguiente.
 
-- ✔ src/client/components/Vocabulary.tsx:254 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
+- ✔ src/client/components/Vocabulary.tsx:263 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
   - `const canHint = hasSession && useAi && userPlan?.plan !== "free";`
-- ✔ src/client/hooks/useReviewSession.ts:541 ~ /hints: hintsUsedRef\.current,/
+- ✔ src/client/hooks/useReviewSession.ts:543 ~ /hints: hintsUsedRef\.current,/
   - `hints: hintsUsedRef.current,`
-- ✔ src/client/hooks/useReviewSession.ts:798 ~ /const stillHere = \(\) => hintForRef\.current === forKey;/
+- ✔ src/client/hooks/useReviewSession.ts:801 ~ /const stillHere = \(\) => hintForRef\.current === forKey;/
   - `const stillHere = () => hintForRef.current === forKey;`
 
 ### ✔ `C17-rescate-exige-datos-del-modo`
@@ -242,9 +242,9 @@ _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints:
 
 _Por qué:_ El rescate mandaba siempre a choose: sin oración era adivinar entre cuatro, lo que la regla del Cuaderno prohíbe.
 
-- ✔ src/client/hooks/useReviewSession.ts:761 ~ /const tryRescue = \(item: QueueItem, speech: string\): boolean =>/
+- ✔ src/client/hooks/useReviewSession.ts:764 ~ /const tryRescue = \(item: QueueItem, speech: string\): boolean =>/
   - `const tryRescue = (item: QueueItem, speech: string): boolean => {`
-- ✔ src/client/hooks/useReviewSession.ts:765 ~ /const rescueMode: PracticeMode \| null = isEligible\(item\.word, "choose"\)/
+- ✔ src/client/hooks/useReviewSession.ts:768 ~ /const rescueMode: PracticeMode \| null = isEligible\(item\.word, "choose"\)/
   - `const rescueMode: PracticeMode | null = isEligible(item.word, "choose")`
 
 ### ✔ `C18-calificar-sobre-la-version-vigente`
@@ -253,9 +253,9 @@ _Por qué:_ El rescate mandaba siempre a choose: sin oración era adivinar entre
 
 _Por qué:_ grade escribía {...copiaDeLaCola, card}: un significado rellenado después (o un repaso del taller) se perdía.
 
-- ✔ src/client/hooks/useReviewSession.ts:522 ~ /wordsRef\.current\?\.find\(\(w\) => w\.key === queued\.key/
+- ✔ src/client/hooks/useReviewSession.ts:524 ~ /wordsRef\.current\?\.find\(\(w\) => w\.key === queued\.key/
   - `wordsRef.current?.find((w) => w.key === queued.key && !w.deleted) ?? queued;`
-- ✔ src/client/hooks/useNotebookData.ts:88 ~ /return m && \(m\.updatedAt \?\? 0\) >= \(w\.updatedAt \?\? 0\) \? m : w;/
+- ✔ src/client/hooks/useNotebookData.ts:106 ~ /return m && \(m\.updatedAt \?\? 0\) >= \(w\.updatedAt \?\? 0\) \? m : w;/
   - `return m && (m.updatedAt ?? 0) >= (w.updatedAt ?? 0) ? m : w;`
 
 ### ✔ `C19-sin-tarjetas-en-blanco-ni-parejas-de-una`
@@ -264,11 +264,11 @@ _Por qué:_ grade escribía {...copiaDeLaCola, card}: un significado rellenado d
 
 _Por qué:_ El modo «Palabra» de reserva pintaba una tarjeta en blanco sin significado, y una tanda de una sola pareja se resolvía sola como acierto.
 
-- ✔ src/client/hooks/useReviewSession.ts:445 ~ /Esta palabra necesita un significado o una oración para repasarse\./
+- ✔ src/client/hooks/useReviewSession.ts:447 ~ /Esta palabra necesita un significado o una oración para repasarse\./
   - `setSaveError("Esta palabra necesita un significado o una oración para repasarse.");`
-- ✔ src/client/hooks/useReviewSession.ts:365 ~ /Parejas necesita al menos dos palabras con significado\./
+- ✔ src/client/hooks/useReviewSession.ts:367 ~ /Parejas necesita al menos dos palabras con significado\./
   - `setPracticeNote("Parejas necesita al menos dos palabras con significado.");`
-- ✔ src/client/hooks/useReviewSession.ts:370 ~ /items\.length % MATCH_TANDA === 1/
+- ✔ src/client/hooks/useReviewSession.ts:372 ~ /items\.length % MATCH_TANDA === 1/
   - `if (items.length % MATCH_TANDA === 1) queueItems = items.slice(0, -1);`
 
 ### ✔ `C20-pasar-no-vuelve-al-frente`
@@ -314,7 +314,7 @@ _Por qué:_ El plan v1 (Fase 3) describía un cierre único. Vaciar la cola y sa
 - ✔ src/client/components/notebook/ReviewDone.tsx:65 ~ /Terminado por hoy\.</p>/
   - `<p className="nb-done-title">Terminado por hoy.</p>`
 - ✔ ningún archivo del Cuaderno contiene /Repaso terminado\.</p>/
-- ✔ src/client/components/Vocabulary.tsx:643 ~ /\(\) => void review\.exitSession\(\)/
+- ✔ src/client/components/Vocabulary.tsx:670 ~ /\(\) => void review\.exitSession\(\)/
   - `onClick={sessionKind === "queue" ? () => void review.exitSession() : exitLearn}`
 
 ### ✔ `C21-una-sola-cuenta-del-ciclo-de-vida`
@@ -336,9 +336,9 @@ _Por qué:_ wordStage contaba como «nueva» también a las ya repasadas con S <
 _Por qué:_ El aviso de «se quitó del cuaderno» se pintaba dos veces, y removeQuote tragaba el error y no ofrecía recuperar la cita.
 
 - ✔ ningún archivo del Cuaderno contiene /className="nb-undo"/
-- ✔ src/client/components/Vocabulary.tsx:494 ~ /const restoreQuote = async \(\) =>/
+- ✔ src/client/components/Vocabulary.tsx:503 ~ /const restoreQuote = async \(\) =>/
   - `const restoreQuote = async () => {`
-- ✔ src/client/components/Vocabulary.tsx:484 ~ /No se pudo quitar la cita\. Intenta de nuevo\./
+- ✔ src/client/components/Vocabulary.tsx:493 ~ /No se pudo quitar la cita\. Intenta de nuevo\./
   - `setSaveError("No se pudo quitar la cita. Intenta de nuevo.");`
 
 ### ✔ `C23-chips-gato-y-glifos-accesibles`
@@ -347,12 +347,12 @@ _Por qué:_ El aviso de «se quitó del cuaderno» se pintaba dos veces, y remov
 
 _Por qué:_ Los chips eran botones con role=listitem, tocarlos no hacía nada visible bajo un filtro, el gato se pintaba con el compañero apagado y su teclado no hacía lo mismo que el clic.
 
-- ✔ src/client/components/Vocabulary.tsx:719 ~ /<ul className="nb-recent-track">/
+- ✔ src/client/components/Vocabulary.tsx:746 ~ /<ul className="nb-recent-track">/
   - `<ul className="nb-recent-track">`
 - ✔ ningún archivo del Cuaderno contiene /role="listitem"|aria-hidden="true">★|"▸ "|"▾ "/
-- ✔ src/client/components/Vocabulary.tsx:224 ~ /setFilter\("all"\);/
+- ✔ src/client/components/Vocabulary.tsx:233 ~ /setFilter\("all"\);/
   - `setFilter("all");`
-- ✔ src/client/components/Vocabulary.tsx:320 ~ /const heroCompanion = companion\?\.enabled && companion\.state \? companion : null;/
+- ✔ src/client/components/Vocabulary.tsx:328 ~ /const heroCompanion = companion\?\.enabled && companion\.state \? companion : null;/
   - `const heroCompanion = companion?.enabled && companion.state ? companion : null;`
 
 ### ✔ `C24-sin-codigo-muerto-y-calculos-memoizados`
@@ -362,11 +362,11 @@ _Por qué:_ Los chips eran botones con role=listitem, tocarlos no hacía nada vi
 _Por qué:_ UnifiedNotebookView no se usaba (App nunca pasa words) y cada render recalculaba reviewQueue, ~14 filtros con regex y la lista filtrada, también en cada tecla del buscador. Medido con 400 palabras en jsdom: mediana por tecla 21 ms → 15 ms.
 
 - ✔ ningún archivo del Cuaderno contiene /UnifiedNotebookView|tab === "today"|needs: "/
-- ✔ src/client/components/Vocabulary.tsx:266 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
+- ✔ src/client/components/Vocabulary.tsx:275 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
   - `() => reviewQueue(scopedWords, knownKeys, exposure),`
 - ✔ src/client/hooks/useHerbarioView.ts:200 ~ /const deferredQuery = useDeferredValue\(query\);/
   - `const deferredQuery = useDeferredValue(query);`
-- ✔ src/client/components/Vocabulary.tsx:272 ~ /const eligibleCount = useMemo\(/
+- ✔ src/client/components/Vocabulary.tsx:281 ~ /const eligibleCount = useMemo\(/
   - `const eligibleCount = useMemo(() => {`
 
 ## Preguntas de investigación

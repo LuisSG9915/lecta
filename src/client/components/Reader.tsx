@@ -318,6 +318,8 @@ type ReaderProps = {
     anchor?: string;
     anchorOffset?: number;
     resumeAudio?: boolean;
+    snippet?: string;
+    reason?: "quote";
   } | null;
   // El cierre del libro lo decide quien monta el lector (App), y «atrás»
   // del navegador cierra sin pasar por `onBack`. Este hueco deja que el

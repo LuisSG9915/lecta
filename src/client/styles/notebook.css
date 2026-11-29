@@ -1830,6 +1830,74 @@
   flex-wrap: wrap;
 }
 
+/* La tinta de la cita marca su filete; el filtro muestra la misma muestra. */
+.nb-quote-card[data-tone="salvia"] {
+  border-inline-start-color: var(--tone-sage);
+}
+
+.nb-quote-card[data-tone="dario"] {
+  border-inline-start-color: var(--tone-dario);
+}
+
+.nb-quote-card[data-tone="amber"] {
+  border-inline-start-color: var(--tone-amber);
+}
+
+.nb-tone-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.nb-tone-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone-amber);
+}
+
+.nb-tone-option[data-tone="salvia"] .nb-tone-swatch {
+  background: var(--tone-sage);
+}
+
+.nb-tone-option[data-tone="dario"] .nb-tone-swatch {
+  background: var(--tone-dario);
+}
+
+.nb-quote-open {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vermilion);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.nb-quote-exports {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.nb-quote-note-edit {
+  display: grid;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+
+.nb-quote-note-edit textarea {
+  width: 100%;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--paper-sunken);
+  border: var(--border);
+  border-radius: var(--r-1);
+  padding: var(--s-2) var(--s-3);
+  resize: vertical;
+}
+
 /* ---------- Barra de progreso de la tanda de repaso ---------- */
 
 .nb-practice-progress-row {
