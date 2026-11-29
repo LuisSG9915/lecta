@@ -138,7 +138,9 @@ export function rewriteInternalLinks(
       if (idx == null) return full;
       const url =
         `/k/read/${encodeURIComponent(bookHash)}?section=${idx}` +
-        (frag ? `#${encodeURIComponent(frag)}` : "");
+        // Con fragmento es una nota o referencia: from=link evita que abrirla pise la
+        // posición guardada y que salga la antesala del capítulo.
+        (frag ? `&from=link#${encodeURIComponent(frag)}` : "");
       return `<a${pre}href=${quote}${url}${quote}${post}>`;
     },
   );

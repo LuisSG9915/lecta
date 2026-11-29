@@ -408,7 +408,8 @@ describe("epub-reader (Kindle E-ink)", () => {
         ["OEBPS/chapter1.xhtml", "OEBPS/chapter2.xhtml"],
         "hash9",
       );
-      expect(out).toContain('href="/k/read/hash9?section=1#n1"');
+      // Con fragmento (nota): from=link para no pisar la posición guardada.
+      expect(out).toContain('href="/k/read/hash9?section=1&from=link#n1"');
       expect(out).toContain('href="/k/read/hash9?section=1"');
       // Los externos, internos y no-spine quedan intactos
       expect(out).toContain('href="#local"');
@@ -425,7 +426,7 @@ describe("epub-reader (Kindle E-ink)", () => {
         "h",
       );
       expect(out).toContain(
-        '<a class="fn" href="/k/read/h?section=0#f7" id="l1">[7]</a>',
+        '<a class="fn" href="/k/read/h?section=0&from=link#f7" id="l1">[7]</a>',
       );
     });
   });

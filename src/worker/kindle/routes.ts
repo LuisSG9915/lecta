@@ -1946,6 +1946,9 @@ kindleRoutes.get("/read/:hash", async (c) => {
   }
 
   const isPrimed = c.req.query("primed") === "1";
+  // Llegada desde una nota o referencia interna (rewriteInternalLinks): es una
+  // consulta de paso, no un avance de lectura.
+  const fromLink = c.req.query("from") === "link";
   const isPrimingOff = cookieHeader.includes("lecta_k_priming_off=1");
   const isBookMuted = cookieHeader.includes(`lecta_k_mute_${encodeURIComponent(hash)}=1`);
 
@@ -1956,6 +1959,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
     (pageIndex === 0 &&
       requestedPage !== "last" &&
       !isPrimed &&
+      !fromLink &&
       !isPrimingOff &&
       !isBookMuted);
   if (wantsPriming && !lookupWord && !savedWord && !markedKnown) {
@@ -2189,7 +2193,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
   const now = Date.now();
   const pageAnchor =
     stripHtml(rawPageHtml).replace(/\s+/g, " ").trim().slice(0, 80) || null;
-  const savePositionPromise = withClient(c.env, async (client) => {
+  const savePositionPromise = fromLink ? null : withClient(c.env, async (client) => {
     await client.query(
       `INSERT INTO lecta_user_positions
          (user_id, book_hash, section_index, scroll_top, ratio, progress, anchor, anchor_offset, updated_at, synced_at)
@@ -2218,10 +2222,12 @@ kindleRoutes.get("/read/:hash", async (c) => {
     ).catch(() => null);
   }).catch(() => null);
 
-  try {
-    c.executionCtx.waitUntil(savePositionPromise);
-  } catch {
-    await savePositionPromise;
+  if (savePositionPromise) {
+    try {
+      c.executionCtx.waitUntil(savePositionPromise);
+    } catch {
+      await savePositionPromise;
+    }
   }
 
   let savedNotice: string | null = null;

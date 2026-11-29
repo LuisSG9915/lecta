@@ -1454,6 +1454,22 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(html).not.toContain("Comenzar a leer capítulo 1 →");
     });
 
+    it("K5: abrir una nota (from=link) no guarda posición ni muestra la antesala", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const res = await app.request(
+        "/k/read/abababababababababababababababababababababababababababababababab?section=0&from=link",
+        {},
+        env,
+      );
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      expect(html).not.toContain("Comenzar a leer capítulo 1 →");
+      const insert = dbQueryMock.mock.calls.find(
+        (call) => typeof call[0] === "string" && call[0].includes("INSERT INTO lecta_user_positions"),
+      );
+      expect(insert).toBeUndefined();
+    });
+
     it("GET /k/read con cookie lecta_k_priming_off=1 omite la antesala", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },
