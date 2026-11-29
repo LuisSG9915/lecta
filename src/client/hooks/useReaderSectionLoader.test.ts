@@ -203,6 +203,36 @@ describe("useReaderSectionLoader", () => {
     expect(opts.triggerL2Precache).toHaveBeenCalledWith(0, 1, "es");
   });
 
+  it("dos cargas seguidas: la lenta no pinta encima de la última", async () => {
+    let releaseSlow!: (doc: Document) => void;
+    const slow = {
+      createDocument: () =>
+        new Promise<Document>((resolve) => {
+          releaseSlow = resolve;
+        }),
+    };
+    const fast = {
+      createDocument: async () => document.implementation.createHTMLDocument("rapida"),
+    };
+    const opts = loaderOptions({
+      bookRef: { current: { language: "es", sections: [slow, fast] } as never },
+      containerRef: { current: document.createElement("div") },
+    });
+    render(opts);
+    let first!: Promise<void>;
+    await act(async () => {
+      first = api.loadSection(0);
+      await api.loadSection(1);
+    });
+    expect(opts.sectionIndexRef.current).toBe(1);
+    await act(async () => {
+      releaseSlow(document.implementation.createHTMLDocument("lenta"));
+      await first;
+    });
+    expect(opts.sectionIndexRef.current).toBe(1);
+    expect(opts.setSectionIndex).not.toHaveBeenCalledWith(0);
+  });
+
   it("restaura la fracción guardada al pintar en scroll", async () => {
     const opts = loaderOptions({
       bookRef: { current: book() },

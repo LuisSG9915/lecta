@@ -96,6 +96,9 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
   // Corrector de deriva del ancla recién restaurado (ver
   // keepAnchorStable). Vive hasta la siguiente sección o el desmontaje.
   const anchorKeeperRef = useRef<(() => void) | null>(null);
+  // Cada carga lleva un número: si otra empezó mientras esta esperaba el
+  // documento, esta se descarta (si no, la sección vieja se pintaba encima).
+  const loadSeqRef = useRef(0);
   useEffect(
     () => () => {
       anchorKeeperRef.current?.();
@@ -155,6 +158,7 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
       const section = book?.sections[index];
       const container = containerRef.current;
       if (!book || !section || !container) return;
+      const seq = ++loadSeqRef.current;
 
       // El dwell medido queda en el trayecto atribuido a la sección
       // que se está dejando (sectionIndexRef aún no cambia). Misma
@@ -179,6 +183,7 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
       setActiveScrollFragment(restore.fragment ?? null);
       try {
         const source = await section.createDocument();
+        if (seq !== loadSeqRef.current || bookRef.current !== book) return;
         const sanitized = sanitizeSectionDocument(source);
         // Guiones blandos fuera antes de marcar, medir o anclar: el
         // texto que queda es el mismo con guionado activo o no.
