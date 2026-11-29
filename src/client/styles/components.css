@@ -571,6 +571,20 @@
   border-radius: var(--r-1);
 }
 
+/* Pocas opciones que caben siempre: a todo el ancho, mismas proporciones y
+   sin el degradado de «hay más a la derecha». */
+.segmented--fill {
+  display: flex;
+  inline-size: 100%;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.segmented--fill button {
+  flex: 1 1 0;
+}
+
 /* ---------- Diálogo centrado ---------- */
 
 .dialog-scrim,

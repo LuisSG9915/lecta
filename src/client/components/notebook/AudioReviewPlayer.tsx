@@ -163,7 +163,7 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
       </div>
 
       {canGrade ? (
-        <div className="segmented" role="group" aria-label="Modo del repaso en audio">
+        <div className="segmented segmented--fill" role="group" aria-label="Modo del repaso en audio">
           {(
             [
               ["active", "Repaso activo"],
