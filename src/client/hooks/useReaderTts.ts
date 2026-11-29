@@ -45,6 +45,7 @@ import type { VisitEventDraft } from '../lib/reading-events';
 import type { FocusSuggestion } from '../components/SmartReaderDock';
 import { triggerHaptic } from '../lib/deep-reading';
 import { mediaSessionReset, startSilentKeepAlive, syncMediaSession } from '../lib/ttsMediaSession';
+import { holdServiceWorkerReload } from '../lib/sw-register';
 
 export type ReaderNavigateFn = (
   intent: "initial" | "chapter" | "resume" | "lookup" | "return",
@@ -542,6 +543,11 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
   }, [ttsSnap, backgroundAudio, bookTitle, stopTts]);
 
   useEffect(() => mediaSessionReset, []);
+
+  // Un deploy no corta la lectura en voz alta (ni en pausa): la recarga del
+  // service worker espera a que se detenga.
+  const ttsActive = ttsSnap.status !== "idle" && ttsSnap.status !== "stopping";
+  useEffect(() => (ttsActive ? holdServiceWorkerReload() : undefined), [ttsActive]);
 
   const onDomMutated = useCallback(() => {
     ttsRef.current?.onDomMutated();
