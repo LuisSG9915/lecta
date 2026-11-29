@@ -13,7 +13,9 @@ export const ANNOTATION_LIMITS = {
   batch: 500,
 } as const;
 
-export type AnnotationKind = "bookmark" | "passage";
+// «colophon»: la impresión del lector al cerrar el libro (una por libro,
+// solo `note`).
+export type AnnotationKind = "bookmark" | "passage" | "colophon";
 
 export type SyncAnnotationInput = {
   id?: unknown;
@@ -61,7 +63,10 @@ const stamp = (value: unknown) =>
 export function cleanAnnotation(input: SyncAnnotationInput): CleanAnnotation | null {
   const id = text(input.id, ANNOTATION_LIMITS.id)?.trim();
   const bookHash = text(input.bookHash, ANNOTATION_LIMITS.bookHash)?.trim();
-  const kind = input.kind === "bookmark" || input.kind === "passage" ? input.kind : null;
+  const kind =
+    input.kind === "bookmark" || input.kind === "passage" || input.kind === "colophon"
+      ? input.kind
+      : null;
   if (!id || !bookHash || !kind) return null;
   const updatedAt = stamp(input.updatedAt) ?? Date.now();
   return {

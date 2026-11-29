@@ -72,6 +72,7 @@ import { useCompanion } from "./CompanionProvider";
 const CoatChoice = lazy(() => import("./CoatChoice"));
 const Sheet = lazy(() => import("./Sheet"));
 const ArticleImportSheet = lazy(() => import("./ArticleImportSheet"));
+const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
 import type { ArticleImportMeta } from "./ArticleImportSheet";
 import { hasLectaPlus } from "../../shared/plan";
 import { needsCoatChoice, useUserPlan } from "../lib/account-plan";
@@ -299,6 +300,8 @@ export default function Shelf({
   const [shieldUsedYesterday, setShieldUsedYesterday] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [optionsBook, setOptionsBook] = useState<ShelfItem | null>(null);
+  // Colofón de un libro terminado, desde sus opciones.
+  const [colophonBook, setColophonBook] = useState<ShelfItem | null>(null);
   // Género elegido en los chips al compartir: se siembra con el
   // detectado del EPUB y puede desmarcarse ("" = sin clasificar).
   const [shareGenre, setShareGenre] = useState("");
@@ -1842,6 +1845,22 @@ export default function Shelf({
                   </div>
                 </div>
 
+                {!optionsBook.paperOnly &&
+                progressOf(positionByHash.get(optionsBook.hash), optionsBook.sectionCount) >= 0.99 ? (
+                  <div className="shelf-options-section">
+                    <button
+                      type="button"
+                      className="btn--quiet"
+                      onClick={() => {
+                        setColophonBook(optionsBook);
+                        setOptionsBook(null);
+                      }}
+                    >
+                      Ver colofón
+                    </button>
+                  </div>
+                ) : null}
+
                 {optionsBook.remoteOnly && !optionsBook.paperOnly ? (
                   <div className="shelf-options-section">
                     <button
@@ -2127,6 +2146,18 @@ export default function Shelf({
                 </div>
               ) : undefined
             }
+          />
+        </Suspense>
+      ) : null}
+
+      {colophonBook ? (
+        <Suspense fallback={null}>
+          <BookColophonSheet
+            bookHash={colophonBook.hash}
+            title={displayTitle(colophonBook.name, colophonBook.title)}
+            author={colophonBook.author}
+            sectionIndex={Math.max(0, (colophonBook.sectionCount ?? 1) - 1)}
+            onClose={() => setColophonBook(null)}
           />
         </Suspense>
       ) : null}

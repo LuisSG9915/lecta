@@ -3337,3 +3337,79 @@ mark.saved-word[data-level="settled"] {
   align-items: center;
   min-height: 44px;
 }
+
+/* Colofón: página final de imprenta de cada lectura. */
+.colophon-head {
+  text-align: center;
+  margin-block: var(--s-3) var(--s-2);
+}
+.colophon-title {
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  color: var(--ink);
+}
+.colophon-author {
+  margin: var(--s-1) 0 0;
+  font-family: var(--font-book);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.colophon-imprint {
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  padding-block-end: var(--s-3);
+  border-block-end: 1px solid var(--vermilion);
+  margin-block-end: var(--s-4);
+}
+.colophon-section {
+  display: grid;
+  gap: var(--s-2);
+  margin-block-end: var(--s-4);
+}
+.colophon-label {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.colophon-section textarea {
+  width: 100%;
+  font-family: var(--font-book);
+  color: var(--ink);
+  background: var(--paper-sunken);
+  border: var(--border);
+  border-radius: var(--r-1);
+  padding: var(--s-2) var(--s-3);
+  resize: vertical;
+}
+.colophon-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.colophon-words {
+  margin: 0;
+  font-family: var(--font-book);
+  font-style: italic;
+  color: var(--ink);
+}
+.colophon-quote {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-inline-start: 2px solid var(--vermilion);
+  font-family: var(--font-book);
+  color: var(--ink);
+}
+.colophon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+  padding-block-start: var(--s-3);
+  border-block-start: var(--border);
+}

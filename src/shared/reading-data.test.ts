@@ -480,3 +480,13 @@ describe("cleanDailySummary", () => {
     expect(clean?.reviewHits).toBe(DAILY_SUMMARY_LIMITS.maxCount);
   });
 });
+
+describe("cleanAnnotation con colofón", () => {
+  it("acepta la impresión del colofón y sigue rechazando tipos desconocidos", async () => {
+    const { cleanAnnotation } = await import("./reading-data");
+    expect(
+      cleanAnnotation({ id: "colophon", bookHash: "b", kind: "colophon", note: "Para recordar" })?.kind,
+    ).toBe("colophon");
+    expect(cleanAnnotation({ id: "x", bookHash: "b", kind: "otro" })).toBeNull();
+  });
+});

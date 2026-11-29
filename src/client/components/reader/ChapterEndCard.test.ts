@@ -100,4 +100,25 @@ describe("ChapterEndCard", () => {
     render(1);
     expect(host.textContent).not.toContain("Te reencontraste");
   });
+
+  it("en el último capítulo ofrece el colofón", () => {
+    const onOpenColophon = vi.fn();
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Epílogo",
+          summaryParts: "",
+          wordCount: 0,
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+          onOpenColophon,
+        }),
+      );
+    });
+    const btn = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Ver colofón"),
+    );
+    act(() => btn?.click());
+    expect(onOpenColophon).toHaveBeenCalledTimes(1);
+  });
 });

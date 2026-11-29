@@ -881,3 +881,28 @@ describe("restoreBackupPayload", () => {
     ).rejects.toThrow(/El respaldo excede el límite máximo de registros permitido/);
   });
 });
+
+describe("bookReadingNoteToMarkdown con colofón", () => {
+  it("abre con «Mi impresión» y no la cuenta como pasaje", () => {
+    const md = bookReadingNoteToMarkdown({
+      book: { hash: "b1", title: "Niebla", language: "es" },
+      words: [],
+      annotations: [
+        {
+          key: "b1:colophon",
+          id: "colophon",
+          bookHash: "b1",
+          kind: "colophon",
+          sectionIndex: 30,
+          note: "La niebla como forma de pensar.",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      exportedAt: 1_700_000_000_000,
+    });
+    expect(md).toContain("## Mi impresión\n\n> La niebla como forma de pensar.");
+    expect(md).toContain("passages_saved: 0");
+    expect(md).not.toContain("## Citas y pasajes destacados");
+  });
+});

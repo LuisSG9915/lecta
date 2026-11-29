@@ -339,8 +339,14 @@ export function bookReadingNoteToMarkdown(options: BookExportOptions): string {
   const progressPercent =
     position?.progress != null ? Math.round(position.progress * 100) : 0;
 
+  const impression = annotations
+    .find((item) => item.kind === "colophon" && !item.deleted)
+    ?.note?.trim();
   const usableAnnotations = annotations
-    .filter((item) => !item.deleted && (item.text?.trim() || item.note?.trim()))
+    .filter(
+      (item) =>
+        !item.deleted && item.kind !== "colophon" && (item.text?.trim() || item.note?.trim()),
+    )
     .sort((a, b) => a.sectionIndex - b.sectionIndex || a.createdAt - b.createdAt);
 
   const usableWords = words
@@ -380,6 +386,11 @@ export function bookReadingNoteToMarkdown(options: BookExportOptions): string {
   if (progressPercent > 0) lines.push(`*Progreso en Lecta:* ${progressPercent}%  `);
   if (totalMinutes > 0) lines.push(`*Tiempo dedicado:* ${readingTime}  `);
   lines.push("");
+
+  // La impresión del colofón abre la ficha: es lo que el lector quiso recordar.
+  if (impression) {
+    lines.push("## Mi impresión", "", quote(impression), "");
+  }
 
   // Citas y pasajes
   if (usableAnnotations.length > 0) {

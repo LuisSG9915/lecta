@@ -117,7 +117,7 @@ export interface SavedAnnotation {
   key: string;
   id: string;
   bookHash: string;
-  kind: "bookmark" | "passage";
+  kind: "bookmark" | "passage" | "colophon";
   sectionIndex: number;
   // Texto con el que se reubica el lugar aunque cambie la letra.
   anchor?: string;

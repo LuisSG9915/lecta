@@ -11,6 +11,8 @@ interface ChapterEndCardProps {
   onFixWords: () => void;
   onOpenNotebook: () => void;
   onArchiveArticle?: () => void;
+  /** Último capítulo del libro: abre el colofón. */
+  onOpenColophon?: () => void;
 }
 
 /** Tarjeta de cierre natural de capítulo: resumen + chip «Fijar N palabras». */
@@ -22,6 +24,7 @@ export function ChapterEndCard({
   onFixWords,
   onOpenNotebook,
   onArchiveArticle,
+  onOpenColophon,
 }: ChapterEndCardProps) {
   const shown = reencounters.slice(0, 3);
   const more = reencounters.length - shown.length;
@@ -42,6 +45,11 @@ export function ChapterEndCard({
           ))}
           {more > 0 ? ` y ${more} más` : ""}.
         </p>
+      ) : null}
+      {onOpenColophon ? (
+        <button type="button" className="btn--quiet chapter-summary-colophon" onClick={onOpenColophon}>
+          Cerrar el libro · Ver colofón
+        </button>
       ) : null}
       {wordCount > 0 ? (
         <button type="button" className="btn--quiet" onClick={onFixWords}>

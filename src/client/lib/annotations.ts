@@ -19,6 +19,17 @@ export function mergeAnnotation(
   return local;
 }
 
+// Una impresión por libro, escrita en el colofón: id fijo como la cinta.
+export const COLOPHON_ID = "colophon";
+
+export function makeColophon(
+  bookHash: string,
+  sectionIndex: number,
+  note: string,
+): Omit<SavedAnnotation, "key" | "createdAt" | "updatedAt"> {
+  return { id: COLOPHON_ID, bookHash, kind: "colophon", sectionIndex, note: note.trim() };
+}
+
 export function makeBookmark(
   bookHash: string,
   sectionIndex: number,

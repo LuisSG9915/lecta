@@ -13,6 +13,7 @@ import {
 import type { EpubBook } from "../lib/epub";
 import type { SpoilerBoundary } from "../lib/character-helper";
 const CharacterCastSheet = lazy(() => import("./reader/CharacterCastSheet"));
+const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
 // Ritmo «Doble en frases difíciles»: una palabra por debajo de esta
 // frecuencia (zipf) hace difícil la oración.
 const HARD_SENTENCE_ZIPF = 3;
@@ -3091,6 +3092,27 @@ export default function Reader({
   // Palabras del Herbario que reaparecen en el capítulo, congeladas con el
   // resumen: la tarjeta de cierre las nombra.
   const [endReencounters, setEndReencounters] = useState<string[]>([]);
+  // Ex-libris del libro con sus palabras y su tiempo de lectura (lo abren el
+  // resumen profundo y el colofón).
+  const openBookExlibris = useCallback(() => {
+    const scope = captureDbScope();
+    void Promise.all([
+      Promise.resolve(listSavedWords(undefined, scope)).catch(() => [] as SavedWord[]),
+      Promise.resolve(listIntervals(scope)).catch(() => []),
+    ]).then(([allWords, allIntervals]) => {
+      const wordsForBook = allWords
+        .filter((w) => !w.deleted && w.bookHash === bookHash)
+        .slice()
+        .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))
+        .map((w) => w.lemma?.trim() || w.form?.trim() || "")
+        .filter(Boolean);
+      const ms = totalMs(allIntervals.filter((iv) => iv.bookHash === bookHash));
+      const readingMinutes = ms > 0 ? Math.max(1, Math.round(ms / 60_000)) : 0;
+      setExlibrisModal({ words: wordsForBook, readingMinutes });
+    });
+  }, [bookHash]);
+  // Colofón: se ofrece al cerrar el último capítulo del libro.
+  const [colophonOpen, setColophonOpen] = useState(false);
   const freezeEndSummary = useCallback(
     (value: { targetId: string; summary: ChapterSummary } | null) => {
       setEndSummary(value);
@@ -3181,6 +3203,9 @@ export default function Reader({
         summaryParts={summaryParts}
         wordCount={endWordQueue.length}
         reencounters={endReencounters}
+        onOpenColophon={
+          endRange.endSection >= sectionTotal ? () => setColophonOpen(true) : undefined
+        }
         onFixWords={handleFixChapterWords}
         onOpenNotebook={onOpenNotebook} onArchiveArticle={onArchiveArticle}
       />
@@ -3193,6 +3218,7 @@ export default function Reader({
     currentChapterTarget?.label ??
     catalog?.targets?.find((t) => t.sectionIndex === sectionIndex)?.label ??
     sectionTitle;
+
   // «Personajes (hasta aquí)»: el capítulo actual se recorta en el bloque
   // visible para no contar nada que el lector aún no leyó.
   const [castBoundary, setCastBoundary] = useState<SpoilerBoundary | null>(null);
@@ -3737,6 +3763,22 @@ export default function Reader({
         }
       />
 
+      {colophonOpen ? (
+        <Suspense fallback={null}>
+          <BookColophonSheet
+            bookHash={bookHash}
+            title={bookDisplayName({ title, name: fileName })}
+            author={author}
+            sectionIndex={sectionIndex}
+            onClose={() => setColophonOpen(false)}
+            onOpenExlibris={() => {
+              setColophonOpen(false);
+              openBookExlibris();
+            }}
+          />
+        </Suspense>
+      ) : null}
+
       {castBoundary ? (
         <Suspense fallback={null}>
           <CharacterCastSheet
@@ -3928,21 +3970,7 @@ export default function Reader({
             quoteReleaseRef.current.swap(() => setExlibrisModal(null));
           }
           setDeepSummary(null);
-          const scope = captureDbScope();
-          void Promise.all([
-            Promise.resolve(listSavedWords(undefined, scope)).catch(() => [] as SavedWord[]),
-            Promise.resolve(listIntervals(scope)).catch(() => []),
-          ]).then(([allWords, allIntervals]) => {
-            const wordsForBook = allWords
-              .filter((w) => !w.deleted && w.bookHash === bookHash)
-              .slice()
-              .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))
-              .map((w) => w.lemma?.trim() || w.form?.trim() || "")
-              .filter(Boolean);
-            const ms = totalMs(allIntervals.filter((iv) => iv.bookHash === bookHash));
-            const readingMinutes = ms > 0 ? Math.max(1, Math.round(ms / 60_000)) : 0;
-            setExlibrisModal({ words: wordsForBook, readingMinutes });
-          });
+          openBookExlibris();
         }}
         onShareDeepSummaryQuote={(quote) => {
           if (summaryReleaseRef.current) {
