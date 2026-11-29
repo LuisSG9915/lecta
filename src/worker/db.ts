@@ -174,6 +174,15 @@ export async function resetAccountDataDb(
       await client.query("DELETE FROM lecta_user_reviews WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM lecta_user_knowledge WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM lecta_user_annotations WHERE user_id = $1", [userId]);
+      // Resaltados del Kindle (026): también son datos de lectura. El CASCADE
+      // solo actúa al borrar la cuenta, no al reiniciarla.
+      await client.query("SAVEPOINT lecta_reset_highlights");
+      try {
+        await client.query("DELETE FROM lecta_user_highlights WHERE user_id = $1", [userId]);
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        await client.query("ROLLBACK TO SAVEPOINT lecta_reset_highlights").catch(() => undefined);
+      }
       await client.query("DELETE FROM lecta_user_positions WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM lecta_user_activity WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM lecta_user_companion_baselines WHERE user_id = $1", [userId]);

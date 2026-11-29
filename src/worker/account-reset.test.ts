@@ -22,6 +22,7 @@ describe("resetAccountDataDb", () => {
     expect(sqlStatements).toContain("DELETE FROM lecta_user_reviews WHERE user_id = $1");
     expect(sqlStatements).toContain("DELETE FROM lecta_user_knowledge WHERE user_id = $1");
     expect(sqlStatements).toContain("DELETE FROM lecta_user_annotations WHERE user_id = $1");
+    expect(sqlStatements).toContain("DELETE FROM lecta_user_highlights WHERE user_id = $1");
     expect(sqlStatements).toContain("DELETE FROM lecta_user_positions WHERE user_id = $1");
     expect(sqlStatements).toContain("DELETE FROM lecta_user_activity WHERE user_id = $1");
     expect(sqlStatements).toContain("DELETE FROM lecta_user_companion_baselines WHERE user_id = $1");
