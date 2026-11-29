@@ -587,7 +587,7 @@ export default function BookGlossaryModal({
                     }}
                     aria-label="Criterio de ordenación"
                   >
-                    <option value="rarity">Mayor rareza (Zipf)</option>
+                    <option value="rarity">Más raras primero</option>
                     <option value="alpha">Alfabético (A–Z)</option>
                     <option value="alpha-desc">Inverso (Z–A)</option>
                     <option value="frequency">Más frecuentes</option>
@@ -719,7 +719,7 @@ export default function BookGlossaryModal({
                               }`}
                               title={
                                 term.zipf != null
-                                  ? `Frecuencia Zipf: ${term.zipf.toFixed(1)}`
+                                  ? `Qué tan común es: ${term.zipf >= 5 ? "muy común" : term.zipf >= 4 ? "común" : term.zipf >= 3 ? "poco común" : "rara"}`
                                   : "Sin frecuencia en el catálogo general"
                               }
                             >

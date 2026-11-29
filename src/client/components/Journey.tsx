@@ -916,8 +916,7 @@ export default function Journey({ onClose, books }: JourneyProps) {
                   </span>
                 </div>
                 <p className="meta">
-                  Estado de consolidación de tus palabras según el algoritmo de
-                  repetición espaciada FSRS.
+                  Cómo de firmes están tus palabras según el repaso espaciado.
                 </p>
 
                 <div className="vocab-progress-card">

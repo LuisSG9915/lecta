@@ -81,6 +81,6 @@ export function affinityTierOf(percent: number): AffinityTier {
 
 export function affinityBadgeLabel(percent: number): string {
   if (percent >= COVERAGE_FLUID_MIN) return "Lectura Fluida";
-  if (percent >= COVERAGE_IDEAL_MIN) return "Reto Ideal (i+1)";
+  if (percent >= COVERAGE_IDEAL_MIN) return "Reto a tu medida";
   return "Rico en Vocabulario";
 }

@@ -161,7 +161,7 @@ export default function RestoreBackupDialog({
               <li>Palabras en cuaderno: {preview.wordsCount}</li>
               <li>Notas y pasajes: {preview.annotationsCount}</li>
               <li>Posiciones de lectura: {preview.positionsCount}</li>
-              {preview.reviewsCount > 0 ? <li>Repasos FSRS: {preview.reviewsCount}</li> : null}
+              {preview.reviewsCount > 0 ? <li>Repasos: {preview.reviewsCount}</li> : null}
               {preview.activityCount > 0 ? <li>Registros de actividad: {preview.activityCount}</li> : null}
               {preview.hasCompanionState ? <li>Estado del compañero: Incluido</li> : null}
             </ul>

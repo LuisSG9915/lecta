@@ -851,7 +851,7 @@ describe("restoreBackupPayload", () => {
       ],
     };
 
-    await expect(restoreBackupToDb(corruptBackup)).rejects.toThrow(/tarjeta FSRS inválida/);
+    await expect(restoreBackupToDb(corruptBackup)).rejects.toThrow(/tarjeta de repaso inválida/);
   });
 
   it("rechaza un respaldo con un bookHash inválido (path traversal o no SHA-256)", async () => {

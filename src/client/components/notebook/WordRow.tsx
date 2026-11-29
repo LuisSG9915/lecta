@@ -73,7 +73,7 @@ export function WordRow({
           {/* Barra de estabilidad de memoria (FSRS) de 4 segmentos */}
           <div
             className="word-memory-stability word-memory-stability--segmented"
-            title={`Estabilidad de memoria FSRS: ${stabilityDays} días`}
+            title={`Recuerdo estimado: ${stabilityDays} días`}
           >
             <div className="word-stability-header">
               <span className="word-stability-label">Estabilidad en memoria</span>

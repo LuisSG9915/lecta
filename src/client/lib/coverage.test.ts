@@ -249,7 +249,7 @@ describe("coverageLabel & affinityBadgeLabel", () => {
     expect(affinityBadgeLabel(96)).toBe("Lectura Fluida");
 
     expect(affinityTierOf(91)).toBe("reto");
-    expect(affinityBadgeLabel(91)).toBe("Reto Ideal (i+1)");
+    expect(affinityBadgeLabel(91)).toBe("Reto a tu medida");
 
     expect(affinityTierOf(84)).toBe("rico");
     expect(affinityBadgeLabel(84)).toBe("Rico en Vocabulario");

@@ -1075,7 +1075,7 @@ export function validateBackupPayloadStrict(data: {
         throw new Error(`El respaldo contiene una palabra ("${wordStr}") con fecha de actualización inválida`);
       }
       if (word.card !== undefined && word.card !== null && !isFsrsCardShape(word.card)) {
-        throw new Error(`El respaldo contiene una tarjeta FSRS inválida en la palabra "${wordStr}"`);
+        throw new Error(`El respaldo contiene una tarjeta de repaso inválida en la palabra "${wordStr}"`);
       }
     }
   }
@@ -1085,7 +1085,7 @@ export function validateBackupPayloadStrict(data: {
       const revObj = review as unknown as { card?: unknown; fsrsCard?: unknown };
       const card = revObj.card ?? revObj.fsrsCard;
       if (card !== undefined && card !== null && !isFsrsCardShape(card)) {
-        throw new Error(`El respaldo contiene una tarjeta FSRS inválida en el repaso "${review.id ?? ""}"`);
+        throw new Error(`El respaldo contiene una tarjeta de repaso inválida en el repaso "${review.id ?? ""}"`);
       }
     }
   }

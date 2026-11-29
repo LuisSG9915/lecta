@@ -75,7 +75,7 @@ vi.mock("../lib/coverage", () => ({
   ),
   COVERAGE_UNMEASURED_LABEL: "Vocabulario aún sin medir",
   affinityTierOf: vi.fn(() => "reto"),
-  affinityBadgeLabel: vi.fn(() => "Reto Ideal (i+1)"),
+  affinityBadgeLabel: vi.fn(() => "Reto a tu medida"),
 }));
 
 vi.mock("./CompanionProvider", () => ({
