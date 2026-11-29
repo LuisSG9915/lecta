@@ -65,7 +65,7 @@ describe("Scheduler Local Offline-First (localNotificationScheduler.ts - Fase 4)
 
     expect(result.scheduled).toBe(true);
     expect(result.habitTimeFormatted).toBe("21:00");
-    expect(result.payload?.title).toBe("El gato se quedó pensando en tu libro... 🐾");
+    expect(result.payload?.title).toBe("El gato se quedó pensando en tu libro…");
     expect(result.payload?.body).toContain("¿Leemos 3 minutos?");
   });
 

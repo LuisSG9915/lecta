@@ -148,9 +148,6 @@ export function GrammarGame({
               onClick={() => handlePick(cat.id)}
             >
               <div className="grammar-cat-head">
-                <span className="grammar-cat-icon" aria-hidden="true">
-                  {cat.icon}
-                </span>
                 <span className="grammar-cat-shortcut" aria-hidden="true">
                   [{cat.shortcut}]
                 </span>

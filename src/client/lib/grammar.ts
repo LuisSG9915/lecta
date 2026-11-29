@@ -6,7 +6,6 @@ export type GrammarCategory = "sustantivo" | "verbo" | "adjetivo" | "adverbio";
 export interface GrammarCategoryInfo {
   readonly id: GrammarCategory;
   readonly label: string;
-  readonly icon: string;
   readonly shortcut: string;
   readonly question: string;
   readonly hint: string;
@@ -16,7 +15,6 @@ export const GRAMMAR_CATEGORIES: readonly GrammarCategoryInfo[] = [
   {
     id: "sustantivo",
     label: "Sustantivo",
-    icon: "🏛️",
     shortcut: "1",
     question: "Nombra un elemento, ser o idea",
     hint: "Nombra una entidad, objeto o concepto central.",
@@ -24,7 +22,6 @@ export const GRAMMAR_CATEGORIES: readonly GrammarCategoryInfo[] = [
   {
     id: "verbo",
     label: "Verbo",
-    icon: "⚡",
     shortcut: "2",
     question: "Es la acción o estado principal",
     hint: "Expresa el movimiento, proceso o estado de la escena.",
@@ -32,7 +29,6 @@ export const GRAMMAR_CATEGORIES: readonly GrammarCategoryInfo[] = [
   {
     id: "adjetivo",
     label: "Adjetivo",
-    icon: "✨",
     shortcut: "3",
     question: "Describe cómo es algo o lo matiza",
     hint: "Califica o describe los rasgos y la atmósfera.",
@@ -40,7 +36,6 @@ export const GRAMMAR_CATEGORIES: readonly GrammarCategoryInfo[] = [
   {
     id: "adverbio",
     label: "Adverbio",
-    icon: "🧭",
     shortcut: "4",
     question: "Indica cómo, cuándo o cuánto ocurre",
     hint: "Modula el modo, tiempo o grado de la acción.",

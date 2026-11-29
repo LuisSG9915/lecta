@@ -2160,10 +2160,6 @@
   margin-block-end: var(--s-1);
 }
 
-.grammar-cat-icon {
-  font-size: var(--fs-lg);
-}
-
 .grammar-cat-shortcut {
   font-size: var(--fs-xs);
   color: var(--ink-soft);

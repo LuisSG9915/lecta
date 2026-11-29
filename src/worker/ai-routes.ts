@@ -429,7 +429,7 @@ aiRoutes.post("/api/ai/companion-note", requireLectaPlus, async (context) => {
     context.json({
       title: "¡Felicidades por tu lectura, amigo!",
       note: `¡Qué gran paso diste hoy con tu lectura! Me encanta ver cómo sigues enriqueciendo tus libros día a día.`,
-      signOff: `Con cariño, ${catName} 🐾`,
+      signOff: `Con cariño, ${catName}`,
       fallback: true,
     });
 

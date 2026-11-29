@@ -994,7 +994,7 @@ export function parsePassageExplanation(raw: string): PassageExplanation | null 
 
 // ---------- Cartas y Notas del Compañero (Lecta v2.0 - B.2) ----------
 
-export const COMPANION_NOTE_PROMPT_VERSION = "companion-note-v1";
+export const COMPANION_NOTE_PROMPT_VERSION = "companion-note-v2";
 
 export const COMPANION_NOTE_CALL_OPTIONS: DeepSeekCallOptions = {
   operation: "companion_note",
@@ -1003,7 +1003,8 @@ export const COMPANION_NOTE_CALL_OPTIONS: DeepSeekCallOptions = {
 };
 
 export const COMPANION_NOTE_SYSTEM_PROMPT = `Eres el gato compañero lector de Lecta. Redacta una carta o nota muy breve (exactamente 2 oraciones) y entrañable firmada por ti. Felicita al lector por su logro, rango o lectura reciente e integra con naturalidad la palabra indicada o el libro actual. Devuelve estrictamente SOLO un objeto JSON válido con esta forma exacta:
-{"title":"<título corto y cálido de la carta>","note":"<exactamente 2 oraciones cariñosas y motivadoras>","signOff":"<firma del gato con huellitas>"}`;
+{"title":"<título corto y cálido de la carta>","note":"<exactamente 2 oraciones cariñosas y motivadoras>","signOff":"<firma breve del gato>"}
+Sin emojis en ningún campo.`;
 
 export function buildCompanionNotePrompt(input: {
   catName?: string;
@@ -1036,10 +1037,14 @@ export function parseCompanionNote(raw: string): CompanionNoteResponse | null {
   }
   if (typeof data !== "object" || data === null) return null;
   const obj = data as Record<string, unknown>;
-  const title = typeof obj.title === "string" ? obj.title.trim().slice(0, 80) : "";
-  const note = typeof obj.note === "string" ? obj.note.trim().slice(0, 300) : "";
-  const signOff =
-    typeof obj.signOff === "string" ? obj.signOff.trim().slice(0, 60) : "Tu gato lector 🐾";
+  // Estética editorial: sin emojis aunque el modelo los ponga.
+  const clean = (value: unknown, max: number) =>
+    typeof value === "string"
+      ? value.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s{2,}/g, " ").trim().slice(0, max)
+      : "";
+  const title = clean(obj.title, 80);
+  const note = clean(obj.note, 300);
+  const signOff = clean(obj.signOff, 60) || "Tu gato lector";
   if (!note) return null;
   return {
     title: title || "¡Carta de tu compañero!",

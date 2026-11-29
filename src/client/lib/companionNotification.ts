@@ -151,7 +151,7 @@ export function buildCompanionNotification(
     recapLine = formatSceneRecapOneLine(recap);
   }
 
-  const title = "El gato se quedó pensando en tu libro... 🐾";
+  const title = "El gato se quedó pensando en tu libro…";
   const body = `${recapLine} ¿Leemos 3 minutos?`;
 
   let subtitle: string | undefined;

@@ -1430,7 +1430,7 @@ export default function Reader({
 
     const indicator = document.createElement("span");
     indicator.className = "paragraph-translating-indicator";
-    indicator.textContent = " ⏳ Traduciendo...";
+    indicator.textContent = " Traduciendo…";
     p.appendChild(indicator);
 
     try {

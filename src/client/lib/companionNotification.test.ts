@@ -127,7 +127,7 @@ describe("Generador de Mensajes Cero Culpa y Rate Limiter (companionNotification
     const res = buildCompanionNotification(activeBook, {}, { nowMs: now, storage });
     expect(res.eligible).toBe(true);
     if (res.eligible) {
-      expect(res.payload.title).toBe("El gato se quedó pensando en tu libro... 🐾");
+      expect(res.payload.title).toBe("El gato se quedó pensando en tu libro…");
       expect(res.payload.body).toContain("¿Leemos 3 minutos?");
       expect(res.payload.subtitle).toBeUndefined();
     }

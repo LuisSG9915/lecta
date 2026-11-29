@@ -91,7 +91,7 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
       >
         {originalText}
         {isTranslating && (
-          <span className="paragraph-translating-indicator"> ⏳ Traduciendo...</span>
+          <span className="paragraph-translating-indicator"> Traduciendo…</span>
         )}
       </p>
 

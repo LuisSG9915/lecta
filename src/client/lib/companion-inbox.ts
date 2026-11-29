@@ -136,17 +136,17 @@ export function generateDeterministicCompanionLetter(input: {
   masteredWord?: string;
 }): CompanionLetter {
   const catName = input.catName || "Michi";
-  let title = "¡Una nota de tu compañero! 💌";
+  let title = "¡Una nota de tu compañero!";
   let note = "¡Has tenido una lectura maravillosa hoy! Me encanta acompañarte mientras descubres nuevas historias.";
 
   if (input.achievementTitle) {
-    title = `¡Logro alcanzado: ${input.achievementTitle}! 🏆`;
+    title = `¡Logro alcanzado: ${input.achievementTitle}!`;
     note = `¡Qué alegría verte alcanzar el sello de «${input.achievementTitle}»! Tu constancia llena nuestro rincón de tinta y orgullo.`;
   } else if (input.rankName) {
-    title = `¡Nuevo rango: ${input.rankName}! ✨`;
+    title = `¡Nuevo rango: ${input.rankName}!`;
     note = `¡Ahora eres oficialmente un «${input.rankName}»! Cada página leída eleva tu nivel en el Santuario.`;
   } else if (input.masteredWord) {
-    title = `¡Dominaste «${input.masteredWord}»! 📖`;
+    title = `¡Dominaste «${input.masteredWord}»!`;
     note = `La palabra «${input.masteredWord}» ya está grabada en tu memoria. ${input.bookTitle ? `Resonará con fuerza cuando sigas leyendo «${input.bookTitle}».` : "¡Sigue enriqueciendo tu vocabulario!"}`;
   }
 
@@ -155,7 +155,7 @@ export function generateDeterministicCompanionLetter(input: {
     date: Date.now(),
     title,
     note,
-    signOff: `Con cariño, ${catName} 🐾`,
+    signOff: `Con cariño, ${catName}`,
     read: false,
     fromCat: true,
     achievementId: input.achievementTitle,
