@@ -147,6 +147,17 @@ describe("speech", () => {
     playSpy.mockRestore();
   });
 
+  it("devuelve synthesis-failed cuando el sistema no pudo hablar", async () => {
+    speakMock.mockImplementationOnce((utterance: SpeechSynthesisUtterance) => {
+      utterance.onerror?.({ error: "synthesis-failed" } as SpeechSynthesisErrorEvent);
+    });
+    await expect(speakWord("swirling", "en")).resolves.toBe("synthesis-failed");
+    speakMock.mockImplementationOnce((utterance: SpeechSynthesisUtterance) => {
+      utterance.onerror?.({ error: "interrupted" } as SpeechSynthesisErrorEvent);
+    });
+    await expect(speakWord("swirling", "en")).resolves.toBeUndefined();
+  });
+
   it("con neural: false habla con el sistema aunque KittenTTS esté listo", async () => {
     const { kittenTtsEngine } = await import("./kittenTtsEngine");
     kittenTtsEngine.setReadyForTesting(true);

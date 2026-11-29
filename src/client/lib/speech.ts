@@ -39,13 +39,15 @@ export function stopSpeaking(): void {
   }
 }
 
+// Resuelve "synthesis-failed" si el motor del sistema no pudo hablar (Chrome en
+// Android con la app en segundo plano); quien llama decide si reintenta.
 export async function speakWord(
   word: string,
   language = "es",
   rate = 0.9,
   // false: solo la voz del sistema (quien llama ya decidió no usar la neural).
   { neural = true }: { neural?: boolean } = {},
-): Promise<void> {
+): Promise<void | "synthesis-failed"> {
   const trimmed = word.trim();
   if (!trimmed || !isSpeechAvailable()) return;
   const generation = stopGeneration;
@@ -85,7 +87,7 @@ export async function speakWord(
   if (stopped()) return;
   const { voice, defaultLangTag } = pickVoiceForLanguage(voices, language);
 
-  return new Promise<void>((resolve) => {
+  return new Promise<void | "synthesis-failed">((resolve) => {
     const utterance = new SpeechSynthesisUtterance(trimmed);
     utterance.lang = voice?.lang ?? (isEn ? "en-US" : defaultLangTag);
     // Voz no asignable en algunos motores (o el arnés e2e): basta el lang.
@@ -101,19 +103,20 @@ export async function speakWord(
     utterance.volume = 1;
 
     let settled = false;
-    const settle = () => {
+    const settle = (outcome?: "synthesis-failed") => {
       if (!settled) {
         settled = true;
-        resolve();
+        resolve(outcome);
       }
     };
 
-    utterance.onend = settle;
-    utterance.onerror = settle;
+    utterance.onend = () => settle();
+    utterance.onerror = (event) =>
+      settle(event.error === "synthesis-failed" ? "synthesis-failed" : undefined);
 
     // Red de seguridad adaptativa por si onend se pierde en plataformas móviles
     const safetyTimeoutMs = Math.max(4_000, Math.min(18_000, trimmed.length * 120));
-    setTimeout(settle, safetyTimeoutMs);
+    setTimeout(() => settle(), safetyTimeoutMs);
 
     try {
       synth.speak(utterance);

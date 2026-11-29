@@ -20,7 +20,8 @@ const engine = {
 };
 vi.mock("./kittenTtsEngine", () => ({ kittenTtsEngine: engine }));
 
-const { speakWithBestVoice, stopBestVoice, resetBestVoiceState, NEURAL_SLOW_WAIT_MS } = await import(
+const { speakWithBestVoice, stopBestVoice, resetBestVoiceState, NEURAL_SLOW_WAIT_MS, SYSTEM_VOICE_RETRY_MS } =
+  await import(
   "./audio-review"
 );
 
@@ -37,7 +38,8 @@ function clockWithWait(wait: number) {
 describe("voz del repaso en audio", () => {
   beforeEach(() => {
     resetBestVoiceState();
-    speakWord.mockClear();
+    speakWord.mockReset();
+    speakWord.mockResolvedValue(undefined);
     engine.speakSentenceWithLookahead.mockReset();
     engine.isEngineModelDownloaded.mockResolvedValue(true);
   });
@@ -107,6 +109,37 @@ describe("voz del repaso en audio", () => {
       await vi.advanceTimersByTimeAsync(0);
       await done;
       expect(engine.speakSentenceWithLookahead).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("voz del sistema que falla (segundo plano sin aviso)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("reintenta la misma frase en vez de pasar a la siguiente", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      speakWord
+        .mockResolvedValueOnce("synthesis-failed" as never)
+        .mockResolvedValueOnce("synthesis-failed" as never)
+        .mockResolvedValueOnce(undefined);
+      let finished = false;
+      const done = speakWithBestVoice("swirling", "en").then(() => (finished = true));
+      await vi.advanceTimersByTimeAsync(SYSTEM_VOICE_RETRY_MS + 500);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(SYSTEM_VOICE_RETRY_MS + 500);
+      await done;
+      expect(speakWord).toHaveBeenCalledTimes(3);
+    });
+
+    it("parar corta los reintentos", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      speakWord.mockResolvedValue("synthesis-failed" as never);
+      const done = speakWithBestVoice("swirling", "en");
+      await vi.advanceTimersByTimeAsync(500);
+      stopBestVoice();
+      await vi.advanceTimersByTimeAsync(SYSTEM_VOICE_RETRY_MS * 3);
+      await done;
+      expect(speakWord).toHaveBeenCalledTimes(1);
     });
   });
 

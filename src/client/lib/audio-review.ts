@@ -267,13 +267,34 @@ export async function speakWithBestVoice(
     }
   }
   if (stale()) return;
-  // Chrome en Android pausa la voz del sistema con la pestaña oculta: cada
-  // frase se daba por terminada al instante y el repaso recorría las palabras
-  // en silencio (visto en un Z Flip5). Espera a que vuelva la pestaña.
-  await whenVisible(stale);
-  if (stale()) return;
-  // La neural ya se decidió arriba: speakWord no debe volver a Kitten.
-  await speakWord(text, language, rate, { neural: false });
+  // Chrome en Android no deja hablar a la voz del sistema con la app en segundo
+  // plano: cada frase fallaba al instante (synthesis-failed) y el repaso recorría
+  // las palabras en silencio (visto en un Z Flip5). Se espera a que la pestaña
+  // vuelva y, como ese móvil seguía diciendo «visible», además se reintenta la
+  // misma frase cada 2 s mientras falle así.
+  for (;;) {
+    await whenVisible(stale);
+    if (stale()) return;
+    // La neural ya se decidió arriba: speakWord no debe volver a Kitten.
+    const outcome = await speakWord(text, language, rate, { neural: false });
+    if (outcome !== "synthesis-failed" || stale()) return;
+    await waitUnlessStale(SYSTEM_VOICE_RETRY_MS, stale);
+    if (stale()) return;
+  }
+}
+
+export const SYSTEM_VOICE_RETRY_MS = 2000;
+
+function waitUnlessStale(ms: number, stale: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (stale() || Date.now() - start >= ms) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 250);
+  });
 }
 
 function whenVisible(stale: () => boolean): Promise<void> {
