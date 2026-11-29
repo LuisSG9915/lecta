@@ -152,7 +152,7 @@ export default function ArticleImportSheet({
               id="article-paste-title"
               type="text"
               className="shelf-community-search"
-              style={{ width: "100%", marginTop: "var(--s-1)" }}
+              style={{ width: "100%", maxWidth: "none", marginTop: "var(--s-1)" }}
               placeholder="Si lo dejas vacío, se usa la primera línea"
               value={pasteTitle}
               onChange={(e) => setPasteTitle(e.target.value)}
@@ -169,7 +169,7 @@ export default function ArticleImportSheet({
             <textarea
               id="article-paste-text"
               className="shelf-community-search"
-              style={{ width: "100%", minHeight: "10rem", marginTop: "var(--s-1)", resize: "vertical" }}
+              style={{ width: "100%", maxWidth: "none", minHeight: "10rem", marginTop: "var(--s-1)", resize: "vertical" }}
               placeholder="Pega aquí un ensayo, una newsletter o tus propias notas…"
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
@@ -227,7 +227,7 @@ export default function ArticleImportSheet({
               type="url"
               inputMode="url"
               className="shelf-community-search"
-              style={{ width: "100%", marginTop: "var(--s-1)" }}
+              style={{ width: "100%", maxWidth: "none", marginTop: "var(--s-1)" }}
               placeholder="https://…"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
