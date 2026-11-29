@@ -403,6 +403,17 @@ export default function App() {
     bookRelease.current = null;
   };
 
+  const [lastReadBook, setLastReadBook] = useState<{
+    hash: string;
+    name: string;
+    file?: File;
+    title?: string;
+    author?: string;
+    cover?: Blob;
+    progress?: number;
+    ownerUserId: string | null;
+  } | null>(null);
+
   const closeReader = () => {
     const flush = positionFlushRef.current;
     positionFlushRef.current = null;
@@ -450,17 +461,6 @@ export default function App() {
         teardown();
       });
   };
-
-  const [lastReadBook, setLastReadBook] = useState<{
-    hash: string;
-    name: string;
-    file?: File;
-    title?: string;
-    author?: string;
-    cover?: Blob;
-    progress?: number;
-    ownerUserId: string | null;
-  } | null>(null);
 
   const openBook = (
     selection: BookFileSelection,
