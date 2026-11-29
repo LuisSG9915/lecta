@@ -113,4 +113,18 @@ describe("useReviewSession: fallo + rescate = Again", () => {
     act(() => session.setQueue({ total: 1, items: [item] }));
     expect(await gradeGood(item)).toBe("good");
   });
+
+  it("chequeo de 30 días: acertar no reprograma la tarjeta; fallar sí", async () => {
+    const ok = { word, mode: "meaning", retentionCheck: true } as unknown as QueueItem;
+    act(() => session.setQueue({ total: 2, items: [ok, ok] }));
+    await act(async () => {
+      await session.grade(ok, Rating.Good);
+    });
+    expect(updateSavedWordMock).not.toHaveBeenCalled();
+    expect(recordReviewMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await session.grade(ok, Rating.Again);
+    });
+    expect(updateSavedWordMock).toHaveBeenCalledTimes(1);
+  });
 });

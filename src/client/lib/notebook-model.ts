@@ -40,6 +40,8 @@ export type QueueItem = {
   correctIndex?: number;
   item?: LexiconItem;
   adaptiveChallenge?: AdaptiveChallenge;
+  /** Chequeo de 30 días: la palabra no estaba vencida; solo un fallo toca su tarjeta. */
+  retentionCheck?: boolean;
 };
 
 export const MODES: { id: PracticeMode; label: string }[] = [

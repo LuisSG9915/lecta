@@ -462,7 +462,7 @@ export function useReviewSession({
           : word.meaning
             ? "form"
             : null;
-      return mode ? [{ word, mode }] : [];
+      return mode ? [{ word, mode, retentionCheck: true }] : [];
     });
     if (!items.length) {
       setSaveError("Esas palabras necesitan un significado o una oración para repasarse.");
@@ -506,9 +506,16 @@ export function useReviewSession({
       // se guarda sobre la versión vigente y no se pisa con la vieja.
       const word =
         wordsRef.current?.find((w) => w.key === queued.key && !w.deleted) ?? queued;
-      const card = candidates.current?.get(rating) ?? scheduleReview(word.card, rating);
-      const stored = await updateSavedWord({ ...word, card }, scope);
-      void pushWordsToServer([stored], scope);
+      // El chequeo de 30 días examina palabras que no estaban vencidas: un acierto
+      // no adelanta ni reprograma su repaso (Regla del Cuaderno); un fallo sí,
+      // porque la palabra se olvidó.
+      const keepCard = item.retentionCheck === true && rating !== Rating.Again;
+      let stored = word;
+      if (!keepCard) {
+        const card = candidates.current?.get(rating) ?? scheduleReview(word.card, rating);
+        stored = await updateSavedWord({ ...word, card }, scope);
+        void pushWordsToServer([stored], scope);
+      }
       // El repaso queda en el historial anexable: qué modo se hizo y
       // cómo se calificó. No bloquea el avance de la cola.
       void recordReview(
