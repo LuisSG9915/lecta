@@ -145,8 +145,10 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
       for (let i = 0; i < 5; i++) await Promise.resolve();
     });
 
+    // La cobertura se mide tras imports dinámicos (coverage, catalog, book-vocab):
+    // unas microtareas no alcanzan, hay que esperar a que aparezca.
+    await vi.waitFor(() => expect(host.querySelector(".shelf-affinity-badge")).not.toBeNull());
     const badge = host.querySelector(".shelf-affinity-badge");
-    expect(badge).not.toBeNull();
     expect(badge?.textContent).toContain("92% vocabulario conocido");
 
     // El pre-vuelo con escrituras al Cuaderno ya no existe: no hay
@@ -243,8 +245,9 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
     expect(repairRemoteBook).toHaveBeenCalledWith("h-remote-cloud");
 
     // Despliega el panel de opciones
+    // La hoja de opciones es perezosa (Suspense): esperar a que monte.
+    await vi.waitFor(() => expect(host.querySelector(".shelf-options-download-btn")).not.toBeNull());
     const downloadBtn = host.querySelector<HTMLButtonElement>(".shelf-options-download-btn");
-    expect(downloadBtn).not.toBeNull();
     expect(downloadBtn?.textContent).toContain("Descargar y abrir");
   });
 });
