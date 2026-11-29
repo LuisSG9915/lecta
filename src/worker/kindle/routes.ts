@@ -1894,18 +1894,29 @@ kindleRoutes.get("/read/:hash", async (c) => {
     );
   }
 
-  // Resaltados sincronizados del usuario para este capítulo/sección
+  // Resaltados sincronizados del usuario para este capítulo/sección:
+  // unifica lecta_user_annotations (Web + Kindle) con filas legacy de lecta_user_highlights.
   const highlightRows = getConnectionString(c.env)
-    ? await withClient(c.env, (client) =>
-        client
+    ? await withClient(c.env, async (client) => {
+        const annRows = await client
+          .query<{ text: string }>(
+            `SELECT text FROM lecta_user_annotations
+             WHERE user_id = $1 AND book_hash = $2 AND section_index = $3
+               AND kind = 'passage' AND deleted = false AND text IS NOT NULL`,
+            [user.id, hash, sectionIndex],
+          )
+          .then((res) => res.rows.map((r) => r.text))
+          .catch(() => [] as string[]);
+        const legacyRows = await client
           .query<{ text: string }>(
             `SELECT text FROM lecta_user_highlights
              WHERE user_id = $1 AND book_hash = $2 AND section_index = $3 AND deleted = false`,
             [user.id, hash, sectionIndex],
           )
           .then((res) => res.rows.map((r) => r.text))
-          .catch(() => []),
-      )
+          .catch(() => [] as string[]);
+        return [...new Set([...annRows, ...legacyRows])];
+      })
     : [];
   const highlightedHtml = applyHighlights(chapter.contentHtml, highlightRows ?? []);
 
@@ -2487,12 +2498,15 @@ kindleRoutes.post("/highlight/add", async (c) => {
   const returnTo = safeKindleReturn(body.returnTo, "/k");
   if (text && text.length >= 4 && text.length <= 600 && bookHash) {
     const now = Date.now();
+    const id = `kh_${now}_${crypto.randomUUID().slice(0, 8)}`;
+    const anchor = text.slice(0, 120);
     await withClient(c.env, (client) =>
       client.query(
-        `INSERT INTO lecta_user_highlights
-           (user_id, book_hash, section_index, text, created_at, updated_at, deleted, synced_at)
-         VALUES ($1, $2, $3, $4, $5, $5, false, $5)`,
-        [session.user.id, bookHash, section, text, now],
+        `INSERT INTO lecta_user_annotations
+           (user_id, book_hash, id, kind, section_index, anchor, text, created_at, updated_at, deleted, synced_at)
+         VALUES ($1, $2, $3, 'passage', $4, $5, $6, $7, $7, false, $7)
+         ON CONFLICT (user_id, book_hash, id) DO NOTHING`,
+        [session.user.id, bookHash, id, section, anchor, text, now],
       ),
     ).catch(() => null);
   }
@@ -2803,13 +2817,14 @@ kindleRoutes.post("/practice/answer", async (c) => {
       )
       .catch(() => null);
 
-    // 4. Registrar evento de compañero en lecta_user_companion_events
+    // 4. Registrar evento de compañero en lecta_user_companion_events (contrato GameJournalEvent v1)
     const eventPayload = {
+      version: 1,
       id: eventId,
       at: now,
       dayKey: new Date(now).toISOString().slice(0, 10),
-      kind: "review",
-      rating,
+      streakBonus: false,
+      event: { kind: "review", rating },
     };
     await client
       .query(

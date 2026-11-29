@@ -219,9 +219,16 @@ export const matchesFilter = (
 
 export const RETENTION_CHECK_MIN_AGE_DAYS = 30;
 
-export const retentionCheckAged = (card: Card | undefined, now = new Date()) =>
-  card?.last_review != null &&
-  new Date(card.last_review).getTime() <= now.getTime() - RETENTION_CHECK_MIN_AGE_DAYS * 86_400_000;
+export const retentionCheckAged = (
+  card: Card | undefined,
+  now = new Date(),
+  latestReviewAt?: number,
+) => {
+  if (card?.last_review == null) return false;
+  const cardLast = new Date(card.last_review).getTime();
+  const lastAt = latestReviewAt != null ? Math.max(cardLast, latestReviewAt) : cardLast;
+  return lastAt <= now.getTime() - RETENTION_CHECK_MIN_AGE_DAYS * 86_400_000;
+};
 
 export const clozeTextFor = (word: SavedWord) =>
   word.context ? blankWordInContext(word.context, word.form, word.language) : null;

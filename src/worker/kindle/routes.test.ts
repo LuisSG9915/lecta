@@ -15,6 +15,7 @@ import {
   SAFE_EPUB_ASSET_MIMES,
 } from "./routes";
 import { resetKindleCacheMemory } from "./cache";
+import { validateCompanionBatch } from "../../shared/companion-data";
 
 // Bloque 2 (docs/designs/2026-11-12-planes-y-landing.md): las rutas con gating
 // consultan el plan con loadUserPlan. Por defecto la cuenta es fundadora, así
@@ -1316,6 +1317,20 @@ describe("Kindle Routes (/k and /kindle)", () => {
       );
       expect(insertActivityCall).toBeDefined();
       expect(insertActivityCall![0]).toContain("synced_at");
+
+      const insertCompanionCall = dbQueryMock.mock.calls.find((call) =>
+        typeof call[0] === "string" && call[0].includes("INSERT INTO lecta_user_companion_events"),
+      );
+      expect(insertCompanionCall).toBeDefined();
+      const parsedEvent = JSON.parse(String(insertCompanionCall![1][2]));
+      const validated = validateCompanionBatch({
+        version: 1,
+        baselines: [],
+        events: [parsedEvent],
+        fields: [],
+        receipts: [],
+      });
+      expect(validated.ok).toBe(true);
     });
   });
 
@@ -2535,6 +2550,34 @@ describe("Kindle Routes (/k and /kindle)", () => {
       const res = await app.request("/k/read/quijote/resource?path=OEBPS/img.png", {}, leakEnv);
       expect([400, 404]).toContain(res.status);
       expect(bucket.get).not.toHaveBeenCalledWith("catalog/quijote.epub");
+    });
+  });
+
+  describe("P0-3: resaltados unificados Web ↔ Kindle", () => {
+    it("POST /k/highlight/add guarda en lecta_user_annotations como passage sincronizable", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const formData = new FormData();
+      formData.append("text", "En un lugar de la Mancha");
+      formData.append("bookHash", "abababababababababababababababababababababababababababababababab");
+      formData.append("section", "2");
+      formData.append("returnTo", "/k/read/abababababababababababababababababababababababababababababababab?section=2");
+
+      const res = await app.request("/k/highlight/add", { method: "POST", body: formData }, env);
+      expect(res.status).toBe(303);
+
+      const insertCall = dbQueryMock.mock.calls.find(
+        (call) => typeof call[0] === "string" && call[0].includes("INSERT INTO lecta_user_annotations"),
+      );
+      expect(insertCall).toBeDefined();
+      expect(insertCall![0]).toContain("'passage'");
+      expect(insertCall![0]).toContain("synced_at");
+      expect(insertCall![1][0]).toBe("user-1");
+      expect(insertCall![1][1]).toBe("abababababababababababababababababababababababababababababababab");
+      expect(String(insertCall![1][2])).toMatch(/^kh_/);
+      expect(insertCall![1][3]).toBe(2);
+      expect(insertCall![1][5]).toBe("En un lugar de la Mancha");
     });
   });
 });

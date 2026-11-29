@@ -60,9 +60,10 @@
   padding: 0;
 }
 
-/* «Ocultar indicadores secundarios» (modos Limpia e Inmersiva): sin línea de
-   progreso ni píldora de vocabulario; el capítulo del dock se queda. */
+/* «Ocultar indicadores secundarios» (modo Inmersiva): sin línea de progreso,
+   píldora flotante ni píldora de vocabulario; el capítulo del dock se queda. */
 .reader[data-hide-indicators] .reader-bar-progress,
+.reader[data-hide-indicators] .reader-progress-invisible-pill,
 .reader[data-hide-indicators] .smart-dock-pill {
   display: none;
 }

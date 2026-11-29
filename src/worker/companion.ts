@@ -290,6 +290,32 @@ const PAGE_QUERIES: Record<
   },
 };
 
+// Filas legacy escritas por Kindle (/k/practice/answer) antes del contrato v1
+// tenían { id, at, dayKey, kind: "review", rating } plano; normalizarlas al
+// leer evita que envenenen validateCompanionBatch en el cliente web.
+function normalizeStoredCompanionEvent(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const v = raw as Record<string, unknown>;
+  if (
+    v.version === undefined &&
+    v.kind === "review" &&
+    typeof v.id === "string" &&
+    typeof v.at === "number" &&
+    typeof v.dayKey === "string" &&
+    typeof v.rating === "string"
+  ) {
+    return {
+      version: 1,
+      id: v.id,
+      at: v.at,
+      dayKey: v.dayKey,
+      streakBonus: false,
+      event: { kind: "review", rating: v.rating },
+    };
+  }
+  return raw;
+}
+
 companion.get("/api/companion", async (context) => {
   if (!getConnectionString(context.env))
     return context.json({ error: "El almacenamiento no está configurado." }, 503);
@@ -336,8 +362,9 @@ companion.get("/api/companion", async (context) => {
   const items = page.map((row) => {
     switch (kind) {
       case "baselines":
-      case "events":
         return row.payload;
+      case "events":
+        return normalizeStoredCompanionEvent(row.payload);
       case "fields":
         return {
           field: row.field,

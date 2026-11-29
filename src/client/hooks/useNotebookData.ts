@@ -4,9 +4,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   captureDbScope,
+  listAllReviews,
   listKnowledge,
   listSavedWords,
   loadSessionValue,
+  wordKey,
   type KnownWord,
   type SavedWord,
 } from "../lib/idb";
@@ -32,6 +34,9 @@ export type UseNotebookDataResult = {
   setKnowledge: React.Dispatch<React.SetStateAction<KnownWord[]>>;
   exposure: LearnExposure;
   setExposure: React.Dispatch<React.SetStateAction<LearnExposure>>;
+  /** Último sello de repaso registrado en historial (incl. chequeos 30d sin mutar FSRS). */
+  latestReviewByKey: Map<string, number>;
+  markReviewed: (key: string, at?: number) => void;
   /** Avisa al padre tras cada mutación local para que el globo de pendientes se actualice. */
   notifyVocabChange: () => void;
 };
@@ -58,6 +63,19 @@ export function useNotebookData({
   // exposiciones registradas.
   const [knowledge, setKnowledge] = useState<KnownWord[]>([]);
   const [exposure, setExposure] = useState<LearnExposure>(emptyLearnExposure());
+  const [latestReviewByKey, setLatestReviewByKey] = useState<Map<string, number>>(
+    () => new Map(),
+  );
+
+  const markReviewed = useCallback((key: string, at = Date.now()) => {
+    setLatestReviewByKey((prev) => {
+      const current = prev.get(key) ?? 0;
+      if (at <= current) return prev;
+      const next = new Map(prev);
+      next.set(key, at);
+      return next;
+    });
+  }, []);
 
   const notifyVocabChange = useCallback(() => {
     onVocabChange?.();
@@ -107,6 +125,20 @@ export function useNotebookData({
     }).catch(() => {
       /* sin registro previo: cola completa */
     });
+    void listAllReviews(scope)
+      .then((list) => {
+        if (cancelled) return;
+        const map = new Map<string, number>();
+        for (const r of list) {
+          const key = wordKey(r.language, r.form);
+          const prev = map.get(key) ?? 0;
+          if (r.createdAt > prev) map.set(key, r.createdAt);
+        }
+        setLatestReviewByKey(map);
+      })
+      .catch(() => {
+        /* sin historial cargado: el chequeo cae al sello de la tarjeta */
+      });
     return () => {
       cancelled = true;
     };
@@ -124,6 +156,8 @@ export function useNotebookData({
     setKnowledge,
     exposure,
     setExposure,
+    latestReviewByKey,
+    markReviewed,
     notifyVocabChange,
   };
 }

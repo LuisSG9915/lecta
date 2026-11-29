@@ -109,7 +109,7 @@ describe("parseReaderSettings", () => {
       ambientPurr: false,
       soundscape: "none",
       highlightLexical: false,
-      hideSecondaryIndicators: true,
+      hideSecondaryIndicators: false,
       thermalSaver: false,
       visualPacer: false,
       pacerWpm: 210,

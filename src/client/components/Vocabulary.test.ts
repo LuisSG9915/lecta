@@ -35,6 +35,7 @@ vi.mock("../lib/idb", async (importOriginal) => {
     listSavedWords: vi.fn(async () => []),
     listKnowledge: vi.fn(async () => []),
     listAnnotations: vi.fn(async () => []),
+    listAllReviews: vi.fn(async () => []),
     updateAnnotation: vi.fn(async (a: Record<string, unknown>) => a),
     loadSessionValue: vi.fn(async () => null),
     saveSessionValue: vi.fn(async () => undefined),

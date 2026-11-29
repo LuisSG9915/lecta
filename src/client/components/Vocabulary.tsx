@@ -138,6 +138,8 @@ export function Vocabulary({
     setKnowledge,
     exposure,
     setExposure,
+    latestReviewByKey,
+    markReviewed,
     notifyVocabChange,
   } = useNotebookData({ vocabVersion, onVocabChange });
   const [tab, setTab] = useState<"words" | "quotes" | "activity">("words");
@@ -295,25 +297,24 @@ export function Vocabulary({
   // Chequeo de retención a 30 días: palabras ya consolidadas (asentadas
   // o dominadas) cuya última revisión es la más antigua. No bloquea el
   // repaso normal; es una comprobación opcional de memoria a largo plazo.
-  const retentionCheckCandidates = useMemo(
-    () =>
-      scopedWords
-        .filter(
-          (word) =>
-            !word.deleted &&
-            !isWordKnown(word) &&
-            (word.card?.reps ?? 0) > 0 &&
-            (word.card?.stability ?? 0) >= 21 &&
-            retentionCheckAged(word.card),
-        )
-        .sort((a, b) => {
-          const aLast = a.card?.last_review ? new Date(a.card.last_review).getTime() : 0;
-          const bLast = b.card?.last_review ? new Date(b.card.last_review).getTime() : 0;
-          return aLast - bLast;
-        })
-        .slice(0, 10),
-    [scopedWords, isWordKnown],
-  );
+  const retentionCheckCandidates = useMemo(() => {
+    const now = new Date();
+    const lastCheckMs = (word: SavedWord) => {
+      const cardLast = word.card?.last_review ? new Date(word.card.last_review).getTime() : 0;
+      return Math.max(cardLast, latestReviewByKey.get(word.key) ?? 0);
+    };
+    return scopedWords
+      .filter(
+        (word) =>
+          !word.deleted &&
+          !isWordKnown(word) &&
+          (word.card?.reps ?? 0) > 0 &&
+          (word.card?.stability ?? 0) >= 21 &&
+          retentionCheckAged(word.card, now, latestReviewByKey.get(word.key)),
+      )
+      .sort((a, b) => lastCheckMs(a) - lastCheckMs(b))
+      .slice(0, 10);
+  }, [scopedWords, isWordKnown, latestReviewByKey]);
 
   // El gato de la portada solo se pinta con el compañero activado (igual que en
   // las sesiones); clic y teclado hacen exactamente lo mismo.
@@ -338,6 +339,7 @@ export function Vocabulary({
     setWords,
     wordsRef,
     notifyVocabChange,
+    onRetentionChecked: markReviewed,
     setSaveError,
     practiceCompanion,
   });

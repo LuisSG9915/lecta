@@ -711,4 +711,27 @@ describe("GET /api/companion — lectura paginada", () => {
     };
     expect(body.items).toEqual([]);
   });
+
+  it("normaliza eventos legacy planos de Kindle para no envenenar validateCompanionBatch", async () => {
+    db.events.set("u1ke_legacy_1", {
+      id: "ke_legacy_1",
+      at: 1700000000000,
+      dayKey: "2026-11-28",
+      kind: "review",
+      rating: "hard",
+    });
+    const response = await getKind("events");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: unknown[] };
+    expect(body.items).toEqual([
+      {
+        version: 1,
+        id: "ke_legacy_1",
+        at: 1700000000000,
+        dayKey: "2026-11-28",
+        streakBonus: false,
+        event: { kind: "review", rating: "hard" },
+      },
+    ]);
+  });
 });

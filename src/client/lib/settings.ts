@@ -397,7 +397,7 @@ export const READER_DEFAULTS: ReaderSettings = {
   ambientPurr: false,
   soundscape: "none",
   highlightLexical: false,
-  hideSecondaryIndicators: true,
+  hideSecondaryIndicators: false,
   thermalSaver: false,
   visualPacer: false,
   pacerWpm: 210,
@@ -530,7 +530,7 @@ export function applyReadingPreset(
         focusMode: "off",
         visualPacer: false,
         highlightLexical: false,
-        hideSecondaryIndicators: true,
+        hideSecondaryIndicators: false,
       };
 
     case "adhd":
@@ -969,7 +969,7 @@ export function parseReaderSettings(raw: string | null): ReaderSettings {
       hideSecondaryIndicators:
         typeof v.hideSecondaryIndicators === "boolean"
           ? v.hideSecondaryIndicators
-          : strategyPreset === "immersive",
+          : READER_DEFAULTS.hideSecondaryIndicators,
       thermalSaver: v.thermalSaver === true,
       visualPacer: v.visualPacer === true,
       pacerWpm:

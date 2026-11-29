@@ -97,6 +97,7 @@ export type UseReviewSessionArgs = {
   setWords: React.Dispatch<React.SetStateAction<SavedWord[] | null>>;
   wordsRef: React.RefObject<SavedWord[] | null>;
   notifyVocabChange: () => void;
+  onRetentionChecked?: (wordKey: string, at: number) => void;
   setSaveError: (message: string) => void;
   practiceCompanion: UsePracticeCompanionResult;
 };
@@ -111,6 +112,7 @@ export function useReviewSession({
   setWords,
   wordsRef,
   notifyVocabChange,
+  onRetentionChecked,
   setSaveError,
   practiceCompanion,
 }: UseReviewSessionArgs) {
@@ -544,6 +546,7 @@ export function useReviewSession({
       ).catch(() => {
         /* el historial es auxiliar; no deshace la calificación */
       });
+      if (item.retentionCheck) onRetentionChecked?.(word.key, Date.now());
       // «Oración nueva» se autocalifica con la escala completa, pero al
       // ítem del catálogo solo le importa el acierto: Again es fallo y
       // el resto (difícil/bien/fácil) cuenta como acierto.

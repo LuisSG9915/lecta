@@ -116,15 +116,63 @@ describe("useReviewSession: fallo + rescate = Again", () => {
 
   it("chequeo de 30 días: acertar no reprograma la tarjeta; fallar sí", async () => {
     const ok = { word, mode: "meaning", retentionCheck: true } as unknown as QueueItem;
-    act(() => session.setQueue({ total: 2, items: [ok, ok] }));
+    const onRetentionChecked = vi.fn();
+    let checkedSession!: UseReviewSessionResult;
+    function CheckedHarness() {
+      checkedSession = useReviewSession({
+        reviewWords: [word],
+        scopedWords: [word],
+        all: [word],
+        retentionCheckCandidates: [word],
+        useAi: false,
+        canHint: false,
+        setWords: vi.fn(),
+        wordsRef: { current: [word] },
+        notifyVocabChange: vi.fn(),
+        onRetentionChecked,
+        setSaveError: vi.fn(),
+        practiceCompanion: {
+          combo: 0,
+          setCatPose: vi.fn(),
+          setCatSpeech: vi.fn(),
+          setCombo: vi.fn(),
+          settleCatAfter: vi.fn(),
+          resultPose: "idle",
+          setResultPose: vi.fn(),
+          resetCat: vi.fn(),
+        } as never,
+      });
+      return null;
+    }
     await act(async () => {
-      await session.grade(ok, Rating.Good);
+      root.render(h(CheckedHarness));
+    });
+    act(() => checkedSession.setQueue({ total: 2, items: [ok, ok] }));
+    await act(async () => {
+      await checkedSession.grade(ok, Rating.Good);
     });
     expect(updateSavedWordMock).not.toHaveBeenCalled();
     expect(recordReviewMock).toHaveBeenCalledTimes(1);
+    expect(onRetentionChecked).toHaveBeenCalledWith(word.key, expect.any(Number));
     await act(async () => {
-      await session.grade(ok, Rating.Again);
+      await checkedSession.grade(ok, Rating.Again);
     });
     expect(updateSavedWordMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retentionCheckAged excluye la palabra recién comprobada aunque la tarjeta FSRS siga intacta", async () => {
+    const { retentionCheckAged } = await import("../lib/notebook-model");
+    const now = new Date("2026-11-29T00:00:00Z");
+    const card = {
+      ...newCard(now),
+      reps: 4,
+      stability: 30,
+      last_review: new Date("2026-10-01T00:00:00Z"),
+    };
+    expect(retentionCheckAged(card, now)).toBe(true);
+    expect(retentionCheckAged(card, now, now.getTime())).toBe(false);
+    expect(
+      retentionCheckAged(card, now, new Date("2026-10-15T00:00:00Z").getTime()),
+    ).toBe(true);
   });
 });
