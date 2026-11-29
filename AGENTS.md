@@ -975,6 +975,17 @@ Diseño: `docs/designs/2026-11-12-planes-y-landing.md`.
 - θ vive en una sola escala (`betaFromZipf` = 4 − zipf, neutra en 0) y en una
   sola llave (`lecta:user_language_profile:v1`). La llave vieja
   `lecta:user_theta:*` solo se migra restando 3; no volver a escribirla.
+- **Nivel único (2026-11-29)**: el nivel visible y la preparación salen del umbral zipf
+  de la evidencia (`estimateProfile` sobre `lecta_user_knowledge`, por cuenta y
+  sincronizado): `levelThetaOf(umbral)` = 4 − umbral y `defaultLevelTheta(lang)` (nativo
+  2.0 → θ 2, segunda lengua 3.0 → θ 1) en `coverage.ts`. Lo usan la hoja de preparación
+  (sin `userTheta`), Explora (`getBookAffinityBadge`; «segunda lengua» por la materna),
+  Cuenta (`inputsForCoverage`), Camino (`levelThetaByLang`) y la pantalla del ajuste
+  rápido (sus respuestas como evidencia). `vocabLevelOf` corta en θ 1.75 y 0.75. θ en
+  `lecta:user_language_profile:v1` se sigue escribiendo (CAT y señales; lo exigen las
+  sondas de la auditoría) pero ya no lo lee ninguna pantalla: no volver a leerlo para
+  mostrar o decidir nivel. Pendiente opcional: sustituir la rejilla de `estimateProfile`
+  por el MAP Rasch del Kindle movido a `src/shared/`.
 - El cierre de capítulo debe pasar por `completeChapterTo`
   (`useReaderNavigation.ts`) en scroll y en páginas, y consolidar la tarjeta con
   `consolidateEpisodicWord` (`reviews.ts`). Un ejercicio resuelto = un repaso.
