@@ -3,7 +3,13 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DENSE_STALL_SETTLING_IN_MS, useReaderDenseStall } from "./useReaderDenseStall";
-import { newDenseStallDetector } from "../lib/focus-telemetry";
+import {
+  loadFocusTelemetryProfile,
+  muteBookFocusSuggestions,
+  newDenseStallDetector,
+  saveFocusTelemetryProfile,
+  setFocusAutoSuggestEnabled,
+} from "../lib/focus-telemetry";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,6 +32,7 @@ describe("useReaderDenseStall", () => {
   });
 
   function Probe(props: {
+    bookHash?: string;
     isCleanMode: boolean;
     sessionStartRef: { current: number };
     denseStallDetectorRef: { current: ReturnType<typeof newDenseStallDetector> };
@@ -34,6 +41,7 @@ describe("useReaderDenseStall", () => {
   }) {
     useReaderDenseStall({
       state: "ready",
+      bookHash: props.bookHash,
       isDeepReading: false,
       sectionWords: 100,
       pageCount: 1,
@@ -152,5 +160,38 @@ describe("useReaderDenseStall", () => {
       root.render(h(Probe, { ...props, isCleanMode: false }));
     });
     expect(setStallBubble).toHaveBeenLastCalledWith(null);
+  });
+
+  it("respeta «Silenciar en este libro» y el apagado global", () => {
+    const fire = (bookHash: string) => {
+      const now = Date.now();
+      const setStallBubble = vi.fn();
+      const lastActivityAtRef = { current: now };
+      act(() => {
+        root.render(
+          h(Probe, {
+            bookHash,
+            isCleanMode: true,
+            sessionStartRef: { current: now - DENSE_STALL_SETTLING_IN_MS - 10_000 },
+            denseStallDetectorRef: { current: newDenseStallDetector(now - 90_000) },
+            lastActivityAtRef,
+            setStallBubble,
+          }),
+        );
+      });
+      act(() => {
+        lastActivityAtRef.current = Date.now();
+        vi.advanceTimersByTime(4_000);
+      });
+      return setStallBubble;
+    };
+    try {
+      saveFocusTelemetryProfile(muteBookFocusSuggestions(loadFocusTelemetryProfile(), "libro-a"));
+      expect(fire("libro-a")).not.toHaveBeenCalled();
+      saveFocusTelemetryProfile(setFocusAutoSuggestEnabled(loadFocusTelemetryProfile(), false));
+      expect(fire("libro-b")).not.toHaveBeenCalled();
+    } finally {
+      localStorage.clear();
+    }
   });
 });

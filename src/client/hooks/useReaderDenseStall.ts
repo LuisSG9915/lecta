@@ -1,7 +1,12 @@
 // Chequeo periódico de pasajes densos (modo limpio, tras fase de acomodación). Extraído de
 // Reader.tsx (B7).
 import { useEffect } from "react";
-import { loadBaselineWpm, detectDensePassageStall } from "../lib/focus-telemetry";
+import {
+  loadBaselineWpm,
+  detectDensePassageStall,
+  isFocusSuggestionMuted,
+  loadFocusTelemetryProfile,
+} from "../lib/focus-telemetry";
 import type { DenseStallDetector } from "../lib/focus-telemetry";
 
 export const DENSE_STALL_SETTLING_IN_MS = 5 * 60_000;
@@ -10,6 +15,8 @@ type Ref<T> = { current: T };
 
 type Deps = {
   state: string;
+  /** Respeta «Silenciar en este libro» y el apagado global de sugerencias. */
+  bookHash?: string;
   isDeepReading: boolean;
   sectionWords: number;
   pageCount: number;
@@ -24,6 +31,7 @@ type Deps = {
 export function useReaderDenseStall(deps: Deps): void {
   const {
     state,
+    bookHash,
     isDeepReading,
     sectionWords,
     pageCount,
@@ -40,6 +48,7 @@ export function useReaderDenseStall(deps: Deps): void {
     let shownHere = false;
     const checkDenseStall = () => {
       if (state !== "ready" || isDeepReading || document.hidden) return;
+      if (isFocusSuggestionMuted(loadFocusTelemetryProfile(), bookHash)) return;
       const now = Date.now();
       // Sin inicio de sesión todavía no hay fase de acomodación que medir: esperar.
       if (
@@ -77,6 +86,7 @@ export function useReaderDenseStall(deps: Deps): void {
     };
   }, [
     state,
+    bookHash,
     isDeepReading,
     sectionWords,
     pageCount,

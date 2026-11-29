@@ -1257,6 +1257,7 @@ export default function Reader({
   // Chequeo periódico de pasajes densos — extraído a useReaderDenseStall (B7).
   useReaderDenseStall({
     state,
+    bookHash,
     isDeepReading,
     sectionWords,
     pageCount,
@@ -2763,6 +2764,7 @@ export default function Reader({
     const updated = muteBookFocusSuggestions(prof, bookHash);
     saveFocusTelemetryProfile(updated);
     setFatigueSuggestion(null);
+    setStallBubble(null);
   };
 
   const handleDisableFocusGlobally = () => {
@@ -2770,6 +2772,7 @@ export default function Reader({
     const updated = setFocusAutoSuggestEnabled(prof, false);
     saveFocusTelemetryProfile(updated);
     setFatigueSuggestion(null);
+    setStallBubble(null);
   };
 
   const handleOpenOpticalRecipe = () => {
