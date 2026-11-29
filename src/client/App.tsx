@@ -79,6 +79,7 @@ import {
   type DbScope,
   type DbStorageError,
   type StoredBook,
+  type SavedBookPosition,
 } from "./lib/idb";
 import {
   clearSessionExpired,
@@ -307,7 +308,7 @@ export default function App() {
   const positionRelease = useRef<OverlayHandle | null>(null);
   // Guardado de posición que el lector registra mientras está montado.
   // El cierre lo espera antes de desmontar y de sincronizar.
-  const positionFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const positionFlushRef = useRef<(() => Promise<SavedBookPosition | undefined>) | null>(null);
   // El libro que esperaba entrar cuando se ofreció la calibración.
   // Ref y no estado: el cierre puede venir de «atrás» (popstate) con
   // un callback viejo, y la ref siempre tiene el pendiente actual.
@@ -438,7 +439,16 @@ export default function App() {
     }
     void flush()
       .catch(() => undefined)
-      .then(teardown);
+      .then((saved) => {
+        // La mini-barra «Continuar» se quedaba en el 0 % de la apertura.
+        if (saved && typeof saved.progress === "number") {
+          const progress = saved.progress;
+          setLastReadBook((prev) =>
+            prev && prev.hash === saved.bookHash ? { ...prev, progress } : prev,
+          );
+        }
+        teardown();
+      });
   };
 
   const [lastReadBook, setLastReadBook] = useState<{
@@ -1720,7 +1730,7 @@ export default function App() {
         file: new File([stored.data], stored.name, { type: "application/epub+zip" }),
         localOnly: stored.localOnly || undefined,
       });
-      setMessage(`Abriendo «${stored.title ?? stored.name}»…`);
+      setMessage(`Abriendo «${bookDisplayName(stored)}»…`);
     };
     // Lectura en 0 segundos también con cuenta: el libro abre desde
     // IndexedDB y la fusión con el servidor termina por detrás. Si la
@@ -1833,7 +1843,7 @@ export default function App() {
       if (openAfter) {
         const open = () => {
           openBook({ hash: item.hash, name: file.name, file });
-          setMessage(`Abriendo «${meta?.title ?? item.title ?? item.name}»…`);
+          setMessage(`Abriendo «${bookDisplayName({ ...item, title: meta?.title ?? item.title })}»…`);
         };
         const sync = await positionsSyncMod.syncPositions(scope).catch(() => null);
         const conflict = hadLocalPosition
@@ -1842,7 +1852,7 @@ export default function App() {
         if (conflict) showPositionPrompt(conflict, open);
         else open();
       } else {
-        setMessage(`«${meta?.title ?? item.title ?? item.name}» guardado en este dispositivo.`);
+        setMessage(`«${bookDisplayName({ ...item, title: meta?.title ?? item.title })}» guardado en este dispositivo.`);
       }
       return true;
     } finally {
@@ -2772,7 +2782,7 @@ export default function App() {
               </div>
               <div className="mini-reader-info">
                 <strong className="mini-reader-title visually-hidden">
-                  {miniReaderBook.title || miniReaderBook.name}
+                  {bookDisplayName(miniReaderBook)}
                 </strong>
                 <span className="mini-reader-progress">
                   {Math.round((miniReaderBook.progress ?? 0) * 100)}% leído
@@ -2781,7 +2791,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn--primary mini-reader-resume"
-                aria-label={`Continuar leyendo ${miniReaderBook.title || miniReaderBook.name}`}
+                aria-label={`Continuar leyendo ${bookDisplayName(miniReaderBook)}`}
                 onClick={resumeMiniReader}
               >
                 Continuar
@@ -2799,7 +2809,7 @@ export default function App() {
                 <button
                   type="button"
                   className="app-nav-item mini-reader-rail"
-                  aria-label={`Continuar leyendo ${miniReaderBook.title || miniReaderBook.name}`}
+                  aria-label={`Continuar leyendo ${bookDisplayName(miniReaderBook)}`}
                   title={`Continuar leyendo · ${Math.round((miniReaderBook.progress ?? 0) * 100)}% leído`}
                   onClick={resumeMiniReader}
                 >

@@ -35,19 +35,22 @@ const closeOrder: string[] = [];
 vi.mock("./components/Reader", async () => {
   const { createElement, useEffect } = await import("react");
   const ReaderStub = ({
+    bookHash,
     positionFlushRef,
   }: {
-    positionFlushRef?: { current: (() => Promise<void>) | null };
+    bookHash: string;
+    positionFlushRef?: { current: (() => Promise<unknown>) | null };
   }) => {
     useEffect(() => {
       if (!positionFlushRef) return;
       positionFlushRef.current = async () => {
         closeOrder.push("flush");
+        return { bookHash, sectionIndex: 0, scrollTop: 0, progress: 0.42 };
       };
       return () => {
         positionFlushRef.current = null;
       };
-    }, [positionFlushRef]);
+    }, [positionFlushRef, bookHash]);
     return createElement("div", { className: "reader-stub" });
   };
   return { default: ReaderStub };
@@ -373,6 +376,23 @@ describe("App · cierre del lector", () => {
     expect(closeOrder.indexOf("flush")).toBeLessThan(
       closeOrder.indexOf("sync"),
     );
+  });
+});
+
+describe("App · mini-barra «Continuar»", () => {
+  it("tras cerrar el libro muestra el progreso guardado, no el 0 % de la apertura", async () => {
+    renderRoot();
+    await flush();
+    const card = host.querySelector<HTMLButtonElement>(".shelf-book-cover");
+    await act(async () => card!.click());
+    await flush();
+    popBack();
+    await flush();
+    await flush();
+    const vocab = host.querySelector<HTMLButtonElement>('nav.app-nav [data-dest="vocabulary"]');
+    await act(async () => vocab!.click());
+    await flush();
+    expect(host.textContent).toContain("42% leído");
   });
 });
 

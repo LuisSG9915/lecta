@@ -219,7 +219,7 @@ export function useReaderPersistence({
   // instante guardaba el principio del capítulo encima del punto leído. La
   // ref ya trae lo último que se capturó con el libro a la vista.
   const saveLatest = useCallback(
-    async (overrideScope?: DbScope) => {
+    async (overrideScope?: DbScope): Promise<SavedBookPosition | undefined> => {
       // El cierre manda: se descarta el guardado perezoso que estuviera en
       // cola para que no escriba una medición posterior (scroll a 0 del
       // documento cuando el libro sale de la pantalla).
@@ -227,9 +227,12 @@ export function useReaderPersistence({
         window.clearTimeout(scrollTimer.current);
       }
       const pos = latestPositionRef.current ?? capturePosition();
-      if (!pos) return;
+      if (!pos) return undefined;
       closedRef.current = true;
-      await saveBookPosition({ ...pos, updatedAt: Date.now() }, overrideScope ?? captureDbScope());
+      const saved = { ...pos, updatedAt: Date.now() };
+      await saveBookPosition(saved, overrideScope ?? captureDbScope());
+      // Quien cierra (App) usa el progreso para la mini-barra «Continuar».
+      return saved;
     },
     [capturePosition],
   );

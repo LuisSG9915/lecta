@@ -324,7 +324,7 @@ type ReaderProps = {
   // cierre guarde la posición *antes* de desmontar y sincronizar: si el
   // guardado del desmontaje compite con el sync, este último puede leer
   // la fila vieja y devolver otra posición encima.
-  positionFlushRef?: { current: (() => Promise<void>) | null }; onArchiveArticle?: () => void;
+  positionFlushRef?: { current: (() => Promise<SavedBookPosition | undefined>) | null }; onArchiveArticle?: () => void;
 };
 
 // Caché por sección: la consulta al catálogo se hace una sola vez por
