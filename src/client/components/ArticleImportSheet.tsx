@@ -119,7 +119,7 @@ export default function ArticleImportSheet({
         </button>
       </div>
 
-      <div className="segmented" role="group" aria-label="Cómo traer el texto">
+      <div className="segmented segmented--fill" role="group" aria-label="Cómo traer el texto">
         {(
           [
             ["url", "Por enlace"],
