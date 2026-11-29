@@ -131,7 +131,8 @@ export const CLAIMS = [
       },
       {
         tipo: "presente",
-        file: "src/client/lib/fsrs.ts",
+        // isDue vive en fsrs-light.ts desde que ts-fsrs salió del arranque.
+        file: "src/client/lib/fsrs-light.ts",
         expect: "return !card \\|\\| new Date\\(card\\.due\\)\\.getTime\\(\\) <= now\\.getTime\\(\\);",
       },
     ],
@@ -419,7 +420,8 @@ export const CLAIMS = [
       {
         tipo: "presente",
         file: "@notebook",
-        expect: "const canHint = hasSession && useAi;",
+        // Además de sesión y «Usar IA», la pista es de Lecta+ (sin IA en free).
+        expect: "const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";",
       },
       {
         tipo: "presente",

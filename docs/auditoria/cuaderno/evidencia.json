@@ -1,15 +1,15 @@
 {
   "tool": "audit-cuaderno",
   "version": 1,
-  "generado": "2026-11-29T00:07:29.830Z",
-  "commit": "3bb8bce9e1a2",
+  "generado": "2026-11-29T00:09:12.148Z",
+  "commit": "53ad18b7e4b4",
   "queja": "no recuerdo para nada las palabras al dar iniciar sesión fluida… primero tengo que aprenderme las palabras, de ahí sí puedo practicar",
   "resumen": {
     "total": 27,
-    "confirmadas": 6,
-    "parciales": 2,
+    "confirmadas": 7,
+    "parciales": 0,
     "movidas": 0,
-    "corregidas": 19,
+    "corregidas": 20,
     "regresiones": 0
   },
   "claims": [
@@ -123,13 +123,17 @@
         },
         {
           "tipo": "presente",
-          "estado": "NO_COINCIDE",
-          "detalle": "src/client/lib/fsrs.ts no contiene /return !card \\|\\| new Date\\(card\\.due\\)\\.getTime\\(\\) <= now\\.getTime\\(\\);/",
-          "evidencia": {}
+          "estado": "COINCIDE",
+          "detalle": "src/client/lib/fsrs-light.ts:65 ~ /return !card \\|\\| new Date\\(card\\.due\\)\\.getTime\\(\\) <= now\\.getTime\\(\\);/",
+          "evidencia": {
+            "file": "src/client/lib/fsrs-light.ts",
+            "line": 65,
+            "text": "return !card || new Date(card.due).getTime() <= now.getTime();"
+          }
         }
       ],
-      "estado": "PARCIAL",
-      "coincidencias": "2/3"
+      "estado": "CONFIRMADO",
+      "coincidencias": "3/3"
     },
     {
       "id": "C4-primer-reto-es-elegir-entre-cuatro",
@@ -547,9 +551,13 @@
       "checks": [
         {
           "tipo": "presente",
-          "estado": "NO_COINCIDE",
-          "detalle": "ningún archivo del Cuaderno contiene /const canHint = hasSession && useAi;/",
-          "evidencia": {}
+          "estado": "COINCIDE",
+          "detalle": "src/client/components/Vocabulary.tsx:254 ~ /const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";/",
+          "evidencia": {
+            "file": "src/client/components/Vocabulary.tsx",
+            "line": 254,
+            "text": "const canHint = hasSession && useAi && userPlan?.plan !== \"free\";"
+          }
         },
         {
           "tipo": "presente",
@@ -572,8 +580,8 @@
           }
         }
       ],
-      "estado": "PARCIAL",
-      "coincidencias": "2/3"
+      "estado": "CORREGIDO",
+      "coincidencias": "3/3"
     },
     {
       "id": "C17-rescate-exige-datos-del-modo",

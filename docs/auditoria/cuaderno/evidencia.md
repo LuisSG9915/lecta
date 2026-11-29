@@ -1,6 +1,6 @@
 # Auditoría del Cuaderno — estudio antes que prueba
 
-Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:07:29.830Z. Commit: `3bb8bce9e1a2`.
+Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:09:12.148Z. Commit: `53ad18b7e4b4`.
 
 ## La queja, en palabras del usuario
 
@@ -8,8 +8,8 @@ Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:07:29.830Z. Commit
 
 ## Veredicto
 
-- Afirmaciones confirmadas: **6/27** · parciales: **2** · movidas: **0** · correcciones en pie: **19** · regresiones: **0**
-- Código de salida esperado: `1` (el código se movió, el defecto ya no está o una corrección desapareció: revisar, no silenciar)
+- Afirmaciones confirmadas: **7/27** · parciales: **0** · movidas: **0** · correcciones en pie: **20** · regresiones: **0**
+- Código de salida esperado: `0` (defecto donde decimos y correcciones en su sitio)
 
 ## Afirmaciones
 
@@ -17,7 +17,7 @@ Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:07:29.830Z. Commit
 |---|---|---|---|
 | `C1-cta-primaria-abre-una-prueba` | ✔ CORREGIDO | corregido | El héroe ofrece «Repasar» como principal cuando hay vencidas y «Aprender» siempre disponible (principal si no hay vencidas) |
 | `C2-cola-sale-de-las-vencidas` | ✔ CORREGIDO | corregido | La sesión sale de reviewQueue: vencidas, ya presentadas y sin rama de respaldo |
-| `C3-tarjeta-nueva-vence-al-crearse` | ◐ PARCIAL | contexto | La tarjeta nace vencida al GUARDAR la palabra en el lector; por eso la cola filtra por exposición |
+| `C3-tarjeta-nueva-vence-al-crearse` | ✔ CONFIRMADO | contexto | La tarjeta nace vencida al GUARDAR la palabra en el lector; por eso la cola filtra por exposición |
 | `C4-primer-reto-es-elegir-entre-cuatro` | ✔ CORREGIDO | corregido | El reto elige un modo que la palabra puede cumplir y corrige con el significado |
 | `C5-estudio-existe-pero-abajo` | ✔ CORREGIDO | corregido | La ficha de presentación es la entrada del héroe; ya no hay bloque enterrado |
 | `C6-sesion-puede-ensayar-borradas` | ✔ CONFIRMADO | contexto | Las lápidas no llegan a la sesión: listSavedWords las filtra antes de que exista dueWords |
@@ -30,7 +30,7 @@ Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:07:29.830Z. Commit
 | `X3-el-primer-paso-del-lector-ya-es-una-ficha` | ✔ CONFIRMADO | contexto | La ficha de primera exposición ya tiene UI y voz (learnKeep/learnKnown/learnEnrich) y puente a repaso |
 | `C11-cualquier-respuesta-cancela-la-ficha` | ✔ CORREGIDO | corregido | Una palabra con reps 0 solo sale de «Por aprender» con una decisión explícita: la cola la excluye |
 | `C12-modos-libres-tampoco-examinan` | ✔ CORREGIDO | corregido | Los modos libres (Hueco, Sílabas, Telar) también salen de reviewWords y avisan cuando no hay nada |
-| `C16-pista-respeta-ia-y-se-registra` | ◐ PARCIAL | corregido | La pista del gato respeta «Usar IA», se descarta si la tarjeta cambió y el repaso registra cuántas se pidieron |
+| `C16-pista-respeta-ia-y-se-registra` | ✔ CORREGIDO | corregido | La pista del gato respeta «Usar IA», se descarta si la tarjeta cambió y el repaso registra cuántas se pidieron |
 | `C17-rescate-exige-datos-del-modo` | ✔ CORREGIDO | corregido | El rescate tras fallar solo baja a «elegir palabra» si hay oración; si no, al significado |
 | `C18-calificar-sobre-la-version-vigente` | ✔ CORREGIDO | corregido | Calificar guarda sobre la palabra vigente del estado, no sobre la copia de la cola, y el relleno de significados no pisa filas más nuevas |
 | `C19-sin-tarjetas-en-blanco-ni-parejas-de-una` | ✔ CORREGIDO | corregido | Partida rápida y chequeo de 30 días no arman tarjetas sin nada que mostrar; Parejas pide al menos dos palabras y no deja una tanda de una |
@@ -69,7 +69,7 @@ _Por qué:_ Se fue la rama scopedWords.slice(0,5), que servía palabras no venci
   - `!isLearnPending(word, knownKeys, exposure) &&`
 - ✔ ningún archivo del Cuaderno contiene /scopedWords\.slice\(0, 5\)/
 
-### ◐ `C3-tarjeta-nueva-vence-al-crearse`
+### ✔ `C3-tarjeta-nueva-vence-al-crearse`
 
 **La tarjeta nace vencida al GUARDAR la palabra en el lector; por eso la cola filtra por exposición**
 
@@ -79,7 +79,8 @@ _Por qué:_ scheduleCapturedReview crea newCard() (reps 0, due=ahora) al guardar
   - `const card = existing.card ?? newCard();`
 - ✔ src/client/lib/fsrs.ts:33 ~ /return createEmptyCard\(now\);/
   - `if (!card || typeof card !== "object") return createEmptyCard(now);`
-- ✘ src/client/lib/fsrs.ts no contiene /return !card \|\| new Date\(card\.due\)\.getTime\(\) <= now\.getTime\(\);/
+- ✔ src/client/lib/fsrs-light.ts:65 ~ /return !card \|\| new Date\(card\.due\)\.getTime\(\) <= now\.getTime\(\);/
+  - `return !card || new Date(card.due).getTime() <= now.getTime();`
 
 ### ✔ `C4-primer-reto-es-elegir-entre-cuatro`
 
@@ -222,13 +223,14 @@ _Por qué:_ startPractice usaba dueWords y podía preguntar por palabras nunca p
 - ✔ src/client/components/notebook/FreeModes.tsx:139 ~ /Los modos libres usan palabras que ya viste/
   - `? "Los modos libres usan palabras que ya viste. Aprende primero las nuevas."`
 
-### ◐ `C16-pista-respeta-ia-y-se-registra`
+### ✔ `C16-pista-respeta-ia-y-se-registra`
 
 **La pista del gato respeta «Usar IA», se descarta si la tarjeta cambió y el repaso registra cuántas se pidieron**
 
 _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints: 0 y una respuesta tardía se pintaba sobre la tarjeta siguiente.
 
-- ✘ ningún archivo del Cuaderno contiene /const canHint = hasSession && useAi;/
+- ✔ src/client/components/Vocabulary.tsx:254 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
+  - `const canHint = hasSession && useAi && userPlan?.plan !== "free";`
 - ✔ src/client/hooks/useReviewSession.ts:521 ~ /hints: hintsUsedRef\.current,/
   - `hints: hintsUsedRef.current,`
 - ✔ src/client/hooks/useReviewSession.ts:781 ~ /const stillHere = \(\) => hintForRef\.current === forKey;/
