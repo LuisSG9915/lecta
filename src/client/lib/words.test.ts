@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extractWordAtPoint, sameWordHit, sentenceRangeForHit, wordHitFromRange, type WordHit } from "./words";
+import {
+  extractWordAtPoint,
+  sameWordHit,
+  sentenceRangeForHit,
+  wordHitFromRange,
+  wordHitFromSelection,
+  type WordHit,
+} from "./words";
 
 // jsdom no implementa caretRangeFromPoint: se stubbea en cada prueba
 // y se restaura el valor original (undefined) al terminar.
@@ -254,5 +261,44 @@ describe("sentenceRangeForHit / sameWordHit", () => {
     expect(sameWordHit(tap, { ...native, word: "Quimera" })).toBe(true);
     const other = setup("<p>Dijo «quimera» y calló.</p>");
     expect(sameWordHit(tap, hitFor(other, "quimera"))).toBe(false);
+  });
+});
+
+describe("wordHitFromSelection", () => {
+  const fakeSelection = (range: Range) =>
+    ({ rangeCount: 1, getRangeAt: () => range }) as unknown as Selection;
+
+  it("con el cursor de texto dentro de una palabra devuelve esa palabra", () => {
+    const root = render("<p>La casa era blanca.</p>");
+    const node = textNode(root.querySelector("p"));
+    const caret = document.createRange();
+    caret.setStart(node, 5); // «ca|sa»
+    caret.collapse(true);
+    const hit = wordHitFromSelection(fakeSelection(caret), root, "es");
+    expect(hit?.word).toBe("casa");
+    expect(hit?.context).toBe("La casa era blanca.");
+  });
+
+  it("una palabra seleccionada se consulta tal cual; dos o más no", () => {
+    const root = render("<p>La casa era blanca.</p>");
+    const node = textNode(root.querySelector("p"));
+    const one = document.createRange();
+    one.setStart(node, 12);
+    one.setEnd(node, 18);
+    expect(wordHitFromSelection(fakeSelection(one), root, "es")?.word).toBe("blanca");
+    const two = document.createRange();
+    two.setStart(node, 3);
+    two.setEnd(node, 11);
+    expect(wordHitFromSelection(fakeSelection(two), root, "es")).toBeNull();
+  });
+
+  it("fuera del contenido del libro no devuelve nada", () => {
+    const root = render("<p>La casa.</p>");
+    const other = render("<p>Otra cosa.</p>");
+    const caret = document.createRange();
+    caret.setStart(textNode(other.querySelector("p")), 2);
+    caret.collapse(true);
+    expect(wordHitFromSelection(fakeSelection(caret), root, "es")).toBeNull();
+    expect(wordHitFromSelection(null, root, "es")).toBeNull();
   });
 });

@@ -172,6 +172,35 @@ export function wordHitFromRange(
   return { word, context, range: range.cloneRange() };
 }
 
+// Palabra de la selección actual para consultarla con teclado (tecla D):
+// una palabra seleccionada, o la que contiene el cursor de texto cuando la
+// selección está colapsada (navegación con cursor, F7).
+export function wordHitFromSelection(
+  selection: Selection | null,
+  root: HTMLElement,
+  language = "es",
+): WordHit | null {
+  if (!selection || !selection.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  if (!range.collapsed) return wordHitFromRange(range, root, language);
+  const node = range.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  const text = node.textContent ?? "";
+  const at = range.startOffset;
+  for (const seg of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
+    if (!seg.isWordLike) continue;
+    const end = seg.index + seg.segment.length;
+    if (at >= seg.index && at <= end) {
+      const word = document.createRange();
+      word.setStart(node, seg.index);
+      word.setEnd(node, end);
+      return wordHitFromRange(word, root, language);
+    }
+  }
+  return null;
+}
+
 // Dónde empieza la palabra de la ficha: bloque + offset de su primera
 // letra. Independiente del origen del rango (toque sostenido o
 // selección nativa, que puede incluir puntuación o partir en spans).

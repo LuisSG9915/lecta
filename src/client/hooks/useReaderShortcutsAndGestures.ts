@@ -8,7 +8,7 @@ import {
 } from "../lib/fullscreen";
 import { triggerHaptic } from "../lib/haptics";
 import type { WordHit } from "../lib/words";
-import { extractWordAtPoint } from "../lib/words";
+import { extractWordAtPoint, wordHitFromSelection } from "../lib/words";
 
 export interface UseReaderShortcutsAndGesturesOptions {
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -257,22 +257,30 @@ export function useReaderShortcutsAndGestures({
           onNavNextSection(sectionIndex + 1);
         }
       }
+      // D consulta la palabra seleccionada o la del cursor de texto (teclado,
+      // navegación con cursor F7); sin ninguna, la que está bajo el ratón.
       if (
         (event.key === "d" || event.key === "D") &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&
-        lastPointRef?.current &&
         containerRef.current &&
         onOpenSelection
       ) {
-        const hit = extractWordAtPoint(
-          lastPointRef.current.x,
-          lastPointRef.current.y,
-          containerRef.current,
-          language,
-        );
-        if (hit) onOpenSelection(hit);
+        const hit =
+          wordHitFromSelection(window.getSelection(), containerRef.current, language) ??
+          (lastPointRef?.current
+            ? extractWordAtPoint(
+                lastPointRef.current.x,
+                lastPointRef.current.y,
+                containerRef.current,
+                language,
+              )
+            : null);
+        if (hit) {
+          event.preventDefault();
+          onOpenSelection(hit);
+        }
       }
     };
 

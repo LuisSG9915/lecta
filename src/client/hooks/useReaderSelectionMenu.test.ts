@@ -104,4 +104,17 @@ describe("useReaderSelectionMenu", () => {
     expect(opts.reappliedRangeRef.current).not.toBeNull();
     expect(opts.openSelection).not.toHaveBeenCalled();
   });
+
+  it("una palabra seleccionada con Shift+flechas no abre la ficha sola", () => {
+    const opts = makeOptions();
+    act(() => root.render(h(Probe, opts)));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true }));
+    select("casa");
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(opts.lastPointerTypeRef.current).toBe("keyboard");
+    expect(opts.openSelection).not.toHaveBeenCalled();
+    expect(window.getSelection()!.isCollapsed).toBe(false);
+  });
 });

@@ -179,4 +179,33 @@ describe("useReaderShortcutsAndGestures", () => {
     });
     expect(onOpenSheet).toHaveBeenCalledWith("marks");
   });
+
+  it("D consulta la palabra del cursor de texto (teclado, F7)", () => {
+    const onOpenSelection = vi.fn();
+    renderHook({ onOpenSelection, language: "es" });
+    container.innerHTML = "<p>La casa era blanca.</p>";
+    const node = container.querySelector("p")!.firstChild!;
+    const caret = document.createRange();
+    caret.setStart(node, 5);
+    caret.collapse(true);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(caret);
+    const ev = new KeyboardEvent("keydown", { key: "d", cancelable: true });
+    act(() => {
+      document.dispatchEvent(ev);
+    });
+    expect(onOpenSelection).toHaveBeenCalledWith(expect.objectContaining({ word: "casa" }));
+    expect(ev.defaultPrevented).toBe(true);
+    window.getSelection()!.removeAllRanges();
+  });
+
+  it("D sin selección ni ratón no hace nada", () => {
+    const onOpenSelection = vi.fn();
+    renderHook({ onOpenSelection });
+    window.getSelection()!.removeAllRanges();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "d" }));
+    });
+    expect(onOpenSelection).not.toHaveBeenCalled();
+  });
 });

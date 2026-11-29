@@ -386,8 +386,12 @@ export default function ReaderSettingsSheet({
               <div><kbd>M</kbd></div>
             </div>
             <div className="shortcut-row">
-              <span>Definir palabra bajo el cursor</span>
+              <span>Definir la palabra seleccionada o bajo el cursor</span>
               <div><kbd>D</kbd></div>
+            </div>
+            <div className="shortcut-row">
+              <span>Seleccionar con el teclado (activa la navegación con cursor)</span>
+              <div><kbd>F7</kbd> · <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></div>
             </div>
             <div className="shortcut-row">
               <span>Mostrar controles</span>

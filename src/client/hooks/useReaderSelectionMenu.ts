@@ -10,6 +10,7 @@ import { sameWordHit, wordHitFromRange, type WordHit } from "../lib/words";
 import type { ReaderSelectionButton } from "../components/reader/ReaderSelectionBar";
 
 const TOUCH_HANDLE_CLEARANCE_PX = 44;
+const SELECTION_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 type Ref<T> = { current: T };
 
@@ -107,6 +108,12 @@ export function useReaderSelectionMenu({
         return;
       }
       if (intent === "open-card" && hit) {
+        // Con teclado (Shift+flechas) la selección crece letra a letra: abrir
+        // la ficha a medias la cortaría. La consulta llega con la tecla D.
+        if (lastPointerTypeRef.current === "keyboard") {
+          setSelButton(null);
+          return;
+        }
         if (!isTouch) window.getSelection()?.removeAllRanges();
         openSelection(hit);
         return;
@@ -173,10 +180,19 @@ export function useReaderSelectionMenu({
       selButtonVisibleRef.current = false;
       setSelButton(null);
     };
+    // Shift + flechas, Inicio o Fin extienden la selección con el teclado.
+    // El siguiente pointerdown sobre el texto devuelve el tipo de puntero.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.shiftKey && SELECTION_KEYS.has(event.key)) {
+        lastPointerTypeRef.current = "keyboard";
+      }
+    };
     document.addEventListener("selectionchange", onSelection);
+    document.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", hide, { passive: true });
     return () => {
       document.removeEventListener("selectionchange", onSelection);
+      document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", hide);
       window.clearTimeout(timer);
     };
