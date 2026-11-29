@@ -1294,6 +1294,36 @@ describe("Kindle Routes (/k and /kindle)", () => {
     });
   });
 
+  describe("K4a: práctica Kindle por idioma", () => {
+    it("la respuesta lee y actualiza la tarjeta del idioma enviado (homógrafas es/en)", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const formData = new FormData();
+      formData.append("word", "real");
+      formData.append("language", "en");
+      formData.append("selectedOption", correctKeyFor("user-1", "real", 0));
+      formData.append("questionIndex", "0");
+      formData.append("totalQuestions", "3");
+      formData.append("correctCount", "0");
+      await app.request("/k/practice/answer", { method: "POST", body: formData }, env);
+      const select = dbQueryMock.mock.calls.find(
+        (call) => typeof call[0] === "string" && call[0].includes("SELECT card, language FROM lecta_user_words"),
+      );
+      expect(select![0]).toContain("language = $3");
+      expect(select![1]).toEqual(["user-1", "real", "en"]);
+    });
+
+    it("la pregunta manda el idioma de la palabra en el formulario", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      dbQueryMock.mockImplementation(async (sql: string) =>
+        typeof sql === "string" && sql.includes("FROM lecta_user_words")
+          ? { rows: [{ form: "real", lemma: "real", pos: null, meaning: "Verdadero.", context: null, card: null, language: "en" }] }
+          : { rows: [] },
+      );
+      const html = await (await app.request("/k/practice", {}, env)).text();
+      expect(html).toContain('name="language" value="en"');
+    });
+  });
+
   describe("Espacio de Pre-lectura Adaptativo (Fase 2)", () => {
     it("POST /kindle/priming/action con action=known actualiza user_knowledge", async () => {
       getSessionMock.mockResolvedValue({

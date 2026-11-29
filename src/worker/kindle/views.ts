@@ -46,6 +46,8 @@ export type PracticeQuestionItem = {
   lemma: string;
   pos: string | null;
   contextSentence?: string | null;
+  /** Idioma de la tarjeta: la respuesta califica la de esa lengua. */
+  language?: string;
   options: { key: "A" | "B" | "C"; text: string; correct: boolean }[];
   questionIndex: number;
   totalQuestions: number;
@@ -2160,6 +2162,7 @@ export function renderPracticeView(options: {
         <form method="POST" action="/k/practice/answer">
           <input type="hidden" name="word" value="${escapeHtml(question.word)}" />
           <input type="hidden" name="lemma" value="${escapeHtml(question.lemma)}" />
+          ${question.language ? `<input type="hidden" name="language" value="${escapeHtml(question.language)}" />` : ""}
           <input type="hidden" name="questionIndex" value="${question.questionIndex}" />
           <input type="hidden" name="totalQuestions" value="${question.totalQuestions}" />
           <input type="hidden" name="correctCount" value="${correctCount}" />

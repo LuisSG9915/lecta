@@ -2541,7 +2541,7 @@ kindleRoutes.get("/practice", async (c) => {
   const wordsRows = await withClient(c.env, (client) =>
     client
       .query(
-        `SELECT form, lemma, pos, meaning, context, card FROM lecta_user_words
+        `SELECT form, lemma, pos, meaning, context, card, language FROM lecta_user_words
          WHERE user_id = $1 AND meaning IS NOT NULL AND ${KINDLE_DUE_SQL}
          ORDER BY (${KINDLE_DUE_SQL}) DESC, saved_at DESC, form ASC LIMIT 15`,
         [user.id, new Date().toISOString()],
@@ -2566,8 +2566,14 @@ kindleRoutes.get("/practice", async (c) => {
   }
   const targetWord = pool[qIndex % pool.length];
 
+  // Distractores del mismo idioma: una glosa de otra lengua delata la respuesta.
   const otherMeanings = pool
-    .filter((w) => w.lemma !== targetWord.lemma && w.meaning !== targetWord.meaning)
+    .filter(
+      (w) =>
+        w.language === targetWord.language &&
+        w.lemma !== targetWord.lemma &&
+        w.meaning !== targetWord.meaning,
+    )
     .map((w) => w.meaning);
 
   const fallbackDistractors = [
@@ -2595,6 +2601,7 @@ kindleRoutes.get("/practice", async (c) => {
         lemma: targetWord.lemma || targetWord.form,
         pos: targetWord.pos,
         contextSentence: (targetWord as { context?: string | null }).context ?? null,
+        language: typeof targetWord.language === "string" ? targetWord.language : undefined,
         options: optionsList,
         questionIndex: qIndex,
         totalQuestions: 3,
@@ -2637,20 +2644,24 @@ kindleRoutes.post("/practice/answer", async (c) => {
   const actId = `ka_${now}_${Math.random().toString(36).slice(2, 8)}`;
   const eventId = `ke_${now}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const requestedLang = normalizeKindleLanguage(
+  const rawLang =
     typeof body.language === "string"
       ? body.language
       : typeof body.lang === "string"
         ? body.lang
-        : undefined,
-  );
+        : undefined;
+  const requestedLang = normalizeKindleLanguage(rawLang);
 
   await withClient(c.env, async (client) => {
     // 1. FSRS en lecta_user_words
     const existingRow = await client
       .query<{ card?: unknown; language?: string }>(
-        `SELECT card, language FROM lecta_user_words WHERE user_id = $1 AND form = $2 ORDER BY updated_at DESC LIMIT 1`,
-        [session.user.id, word],
+        // Con idioma: una forma homógrafa («real», «once») no califica la tarjeta de
+        // la otra lengua. Sin él (formularios viejos), la más reciente, como antes.
+        rawLang
+          ? `SELECT card, language FROM lecta_user_words WHERE user_id = $1 AND form = $2 AND language = $3 ORDER BY updated_at DESC LIMIT 1`
+          : `SELECT card, language FROM lecta_user_words WHERE user_id = $1 AND form = $2 ORDER BY updated_at DESC LIMIT 1`,
+        rawLang ? [session.user.id, word, requestedLang] : [session.user.id, word],
       )
       .then((res) => res.rows[0] ?? null)
       .catch(() => null);
