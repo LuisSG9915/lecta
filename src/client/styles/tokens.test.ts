@@ -365,6 +365,23 @@ describe("tokens.css", () => {
     }
   });
 
+  it("las flechas laterales de página llegan a 3:1 (iconos) en todos los temas", () => {
+    const reader = readFileSync(resolve(__dirname, "reader.css"), "utf-8");
+    const rule = reader.match(/\n\.reader-nav-edge \{([^}]*)\}/)?.[1] ?? "";
+    const opacity = Number(rule.match(/opacity:\s*([\d.]+)/)?.[1]);
+    expect(opacity).toBeGreaterThan(0);
+    for (const [themeName, decls] of Object.entries(themes)) {
+      const icon = parseColor(decls["--ink-soft"])!;
+      const paper = parseColor(decls["--paper"])!;
+      const seen = compositeOver({ ...icon, a: opacity }, paper);
+      const ratio = contrastRatio(
+        relativeLuminance(seen.r, seen.g, seen.b),
+        relativeLuminance(paper.r, paper.g, paper.b),
+      );
+      expect(ratio, `flechas en ${themeName} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("los botones de acento usan --on-accent, no un color fijo", () => {
     const files = ["reader.css", "components.css", "notebook.css"].map((name) =>
       readFileSync(resolve(__dirname, name), "utf-8"),
