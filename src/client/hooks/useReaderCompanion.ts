@@ -16,6 +16,8 @@ export type UseReaderCompanionParams = {
   presenceMode: CompanionContextValue["presence"];
   state: ReaderState;
   presenceOverlay: boolean;
+  /** En Retiro no salen tarjetas de logro: esperan a que termine. */
+  isDeepReading?: boolean;
   docHidden: boolean;
   stallBubble: unknown;
   onStallBubbleClick: () => void;
@@ -28,6 +30,7 @@ export function useReaderCompanion({
   presenceMode,
   state,
   presenceOverlay,
+  isDeepReading = false,
   docHidden,
   stallBubble,
   onStallBubbleClick,
@@ -63,7 +66,8 @@ export function useReaderCompanion({
     !catEnabled ||
     presenceMode === "off" ||
     catSuppressed ||
-    presenceOverlay;
+    presenceOverlay ||
+    isDeepReading;
   useEffect(() => {
     setCelebrationBlocked(celebrationBlocked);
     return () => setCelebrationBlocked(false);

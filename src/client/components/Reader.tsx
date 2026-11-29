@@ -1205,6 +1205,7 @@ export default function Reader({
     presenceMode,
     state,
     presenceOverlay,
+    isDeepReading,
     docHidden,
     stallBubble,
     onStallBubbleClick,
