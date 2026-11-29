@@ -441,7 +441,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReviewSession.ts",
-          "line": 716,
+          "line": 730,
           "window": 3,
           "expect": "await grade\\(item, wrongs",
           "why": "cada ejercicio registra un solo repaso al calificarse"
@@ -606,7 +606,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReviewSession.ts",
-          "line": 446,
+          "line": 465,
           "window": 10,
           "expect": "const startRetentionCheck30d",
           "why": "chequeo rápido de memoria a largo plazo sobre palabras asentadas"
