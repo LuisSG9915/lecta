@@ -408,10 +408,34 @@ describe("App · aviso de conflicto de posición", () => {
     expect(host.querySelector(".reader-stub")).toBeTruthy();
     expect(host.querySelector(".dialog-scrim")).toBeNull();
     // Atrás desde el lector vuelve a la estantería: el aviso no reaparece.
+    closeOrder.length = 0;
     popBack();
+    await flush();
     await flush();
     expect(host.querySelector(".reader-stub")).toBeNull();
     expect(host.querySelector(".dialog-scrim")).toBeNull();
+    // Y guarda la posición antes de salir, como el cierre normal.
+    expect(closeOrder).toContain("flush");
+  });
+});
+
+describe("App · aviso de conflicto (quedarse donde estaba)", () => {
+  it("atrás tras «Quedarme donde estaba» guarda la posición antes de salir", async () => {
+    await openConflict();
+    const keep = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "Quedarme donde estaba",
+    );
+    expect(keep).toBeTruthy();
+    await act(async () => keep!.click());
+    await flush();
+    expect(host.querySelector(".reader-stub")).toBeTruthy();
+    // Un solo «atrás»: la entrada del aviso pasó a ser la del libro.
+    closeOrder.length = 0;
+    await popOneEntry();
+    await flush();
+    await flush();
+    expect(host.querySelector(".reader-stub")).toBeNull();
+    expect(closeOrder).toContain("flush");
   });
 });
 

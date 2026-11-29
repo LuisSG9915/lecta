@@ -2238,10 +2238,11 @@ export default function App() {
     setPositionPrompt(null);
     if (release) {
       bookRelease.current = release;
+      // Igual que openBook: «atrás» cierra por closeReader para guardar la
+      // posición y subirla a la cuenta antes de desmontar.
       release.swap(() => {
         bookRelease.current = null;
-        openBookHashRef.current = null;
-        setBook(null);
+        closeReader();
       });
     }
     prompt.open();
