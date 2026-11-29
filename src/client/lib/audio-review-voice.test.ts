@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const speakWord = vi.fn(async (_text: string, _lang?: string, _rate?: number) => {});
+const speakWord = vi.fn(
+  async (_text: string, _lang?: string, _rate?: number, _opts?: { neural?: boolean }) => {},
+);
 vi.mock("./speech", () => ({ speakWord, stopSpeaking: vi.fn() }));
 vi.mock("./ttsSettings", () => ({
   loadTtsSettings: () => ({ engine: "auto", kittenVoice: "expr-voice-2-f" }),
@@ -53,7 +55,7 @@ describe("voz del repaso en audio", () => {
     await speakWithBestVoice("The market deflates.", "en", 1, now);
     await speakWithBestVoice("harbor", "en", 1, now);
     expect(engine.speakSentenceWithLookahead).toHaveBeenCalledTimes(2);
-    expect(speakWord).toHaveBeenCalledWith("harbor", "en", 1);
+    expect(speakWord).toHaveBeenCalledWith("harbor", "en", 1, { neural: false });
     // El otro motor no se toca.
     await speakWithBestVoice("puerto", "es", 1, now);
     expect(engine.speakSentenceWithLookahead).toHaveBeenCalledTimes(3);

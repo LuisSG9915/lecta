@@ -267,7 +267,8 @@ export async function speakWithBestVoice(
     }
   }
   if (stale()) return;
-  await speakWord(text, language, rate);
+  // La neural ya se decidió arriba: speakWord no debe volver a Kitten.
+  await speakWord(text, language, rate, { neural: false });
 }
 
 export function stopBestVoice(): void {

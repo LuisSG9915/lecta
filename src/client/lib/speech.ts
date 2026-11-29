@@ -43,6 +43,8 @@ export async function speakWord(
   word: string,
   language = "es",
   rate = 0.9,
+  // false: solo la voz del sistema (quien llama ya decidió no usar la neural).
+  { neural = true }: { neural?: boolean } = {},
 ): Promise<void> {
   const trimmed = word.trim();
   if (!trimmed || !isSpeechAvailable()) return;
@@ -52,7 +54,7 @@ export async function speakWord(
   const isEn = language.toLowerCase().startsWith("en");
 
   // 1. Si es inglés y KittenTTS está disponible/listo, pronunciar con voz neural a 24kHz
-  if (isEn && kittenTtsEngine.isReady()) {
+  if (neural && isEn && kittenTtsEngine.isReady()) {
     try {
       kittenTtsEngine.stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {

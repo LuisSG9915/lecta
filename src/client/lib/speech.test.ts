@@ -147,6 +147,21 @@ describe("speech", () => {
     playSpy.mockRestore();
   });
 
+  it("con neural: false habla con el sistema aunque KittenTTS esté listo", async () => {
+    const { kittenTtsEngine } = await import("./kittenTtsEngine");
+    kittenTtsEngine.setReadyForTesting(true);
+    const synthesizeSpy = vi.spyOn(kittenTtsEngine, "synthesize");
+
+    await speakWord("The air shimmers with heat.", "en", 0.95, { neural: false });
+
+    expect(synthesizeSpy).not.toHaveBeenCalled();
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect((speakMock.mock.calls[0][0] as SpeechSynthesisUtterance).text).toBe("The air shimmers with heat.");
+
+    kittenTtsEngine.setReadyForTesting(false);
+    synthesizeSpy.mockRestore();
+  });
+
   it("palabras en español usan speechSynthesis con voz en español aun con KittenTTS listo", async () => {
     const { kittenTtsEngine } = await import("./kittenTtsEngine");
     kittenTtsEngine.setReadyForTesting(true);
