@@ -77,4 +77,27 @@ describe("ChapterEndCard", () => {
     act(() => archiveBtn!.click());
     expect(onArchiveArticle).toHaveBeenCalledTimes(1);
   });
+
+  it("nombra los reencuentros del Herbario (hasta 3 y el resto como «más»)", () => {
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 1",
+          summaryParts: "",
+          wordCount: 2,
+          reencounters: ["atisbo", "sesgo", "efímero", "albo"],
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+        }),
+      );
+    });
+    expect(host.textContent).toContain(
+      "Te reencontraste con 4 palabras de tu Herbario: atisbo, sesgo, efímero y 1 más.",
+    );
+  });
+
+  it("sin reencuentros no hay línea", () => {
+    render(1);
+    expect(host.textContent).not.toContain("Te reencontraste");
+  });
 });

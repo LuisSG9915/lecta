@@ -3076,13 +3076,24 @@ export default function Reader({
   // `currentChapterLookups` se reinicia al cambiar de capítulo y el chip
   // de «Fijar palabras» debe usarla aunque el scroll baje del umbral.
   const [endWordQueue, setEndWordQueue] = useState<ReturnType<typeof buildChapterQueue>>([]);
+  // Palabras del Herbario que reaparecen en el capítulo, congeladas con el
+  // resumen: la tarjeta de cierre las nombra.
+  const [endReencounters, setEndReencounters] = useState<string[]>([]);
   const freezeEndSummary = useCallback(
     (value: { targetId: string; summary: ChapterSummary } | null) => {
       setEndSummary(value);
       if (!value) {
         setEndWordQueue([]);
+        setEndReencounters([]);
         return;
       }
+      setEndReencounters([
+        ...new Set(
+          currentChapterPrimedWordsRef.current
+            .filter((item) => item.source === "notebook-reencounter")
+            .map((item) => item.surfaceForm),
+        ),
+      ]);
       const lang = language || (bookRef.current ? getBookLanguage(bookRef.current) : "es");
       setEndWordQueue(
         buildChapterQueue({
@@ -3157,6 +3168,7 @@ export default function Reader({
         label={endTarget.label}
         summaryParts={summaryParts}
         wordCount={endWordQueue.length}
+        reencounters={endReencounters}
         onFixWords={handleFixChapterWords}
         onOpenNotebook={onOpenNotebook} onArchiveArticle={onArchiveArticle}
       />

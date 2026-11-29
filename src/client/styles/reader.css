@@ -7922,3 +7922,12 @@ b.lecta-anchor {
   font-style: italic;
   color: var(--ink);
 }
+
+.chapter-summary-reencounters {
+  margin: var(--s-1) 0 var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+.chapter-summary-reencounters em {
+  color: var(--ink);
+}
