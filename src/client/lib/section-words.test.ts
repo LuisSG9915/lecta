@@ -516,3 +516,26 @@ describe("firstSentenceWith", () => {
     ).toBeUndefined();
   });
 });
+
+describe("rankKeyWordsFromSentence (captura Joya)", () => {
+  it("con frecuencias reales manda la rareza, no la longitud, y descarta lo excluido", async () => {
+    const { rankKeyWordsFromSentence } = await import("./section-words");
+    const zipf: Record<string, number> = { inmediatamente: 5.2, lánguido: 2.1, crepuscular: 2.4, tarde: 5.6 };
+    const ranked = rankKeyWordsFromSentence(
+      "Inmediatamente Rodrigo miró la tarde lánguido y crepuscular.",
+      "es",
+      {
+        zipfFor: (form) => zipf[form] ?? null,
+        exclude: (form) => form === "Rodrigo",
+      },
+    ).map((item) => item.form);
+    expect(ranked[0]).toBe("lánguido");
+    expect(ranked[1]).toBe("crepuscular");
+    expect(ranked).not.toContain("Rodrigo");
+  });
+
+  it("sin candidatas tras excluir no cae a una palabra cualquiera", async () => {
+    const { rankKeyWordsFromSentence } = await import("./section-words");
+    expect(rankKeyWordsFromSentence("Rodrigo miró.", "es", { exclude: () => true })).toEqual([]);
+  });
+});

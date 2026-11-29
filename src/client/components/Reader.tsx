@@ -11,7 +11,7 @@ import {
 import type { EpubBook } from "../lib/epub";
 import { bookDisplayName } from "../lib/cover";
 import type { WordHit } from "../lib/words";
-import { extractWordAtPoint, sentenceRangeForHit } from "../lib/words";
+import { extractWordAtPoint, offsetInBlock, sentenceRangeForHit, textBlockOf } from "../lib/words";
 import { useReaderShortcutsAndGestures } from "../hooks/useReaderShortcutsAndGestures";
 import {
   openEpub,
@@ -183,6 +183,7 @@ import { useReaderAnnotationsAndSearch } from "../hooks/useReaderAnnotationsAndS
 import { useReaderTts } from "../hooks/useReaderTts";
 import { useTtsLandingMarker } from "../hooks/useTtsLandingMarker";
 import { useTtsCaptureWord } from "../hooks/useTtsCaptureWord";
+import { isLikelyProperNoun } from "../lib/character-helper";
 import { useAmbientSoundscape } from "../hooks/useAmbientSoundscape";
 import { useFocusAidEvaluation } from "../hooks/useFocusAidEvaluation";
 import { useVisualPacer } from "../hooks/useVisualPacer";
@@ -2499,13 +2500,6 @@ export default function Reader({
     onStatus(`«${word.form}» ya está en tu Herbario.`);
   }, [language, applyPrediction, onStatus, bookHash, ttsRef, flashCatSavedWord]);
 
-  const handleTtsCaptureWord = useTtsCaptureWord({
-    language,
-    bookHash,
-    ttsRef,
-    onWordSaved,
-    setTtsCapturedToast, onWordCaptured: (f) => setTtsSessionCaptures((prev) => (prev.includes(f) ? prev : [...prev, f])),
-  });
 
   const onWordRemoved = (word: SavedWord) => {
     savedWordsRef.current = removeSavedWord(savedWordsRef.current, word.key);
@@ -2524,6 +2518,25 @@ export default function Reader({
     applyPrediction(sectionIndexRef.current, language);
     onStatus(`«${word.form}» se quitó del Herbario.`);
   };
+  const { capture: handleTtsCaptureWord, alternatives: ttsCaptureAlternatives } = useTtsCaptureWord({
+    language,
+    bookHash,
+    ttsRef,
+    onWordSaved,
+    onWordRemoved,
+    setTtsCapturedToast, onWordCaptured: (f) => setTtsSessionCaptures((prev) => (prev.includes(f) ? prev : [...prev, f])),
+    onCaptureUndone: (f) => setTtsSessionCaptures((prev) => prev.filter((item) => item !== f)),
+    zipfFor: zipfForForm,
+    exclude: (form, sentence) => {
+      const lower = form.toLowerCase();
+      return (
+        isLikelyProperNoun(form, sentence, language) ||
+        savedForms.current.has(lower) ||
+        knowledgeMapRef.current.get(lower)?.known === true
+      );
+    },
+  });
+
 
   // Saltos desde hojas (índice, búsqueda, marcadores): guardan el punto
   // de partida para «Volver a donde estaba».
@@ -3215,6 +3228,21 @@ export default function Reader({
     },
     [containerRef, sectionPassages, openPassageBar],
   );
+  // «Escuchar desde aquí»: la voz salta a la frase donde empieza la selección.
+  const listenFromSelection = useCallback(() => {
+    const sel = window.getSelection();
+    const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const block = range ? textBlockOf(range.startContainer) : null;
+    sel?.removeAllRanges();
+    setSelButton(null);
+    if (!range || !block) return;
+    const moved = ttsRef.current?.seekToBlockOffset?.(
+      block.textContent ?? "",
+      offsetInBlock(block, range.startContainer, range.startOffset),
+    );
+    if (!moved) onStatus("No encontré esa frase en el audio de este capítulo.");
+  }, [ttsRef, onStatus]);
+
   const notePassageFromSelection = useCallback(async () => {
     const sel = window.getSelection();
     const rect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
@@ -3629,6 +3657,9 @@ export default function Reader({
         onDefine={openSelection}
         containerRef={containerRef}
         onNotePassage={() => void notePassageFromSelection()}
+        onListenFromHere={
+          ttsSnap.status === "speaking" || ttsSnap.status === "paused" ? listenFromSelection : undefined
+        }
       />
 
       <ReaderPassageBar
@@ -3674,7 +3705,7 @@ export default function Reader({
         />
 
         <ReaderFloatingBars
-          ttsCapturedToast={ttsCapturedToast} ttsSessionCaptures={ttsSessionCaptures} ttsActive={ttsSnap.status !== "idle"} onOpenNotebook={onOpenNotebook} onDismissAudioSummary={() => setTtsSessionCaptures([])}
+          ttsCapturedToast={ttsCapturedToast} ttsCaptureAlternatives={ttsCaptureAlternatives} ttsSessionCaptures={ttsSessionCaptures} ttsActive={ttsSnap.status !== "idle"} onOpenNotebook={onOpenNotebook} onDismissAudioSummary={() => setTtsSessionCaptures([])}
           activeBilingualParagraph={activeBilingualParagraph}
           bookHash={bookHash}
           language={language}

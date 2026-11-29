@@ -131,6 +131,37 @@ export function sentenceIndexForLanding(
   return items.findIndex((_, i) => same(i));
 }
 
+// Oración que contiene el punto `offset` del bloque `blockText` (p. ej.
+// el inicio de una selección): la última cuyo arranque aparece en el bloque
+// antes de ese punto; si ninguna arranca antes, la primera del bloque. Sin
+// oraciones del bloque → -1. Compara el texto crudo (sin normalizar) para
+// que los desplazamientos coincidan.
+export function sentenceIndexAtBlockOffset(
+  items: SentenceLayoutItem[],
+  blockText: string,
+  offset: number,
+): number {
+  let best = -1;
+  let bestAt = -1;
+  let first = -1;
+  let firstAt = Infinity;
+  items.forEach((item, index) => {
+    const head = item.text.trim().slice(0, 24);
+    if (head.length < 4) return;
+    const at = blockText.indexOf(head);
+    if (at < 0) return;
+    if (at <= offset && at >= bestAt) {
+      best = index;
+      bestAt = at;
+    }
+    if (at < firstAt) {
+      first = index;
+      firstAt = at;
+    }
+  });
+  return best >= 0 ? best : first;
+}
+
 // Construye el mapa de oraciones de la sección. Devuelve también el
 // texto concatenado — el controlador lo usa para verificar huellas y
 // para medir el arranque por posición.

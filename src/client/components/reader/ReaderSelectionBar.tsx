@@ -153,6 +153,8 @@ export interface ReaderSelectionBarProps {
   containerRef?: RefObject<HTMLElement | null>;
   /** Subraya la selección y abre el campo de la nota al margen. */
   onNotePassage?: () => void;
+  /** Con el audio sonando o en pausa: la voz salta a la frase seleccionada. */
+  onListenFromHere?: () => void;
 }
 
 export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: ReaderSelectionBarProps) {
@@ -166,6 +168,7 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
     onDefine,
     containerRef,
     onNotePassage,
+    onListenFromHere,
   } = props;
 
   // Auto-dismiss sin fricción: si el usuario hace scroll o toca fuera de la barra
@@ -238,6 +241,20 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
     </button>
   );
 
+  const listenBtn = onListenFromHere ? (
+    <button
+      type="button"
+      className="selection-menu-btn selection-listen"
+      title="Escuchar desde aquí"
+      aria-label="Escuchar desde aquí"
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={() => onListenFromHere()}
+    >
+      <Icon name="headphones" size={14} />
+      <span>Escuchar aquí</span>
+    </button>
+  ) : null;
+
   return (
     <>
     {selButton.touch ? <SelectionHandles containerRef={containerRef} /> : null}
@@ -268,7 +285,9 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
             <Icon name="highlight" size={14} />
             <span>Tinta</span>
           </button>
-          {copyBtn}
+          {listenBtn}
+          {listenBtn}
+      {copyBtn}
         </>
       ) : (
       <>
@@ -373,6 +392,7 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
       </button>
 
       {/* 5. Copiar */}
+      {listenBtn}
       {copyBtn}
       </>
       )}

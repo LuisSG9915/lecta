@@ -11,7 +11,7 @@ import { normalizeBlockText } from "./reading-location";
 // telemetría viven en Reader.tsx; aquí queda la lógica pura de la
 // sesión para probarla sin pintar el lector.
 
-import { buildSentenceMap, nodeAtPath } from "./ttsSentences";
+import { buildSentenceMap, nodeAtPath, sentenceIndexAtBlockOffset } from "./ttsSentences";
 import { clearTtsMarks, markSentence, ttsMarkElement } from "./ttsMarks";
 import { createSpeaker, ensureVoices, speakWithSystemVoice, stopSystemVoice, type TtsSpeaker } from "./ttsSpeech";
 import { loadTtsSettings, saveTtsSettings } from "./ttsSettings";
@@ -114,6 +114,10 @@ export type TtsController = {
   cycleRate(rates?: TtsRate[]): TtsRate;
   prevSentence(): void;
   nextSentence(): void;
+  // «Escuchar desde aquí»: salta a la oración del bloque que contiene el
+  // punto (texto del bloque + desplazamiento). false si no hay sesión o el
+  // bloque no tiene oraciones de esta sección.
+  seekToBlockOffset?(blockText: string, offset: number): boolean;
   getCurrentSentence(): string | null;
   setKittenVoice?(voiceId: KittenVoiceId): void;
   setEngine?(engine: TtsEngineMode): void;
@@ -977,6 +981,31 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
 
     getLookaheadBuffers() {
       return lookaheadBuffers;
+    },
+
+    seekToBlockOffset(blockText: string, offset: number): boolean {
+      if (snap.status !== "speaking" && snap.status !== "paused") return false;
+      const at = sentenceIndexAtBlockOffset(items, blockText, offset);
+      if (at < 0) return false;
+      cursor = at;
+      if (shouldUseKitten()) {
+        (deps.kittenEngine ?? kittenTtsEngine).stop();
+      }
+      if (snap.status === "speaking") {
+        speaker?.cancel();
+        speaker = makeSpeaker();
+        speakCurrent();
+      } else {
+        const root = deps.root();
+        if (root && items[cursor]) {
+          clearTtsMarks(root);
+          if (markSentence(root, items[cursor])) {
+            const el = ttsMarkElement(root);
+            if (el) deps.reveal(el);
+          }
+        }
+      }
+      return true;
     },
 
     getCurrentSentence(): string | null {

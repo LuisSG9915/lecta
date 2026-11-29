@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sentenceIndexForLanding } from "./ttsSentences";
+import { sentenceIndexAtBlockOffset, sentenceIndexForLanding } from "./ttsSentences";
 import type { SentenceLayoutItem } from "./ttsTypes";
 
 const items = (...texts: string[]) => texts.map((text) => ({ text })) as SentenceLayoutItem[];
@@ -17,5 +17,20 @@ describe("sentenceIndexForLanding", () => {
 
   it("devuelve -1 si ya no está", () => {
     expect(sentenceIndexForLanding(items("Otra cosa."), landing)).toBe(-1);
+  });
+});
+
+describe("sentenceIndexAtBlockOffset", () => {
+  const list = items("Antes en otro bloque.", "La primera del párrafo.", "Luego la segunda frase.", "Y la tercera, al final.");
+  const block = "La primera del párrafo. Luego la segunda frase. Y la tercera, al final.";
+
+  it("elige la oración donde cae el punto", () => {
+    expect(sentenceIndexAtBlockOffset(list, block, block.indexOf("segunda"))).toBe(2);
+    expect(sentenceIndexAtBlockOffset(list, block, block.indexOf("tercera"))).toBe(3);
+    expect(sentenceIndexAtBlockOffset(list, block, 0)).toBe(1);
+  });
+
+  it("sin oraciones del bloque devuelve -1", () => {
+    expect(sentenceIndexAtBlockOffset(list, "Un párrafo que no se lee.", 3)).toBe(-1);
   });
 });

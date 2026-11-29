@@ -473,18 +473,32 @@ export function buildSuggestionRows(input: {
   };
 }
 
+export type KeyWordCandidate = { form: string; lemma?: string; pos?: string };
+
+export type KeyWordRankOptions = {
+  catalogEntries?: Map<string, LexiconEntry | null>;
+  /** Frecuencia medida del capítulo (zipf); null si no se conoce. */
+  zipfFor?: (form: string) => number | null;
+  /** Descarta formas (nombres propios, ya guardadas, ya conocidas). */
+  exclude?: (form: string) => boolean;
+};
+
 /**
- * Extrae la palabra de mayor utilidad léxica de una oración para la captura al vuelo en TTS (Innovación 4).
- * Descarta stopwords, signos de puntuación y números, priorizando términos de mayor rareza/utilidad.
+ * Ordena las palabras de una oración por utilidad léxica para la captura al
+ * vuelo en TTS (Innovación 4): sin stopwords, puntuación ni números, las más
+ * raras primero. Con `zipfFor` manda la frecuencia real del capítulo y la
+ * mayúscula inicial ya no suma (los nombres propios se descartan con
+ * `exclude`). Una forma aparece una sola vez.
  */
-export function extractKeyWordFromSentence(
+export function rankKeyWordsFromSentence(
   sentence: string,
   language = "es",
-  catalogEntries?: Map<string, LexiconEntry | null>,
-): { form: string; lemma?: string; pos?: string } | null {
-  if (!sentence || typeof sentence !== "string") return null;
+  options: KeyWordRankOptions = {},
+): KeyWordCandidate[] {
+  if (!sentence || typeof sentence !== "string") return [];
   const clean = sentence.trim();
-  if (!clean) return null;
+  if (!clean) return [];
+  const { catalogEntries, zipfFor, exclude } = options;
 
   const segmenter =
     typeof Intl !== "undefined" && Intl.Segmenter
@@ -506,29 +520,33 @@ export function extractKeyWordFromSentence(
   }
 
   // Filtrar stopwords y palabras demasiado cortas (< 3 letras)
+  const seen = new Set<string>();
   const candidates = rawTokens.filter((token) => {
     const lower = token.toLowerCase();
-    return lower.length >= 3 && !isStopword(lower, language);
+    if (seen.has(lower)) return false;
+    seen.add(lower);
+    return lower.length >= 3 && !isStopword(lower, language) && !exclude?.(token);
   });
 
   if (candidates.length === 0) {
+    if (exclude) return [];
     const fallback = rawTokens.filter((t) => t.length >= 2).sort((a, b) => b.length - a.length)[0];
-    if (!fallback) return null;
-    return { form: fallback };
+    return fallback ? [{ form: fallback }] : [];
   }
 
   // Puntuación por rareza / catálogo / longitud
   const scored = candidates.map((form) => {
     const lower = form.toLowerCase();
     const entry = catalogEntries?.get(lower);
+    const zipf = zipfFor ? zipfFor(lower) : (entry?.zipf ?? null);
     let score = 0;
-    if (entry?.zipf != null) {
-      score += Math.max(0, 7.5 - entry.zipf) * 10;
+    if (zipf != null) {
+      score += Math.max(0, 7.5 - zipf) * 10;
     } else {
       score += 15;
     }
     score += Math.min(10, form.length);
-    if (form[0] === form[0].toUpperCase() && form[0] !== form[0].toLowerCase()) {
+    if (!zipfFor && form[0] === form[0].toUpperCase() && form[0] !== form[0].toLowerCase()) {
       score += 4;
     }
     return {
@@ -540,8 +558,16 @@ export function extractKeyWordFromSentence(
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const best = scored[0];
-  return { form: best.form, lemma: best.lemma, pos: best.pos };
+  return scored.map(({ form, lemma, pos }) => ({ form, lemma, pos }));
+}
+
+/** La mejor candidata de `rankKeyWordsFromSentence`, o null. */
+export function extractKeyWordFromSentence(
+  sentence: string,
+  language = "es",
+  catalogEntries?: Map<string, LexiconEntry | null>,
+): KeyWordCandidate | null {
+  return rankKeyWordsFromSentence(sentence, language, { catalogEntries })[0] ?? null;
 }
 
 // ---------- Selector Científico de Palabras Pre-Capítulo (ZPD + Cowan) ----------

@@ -15,6 +15,8 @@ import {
 
 export interface ReaderFloatingBarsProps {
   ttsCapturedToast: string | null;
+  /** Otras palabras de la misma oración: tocar una cambia la captura. */
+  ttsCaptureAlternatives?: { forms: string[]; choose: (form: string) => void } | null;
   ttsSessionCaptures?: string[];
   ttsActive?: boolean;
   onOpenNotebook?: () => void;
@@ -28,6 +30,7 @@ export interface ReaderFloatingBarsProps {
 function ReaderFloatingBarsImpl(props: ReaderFloatingBarsProps) {
   const {
     ttsCapturedToast,
+    ttsCaptureAlternatives,
     ttsSessionCaptures,
     ttsActive = false,
     onOpenNotebook,
@@ -46,8 +49,33 @@ function ReaderFloatingBarsImpl(props: ReaderFloatingBarsProps) {
   return (
     <>
   {ttsCapturedToast ? (
-    <div className="reader-hint-toast reader-hint-toast--captured" role="status" aria-live="polite">
+    <div
+      className={
+        ttsCaptureAlternatives?.forms.length
+          ? "reader-hint-toast reader-hint-toast--captured reader-hint-toast--interactive"
+          : "reader-hint-toast reader-hint-toast--captured"
+      }
+      role="status"
+      aria-live="polite"
+    >
       <Icon name="star" size={14} /> Guardada en Herbario: <strong>{ttsCapturedToast}</strong>
+      {ttsCaptureAlternatives?.forms.length ? (
+        <span className="tts-capture-alternatives" role="group" aria-label="Cambiar la palabra guardada">
+          <span>¿o era</span>
+          {ttsCaptureAlternatives.forms.map((form) => (
+            <button
+              key={form}
+              type="button"
+              className="btn--quiet tts-capture-alt"
+              aria-label={`Guardar «${form}» en su lugar`}
+              onClick={() => ttsCaptureAlternatives.choose(form)}
+            >
+              {form}
+            </button>
+          ))}
+          <span>?</span>
+        </span>
+      ) : null}
     </div>
   ) : showAudioSummary ? (
     <div className="reader-hint-toast reader-hint-toast--captured reader-hint-toast--interactive" role="status" aria-live="polite">
