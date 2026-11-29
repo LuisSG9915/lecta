@@ -844,7 +844,7 @@
 .search-hit-context {
   font-family: var(--font-book);
   font-size: var(--fs-sm);
-  line-height: var(--lh-body);
+  line-height: var(--lh-ui);
   color: var(--ink);
 }
 
@@ -914,7 +914,7 @@
   display: block;
   font-family: var(--font-book);
   font-size: var(--fs-sm);
-  line-height: var(--lh-body);
+  line-height: var(--lh-ui);
   color: var(--ink);
   transition: color var(--dur-1) var(--ease-out);
 }
@@ -3329,7 +3329,7 @@ b.lecta-anchor {
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   box-shadow: var(--shadow-sheet);
   color: var(--ink-soft);
-  font-size: var(--fs--1);
+  font-size: var(--fs-sm);
   animation: fade-in var(--dur-2) var(--ease-out);
 }
 
@@ -3610,8 +3610,8 @@ b.lecta-anchor {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  font-size: var(--text-sm);
-  color: var(--ink-dim);
+  font-size: var(--fs-sm);
+  color: var(--ink-faint);
 }
 
 .shortcut-row kbd {
@@ -3663,7 +3663,7 @@ b.lecta-anchor {
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r-card, 8px);
   border: 1px solid var(--rule);
-  font-size: var(--text-sm);
+  font-size: var(--fs-sm);
   line-height: 1.45;
   color: var(--ink);
 }
@@ -3684,7 +3684,7 @@ b.lecta-anchor {
 }
 
 .portico-subtitle {
-  font-size: var(--text-sm);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink);
   margin: 0;
@@ -3786,7 +3786,7 @@ b.lecta-anchor {
 }
 
 .section-preview__flash-word--back {
-  font-size: var(--text-base);
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--ink);
 }
@@ -3829,14 +3829,14 @@ b.lecta-anchor {
 }
 
 .portico-card-form {
-  font-size: var(--text-base);
+  font-size: var(--fs-base);
   color: var(--ink);
   display: block;
 }
 
 .portico-card-hint {
   font-size: var(--text-xs, 0.75rem);
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   margin-block-start: 4px;
 }
 
@@ -3850,7 +3850,7 @@ b.lecta-anchor {
 .portico-card-context {
   font-size: 0.7rem;
   font-style: italic;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   margin: 0;
 }
 
@@ -3963,7 +3963,7 @@ b.lecta-anchor {
   background: transparent;
   border: none;
   border-inline-start: 1px solid var(--rule);
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   cursor: pointer;
   border-radius: 0 var(--r-pill) var(--r-pill) 0;
 }
@@ -4212,12 +4212,12 @@ b.lecta-anchor {
   font-family: var(--font-ui);
   font-size: var(--fs-xs, 0.8rem);
   font-style: italic;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
 }
 
 .word-panel-close-btn {
   font-size: 1.1rem;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   cursor: pointer;
   padding: 0.5rem;
   min-width: 44px;
@@ -4636,7 +4636,7 @@ b.lecta-anchor {
   font-style: italic;
   font-size: var(--fs-sm, 0.92rem);
   line-height: 1.45;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   background: var(--paper-sunken);
   border-left: 3px solid var(--rule);
   padding: 8px 12px;
@@ -7251,7 +7251,7 @@ b.lecta-anchor {
 .cat-explanation-dict-pos {
   font-style: italic;
   font-size: 0.8rem;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
 }
 
 .cat-explanation-dict-badge,
@@ -7261,7 +7261,7 @@ b.lecta-anchor {
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--paper-sunken);
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   border: 1px solid var(--rule);
 }
 

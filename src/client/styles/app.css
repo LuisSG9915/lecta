@@ -176,7 +176,7 @@ button.app-nav-sync-indicator:focus-visible {
 }
 
 .db-error-title {
-  font-family: var(--font-display);
+  font-family: var(--font-book);
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--ink);

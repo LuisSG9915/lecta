@@ -2098,7 +2098,7 @@ mark.saved-word[data-level="settled"] {
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.5rem;
-  background: var(--paper, var(--bg-surface));
+  background: var(--paper);
   border-radius: var(--r-sheet, var(--radius-lg, 16px));
 }
 

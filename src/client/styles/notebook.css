@@ -2139,8 +2139,8 @@
 .grammar-cat-btn.is-correct {
   border-color: var(--sage);
   border-bottom-color: var(--sage);
-  background: var(--sage-wash);
-  color: var(--sage-ink);
+  background: var(--success-wash);
+  color: var(--ink);
   animation: lecta-pop var(--dur-2) var(--ease-out);
 }
 
@@ -2188,8 +2188,8 @@
 }
 
 .grammar-feedback.is-correct {
-  background: var(--sage-wash);
-  color: var(--sage-ink);
+  background: var(--success-wash);
+  color: var(--ink);
   border: 1px solid var(--sage);
 }
 
@@ -2252,7 +2252,7 @@
 
 .sentence-construction-zone.is-correct {
   border-color: var(--sage);
-  background: var(--sage-wash);
+  background: var(--success-wash);
 }
 
 .sentence-empty-placeholder {

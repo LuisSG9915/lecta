@@ -186,7 +186,7 @@ export default function OfflineDictionaryControl({
             gap: "var(--s-1)",
             fontSize: "var(--fs-xs)",
             cursor: "pointer",
-            color: "var(--fg-muted)",
+            color: "var(--ink-soft)",
           }}
         >
           <input

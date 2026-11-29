@@ -320,6 +320,51 @@ describe("tokens.css", () => {
     }
   });
 
+  // Sin respaldo, var(--x) de un token que nadie define invalida la
+  // declaración entera (se veía con --ink-dim, --sage-wash, --text-sm…).
+  // La lista se deriva sola: no hace falta mantener una lista de fantasmas.
+  it("ningún var() sin respaldo apunta a un token que nadie define", () => {
+    const root = resolve(__dirname, "..");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(css|tsx?)$/.test(entry.name) && !entry.name.includes(".test.")) files.push(full);
+      }
+    };
+    walk(root);
+    const defined = new Set<string>();
+    const sources = files.map((file) => [file, readFileSync(file, "utf-8")] as const);
+    for (const [, src] of sources) {
+      for (const m of src.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) defined.add(m[1]);
+      for (const m of src.matchAll(/["'`](--[a-zA-Z0-9-]+)["'`]/g)) defined.add(m[1]);
+    }
+    const broken: string[] = [];
+    for (const [file, src] of sources) {
+      for (const m of src.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)\s*\)/g)) {
+        if (!defined.has(m[1])) broken.push(`${file.slice(root.length + 1)}: ${m[1]}`);
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
+  // Foco de párrafo (reader.css): los bloques fuera de foco bajan a 0.65 en
+  // papel/blanco y a 0.6 en noche/oled. Siguen siendo texto: ≥ 4.5:1.
+  it("el texto atenuado del foco de párrafo lee ≥ 4.5:1 en todos los temas", () => {
+    for (const [themeName, decls] of Object.entries(themes)) {
+      const ink = parseColor(decls["--ink"])!;
+      const paper = parseColor(decls["--paper"])!;
+      const opacity = /noche|oled|night|dark/.test(themeName) ? 0.6 : 0.65;
+      const dimmed = compositeOver({ ...ink, a: opacity }, paper);
+      const ratio = contrastRatio(
+        relativeLuminance(dimmed.r, dimmed.g, dimmed.b),
+        relativeLuminance(paper.r, paper.g, paper.b),
+      );
+      expect(ratio, `foco de párrafo en ${themeName} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("los botones de acento usan --on-accent, no un color fijo", () => {
     const files = ["reader.css", "components.css", "notebook.css"].map((name) =>
       readFileSync(resolve(__dirname, name), "utf-8"),
