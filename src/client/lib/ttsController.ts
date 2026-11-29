@@ -1153,12 +1153,16 @@ export async function playSentencesLoop(params: {
   // Desbloqueo síncrono del AudioContext dentro de la interacción del usuario
   kittenTtsEngine.unlockAudioContext();
 
-  // Motor neural por idioma: es → Piper VITS, resto → Kitten nano 0.8.
+  // Motor neural por idioma: es → Piper VITS, en → Kitten nano 0.8. Kitten
+  // solo habla inglés: otros idiomas van con la voz del sistema.
+  const bookLang2 = (language ?? "").toLowerCase().slice(0, 2);
   const neuralKind: TtsEngineKind | null =
     engineMode === "kitten-hd" || engineMode === "kitten-neural"
-      ? language?.toLowerCase().startsWith("es")
+      ? bookLang2 === "es"
         ? "piper"
-        : "kitten"
+        : bookLang2 === "en" || bookLang2 === ""
+          ? "kitten"
+          : null
       : null;
   const neuralVoice = neuralKind === "piper" ? PIPER_VOICE_ID : voiceId;
 

@@ -81,7 +81,7 @@ export async function speakWord(
 
   const voices = await ensureVoices(500);
   if (stopped()) return;
-  const { voice, defaultLangTag } = pickVoiceForLanguage(voices, isEn ? "en" : "es");
+  const { voice, defaultLangTag } = pickVoiceForLanguage(voices, language);
 
   return new Promise<void>((resolve) => {
     const utterance = new SpeechSynthesisUtterance(trimmed);

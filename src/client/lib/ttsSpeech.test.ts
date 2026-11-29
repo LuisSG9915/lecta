@@ -4,6 +4,7 @@ import {
   createSpeaker,
   defaultSpanishLangTag,
   ensureVoices,
+  pickVoiceForLanguage,
   resolveVoice,
   speakWithSystemVoice,
   stopSystemVoice,
@@ -375,5 +376,23 @@ describe("resolveVoice", () => {
 
   it("sin voiceURI usa la automática", () => {
     expect(resolveVoice(voices, "en").voice?.voiceURI).toBe("en-a");
+  });
+});
+
+describe("pickVoiceForLanguage (otros idiomas)", () => {
+  const v = (voiceURI: string, lang: string) =>
+    ({ voiceURI, name: voiceURI, lang, default: false }) as SpeechSynthesisVoice;
+  const voices = [v("es-a", "es-MX"), v("en-a", "en-US"), v("fr-a", "fr-FR")];
+
+  it("un libro en francés usa una voz francesa, no la española", () => {
+    const picked = pickVoiceForLanguage(voices, "fr");
+    expect(picked.voice?.voiceURI).toBe("fr-a");
+    expect(picked.defaultLangTag).toBe("fr-FR");
+  });
+
+  it("sin voz del idioma no cae a otra lengua: queda el tag para el motor", () => {
+    const picked = pickVoiceForLanguage(voices, "de");
+    expect(picked.voice).toBeNull();
+    expect(picked.defaultLangTag).toBe("de-DE");
   });
 });

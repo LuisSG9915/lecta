@@ -101,16 +101,31 @@ export function resolveVoice(
   return auto;
 }
 
+const OTHER_LANG_TAGS: Record<string, string> = {
+  fr: "fr-FR",
+  de: "de-DE",
+  it: "it-IT",
+  pt: "pt-BR",
+  ca: "ca-ES",
+};
+
 // Resuelve la voz y tag BCP 47 idóneo para el idioma especificado.
 export function pickVoiceForLanguage(
   voices: SpeechSynthesisVoice[],
   language = "es",
 ): { voice: SpeechSynthesisVoice | null; defaultLangTag: string } {
-  const isEn = language.toLowerCase().startsWith("en");
-  if (isEn) {
+  const lang2 = language.toLowerCase().slice(0, 2);
+  if (lang2 === "en") {
     return {
       voice: pickEnglishVoice(voices),
       defaultLangTag: "en-US",
+    };
+  }
+  // Libros en francés, alemán, etc.: antes caían a una voz española.
+  if (/^[a-z]{2}$/.test(lang2) && lang2 !== "es") {
+    return {
+      voice: voices.find((v) => normalizeLang(v.lang).startsWith(lang2)) ?? null,
+      defaultLangTag: OTHER_LANG_TAGS[lang2] ?? lang2,
     };
   }
   return {
