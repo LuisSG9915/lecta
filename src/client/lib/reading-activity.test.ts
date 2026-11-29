@@ -8,6 +8,7 @@ import {
   totalMs,
   computeFlowStateSummary,
   flowStateSummary,
+  returnLayerFor,
 } from "./reading-activity";
 import type { ReadingEvent, SavedInterval } from "./idb";
 import {
@@ -123,35 +124,6 @@ describe("formatDuration", () => {
     expect(formatDuration(HOUR)).toBe("1 h");
     expect(formatDuration(2 * HOUR + 15 * MIN)).toBe("2 h 15 min");
     expect(formatDuration(30_000)).toBe("menos de 1 min");
-  });
-});
-
-describe("checkHasInactivityGap", () => {
-  it("detecta inactividad mayor a 6 horas en el libro", async () => {
-    const { checkHasInactivityGap } = await import("./reading-activity");
-    const now = 100_000_000;
-    const sevenHoursAgo = now - 7 * HOUR;
-    const intervals = [
-      saved("1", "book-a", sevenHoursAgo - 30 * MIN, sevenHoursAgo),
-    ];
-
-    expect(checkHasInactivityGap(intervals, "book-a", now)).toBe(true);
-  });
-
-  it("devuelve false si el usuario leyó hace poco", async () => {
-    const { checkHasInactivityGap } = await import("./reading-activity");
-    const now = 100_000_000;
-    const twoHoursAgo = now - 2 * HOUR;
-    const intervals = [
-      saved("1", "book-a", twoHoursAgo - 30 * MIN, twoHoursAgo),
-    ];
-
-    expect(checkHasInactivityGap(intervals, "book-a", now)).toBe(false);
-  });
-
-  it("devuelve false si no hay registros previos del libro", async () => {
-    const { checkHasInactivityGap } = await import("./reading-activity");
-    expect(checkHasInactivityGap([], "book-nuevo", Date.now())).toBe(false);
   });
 });
 
@@ -276,3 +248,15 @@ describe("Métrica de Capítulos y Páginas en Estado de Flujo (Fase 1)", () => 
 });
 
 
+
+describe("returnLayerFor (una sola capa al volver)", () => {
+  const H = 3_600_000;
+  const now = new Date(2026, 10, 28, 12, 0, 0).getTime();
+
+  it("reparte por tramos: nada, burbuja, overlay y tarjeta", () => {
+    expect(returnLayerFor(now - 2 * H, now)).toBeNull();
+    expect(returnLayerFor(now - 20 * H, now)).toBe("bubble");
+    expect(returnLayerFor(now - 50 * H, now)).toBe("overlay");
+    expect(returnLayerFor(now - 4 * 24 * H, now)).toBe("card");
+  });
+});

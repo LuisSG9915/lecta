@@ -4,8 +4,23 @@ import {
   loadFocusTelemetryProfile,
   type UserFocusTelemetryProfile,
 } from "./focus-telemetry";
+import { daysAgo } from "./relative-time";
 
 export type TimeInterval = { startedAt: number; endedAt: number };
+
+// Al volver a un libro sale UNA sola capa, por tramos desde la última
+// lectura: 6–48 h la burbuja «¿En qué me quedé?», 48 h–3 días el overlay
+// «Retomar lectura» y desde 3 días la tarjeta con «releer el capítulo».
+export const RETURN_OVERLAY_MIN_MS = 48 * 60 * 60_000;
+export const RETURN_CARD_MIN_DAYS = 3;
+export type ReturnLayer = "bubble" | "overlay" | "card" | null;
+
+export function returnLayerFor(lastReadAt: number, now = Date.now()): ReturnLayer {
+  if (daysAgo(lastReadAt, now) >= RETURN_CARD_MIN_DAYS) return "card";
+  if (now - lastReadAt > RETURN_OVERLAY_MIN_MS) return "overlay";
+  if (now - lastReadAt >= INACTIVITY_RECAP_THRESHOLD_MS) return "bubble";
+  return null;
+}
 
 // Actividad menor a esto no cuenta como lectura (un toque accidental
 // o abrir-cerrar no son «tiempo de lectura»).
@@ -177,18 +192,6 @@ export function dayLabel(dayKey: string): string {
 
 // Inactividad mayor a 6 horas activa el resumen de bienvenida del gato
 export const INACTIVITY_RECAP_THRESHOLD_MS = 6 * 60 * 60_000;
-
-export function checkHasInactivityGap(
-  intervals: SavedInterval[],
-  bookHash: string,
-  now = Date.now(),
-  thresholdMs = INACTIVITY_RECAP_THRESHOLD_MS,
-): boolean {
-  const bookIntervals = intervals.filter((i) => i.bookHash === bookHash);
-  if (bookIntervals.length === 0) return false;
-  const lastEndedAt = Math.max(...bookIntervals.map((i) => i.endedAt));
-  return now - lastEndedAt >= thresholdMs;
-}
 
 // ---------- Capítulos y Páginas en Estado de Flujo ----------
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { captureDbScope, listIntervals } from "../lib/idb";
 import type { DbScope } from "../lib/idb";
-import { checkHasInactivityGap } from "../lib/reading-activity";
+import { returnLayerFor } from "../lib/reading-activity";
 import type { TimeInterval } from "../lib/reading-activity";
 import { generateZeroSpoilerSceneRecap } from "../lib/page-recap";
 import type { SceneReturnRecap } from "../lib/page-recap";
@@ -44,22 +44,21 @@ export function useReaderRecap(deps: Deps): void {
       .then((intervals) => {
         intervalsRef.current = intervals;
         setJourneySelectorCache({ intervals });
-        if (checkHasInactivityGap(intervals, bookHash)) {
-          const offset = containerRef.current
-            ? charOffsetAtViewTop(containerRef.current, sectionTextRef.current)
-            : sectionTextRef.current.length;
-          const textBefore = sectionTextRef.current.slice(0, offset);
-          const lastInterval = intervals[intervals.length - 1];
-          const lastMs = lastInterval ? lastInterval.endedAt : Date.now() - 7 * 3600 * 1000;
-          const recap = generateZeroSpoilerSceneRecap(
-            textBefore,
-            lastMs,
-            Date.now(),
-            language || "es",
-          );
-          setSceneRecap(recap);
-          setRecapBubbleVisible(true);
-        }
+        // Última lectura de ESTE libro (antes tomaba el último intervalo de
+        // cualquiera). Solo el tramo de la burbuja: desde 48 h sale el overlay
+        // o la tarjeta del lector, nunca las dos capas a la vez.
+        const ends = intervals.filter((i) => i.bookHash === bookHash).map((i) => i.endedAt);
+        if (ends.length === 0) return;
+        const lastMs = Math.max(...ends);
+        if (returnLayerFor(lastMs) !== "bubble") return;
+        const offset = containerRef.current
+          ? charOffsetAtViewTop(containerRef.current, sectionTextRef.current)
+          : sectionTextRef.current.length;
+        const textBefore = sectionTextRef.current.slice(0, offset);
+        const recap = generateZeroSpoilerSceneRecap(textBefore, lastMs, Date.now(), language || "es");
+        setSceneRecap(recap);
+        // Respeta «Recordar personajes» y no abre con el fragmento vacío.
+        if (recap.shouldShowAutomatically) setRecapBubbleVisible(true);
       })
       .catch(() => undefined);
   }, [bookHash, language, containerRef, sectionTextRef, intervalsRef, setJourneySelectorCache, setSceneRecap, setRecapBubbleVisible]);

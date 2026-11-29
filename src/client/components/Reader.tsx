@@ -142,7 +142,7 @@ import {
   generateZeroSpoilerSceneRecap,
   type SceneReturnRecap,
 } from "../lib/page-recap";
-import { totalMs, type TimeInterval } from "../lib/reading-activity";
+import { returnLayerFor, totalMs, RETURN_CARD_MIN_DAYS, type TimeInterval } from "../lib/reading-activity";
 import {
   checkPassiveExposure as checkPassiveExposureEvidence,
   refreshProfile,
@@ -275,7 +275,7 @@ export type ReaderSettingsTab = "appearance" | "book" | "strategy";
 
 // Días sin abrir el libro para que aparezca el marcador de retomar:
 // una reanudación reciente ya es continua y la tarjeta solo estorba.
-const RESUME_CARD_MIN_DAYS = 3;
+const RESUME_CARD_MIN_DAYS = RETURN_CARD_MIN_DAYS;
 
 // Intención de navegación (coordinador T17): todo salto pasa por
 // `navigate` y deja registrada de dónde vino — la preparación (T19)
@@ -2063,7 +2063,7 @@ export default function Reader({
           });
 
           // Pantalla Única de Reentrada >48h (Fase 1 Anti-Abandono)
-          if (saved?.updatedAt && Date.now() - saved.updatedAt > 48 * 3600 * 1000 && !disposed) {
+          if (saved?.updatedAt && returnLayerFor(saved.updatedAt) === "overlay" && !disposed) {
             void (async () => {
               try {
                 const offset = containerRef.current
