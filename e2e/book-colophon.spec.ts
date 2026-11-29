@@ -32,3 +32,21 @@ test("el final del libro abre el colofón y guarda la impresión", async ({ page
   await sheet.getByRole("button", { name: "Cerrar" }).click();
   await expect(sheet).toHaveCount(0);
 });
+
+/**
+ * Un capítulo final que cabe en pantalla (sin desplazamiento posible) cuenta
+ * como leído: el libro llega al 100 % y la estantería ofrece el colofón.
+ */
+test("un capítulo final corto deja el libro terminado", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"][accept*="epub"]').setInputFiles(MINIMAL_EPUB_PATH);
+  await expect(page.locator(".book-content")).toContainText("perenne", { timeout: 10_000 });
+
+  await page.getByRole("button", { name: /Siguiente: Capítulo dos/ }).click();
+  await expect(page.getByRole("button", { name: "Fin del libro · Ver colofón" })).toBeVisible();
+  await page.getByRole("button", { name: "Volver a la estantería" }).click();
+
+  await expect(page.getByText("100% leído", { exact: true })).toBeVisible({ timeout: 5_000 });
+  await page.locator('[title="Opciones del libro"]').first().click();
+  await expect(page.getByRole("button", { name: "Ver colofón" })).toBeVisible();
+});

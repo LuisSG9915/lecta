@@ -1564,12 +1564,25 @@ export default function Reader({
       anchorOffset = viewTop?.offset;
       scrollTop = window.scrollY;
     }
+    // Si el final del texto de la sección ya está a la vista (sección corta,
+    // o una sola página), se vio completa: cuenta como leída para el
+    // progreso. El documento suele poder desplazarse un poco por el relleno
+    // del dock, así que no basta con mirar si hay scroll. Sin esto un
+    // capítulo final corto dejaba el libro por debajo del 99 % (ni
+    // «Terminados» ni colofón). `ratio` no cambia: se restaura donde estaba.
+    // La guarda es «ya hay texto pintado» y no `stateRef`: la captura tras
+    // pintar la sección llega antes de que el estado pase a «ready».
+    const fitsInView =
+      Boolean(container.textContent?.trim()) &&
+      (layoutRef.current === "pages"
+        ? pageCountRef.current <= 1
+        : container.getBoundingClientRect().bottom <= window.innerHeight);
     const pos: SavedBookPosition = {
       bookHash,
       sectionIndex: index,
       scrollTop,
       ratio,
-      progress: bookProgress(sizes, index, ratio),
+      progress: bookProgress(sizes, index, fitsInView ? 1 : ratio),
       anchor,
       anchorOffset,
       updatedAt: Date.now(),
