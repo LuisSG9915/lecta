@@ -52,8 +52,10 @@ describe("ThemeMenu", () => {
       );
     });
 
-    const menu = host.querySelector('.theme-menu[role="dialog"]');
+    // Vive dentro de la hoja del lector o de Cuenta: no anida otro diálogo.
+    const menu = host.querySelector('.theme-menu[role="group"]');
     expect(menu).toBeTruthy();
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
 
     // Expone los 5 temas reales incluyendo Auto y Noche Tinta (OLED)
     const swatches = host.querySelectorAll<HTMLButtonElement>(".swatch");

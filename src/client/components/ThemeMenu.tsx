@@ -163,7 +163,7 @@ export function ThemeMenu({
           : "medium";
 
   return (
-    <div className="theme-menu" role="dialog" aria-label="Apariencia y ayudas de lectura">
+    <div className="theme-menu" role="group" aria-label="Apariencia y ayudas de lectura">
       {onClose && (
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button
