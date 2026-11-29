@@ -1,4 +1,4 @@
-import { batchLookup, type LexiconEntry } from "./lexicon";
+import type { LexiconEntry } from "./lexicon";
 import { listKnowledge, saveKnowledge, type DbScope } from "./idb";
 import { isLearnablePos, measuredZipf } from "../../shared/lexicon";
 import { menteBaseForms, cliticBaseForms, dedupeKey } from "../../shared/word-form";
@@ -438,70 +438,6 @@ export function knowledgeEvidence(
 }
 
 // ---------- Perfil desde la evidencia guardada ----------
-
-// Estima el perfil a partir de filas de conocimiento guardadas: el
-// zipf medido de cada lema sale del catálogo (los lemas se resuelven
-// como formas en el batch). Devuelve null si el catálogo no respondió
-// — sin mediciones el umbral sería inventado. Quien necesite siempre
-// un número (p. ej. el lector sin conexión) puede caer al default con
-// estimateProfile([], adjust).
-export async function estimateStoredProfile(
-  rows: { lemma: string; known: boolean; source?: string; updatedAt?: number }[],
-  language = "es",
-  adjust = 0,
-  baseThreshold = DEFAULT_THRESHOLD,
-): Promise<VocabProfile | null> {
-  if (!rows.length) return estimateProfile([], adjust, baseThreshold);
-  const result = await batchLookup(
-    rows.map((row) => row.lemma),
-    language,
-  ).catch(() => null);
-  if (!result?.ok) {
-    const fallbackEvidence: KnowledgeEvidence[] = rows.map((r) => ({
-      zipf: calibrationBankZipf(r.lemma, language),
-      known: r.known,
-    }));
-    if (fallbackEvidence.some((e) => e.zipf != null)) {
-      return estimateProfile(fallbackEvidence, adjust, baseThreshold);
-    }
-    return null;
-  }
-  // Segunda consulta solo para formas sin ficha con base clítica
-  // verificable — una sola ronda extra por estimación.
-  const bases = cliticBasesFor(rows, result.entries);
-  const baseResult = bases.length
-    ? await batchLookup(bases, language).catch(() => null)
-    : null;
-  const resolved = resolveEvidence(
-    rows,
-    result.entries,
-    baseResult?.ok ? baseResult.entries : {},
-    language,
-  );
-  const evidence: KnowledgeEvidence[] = [...resolved.values()].map((item) => ({
-    zipf: item.zipf,
-    known: item.known,
-  }));
-  return estimateProfile(evidence, adjust, baseThreshold);
-}
-
-// Etiqueta humana del umbral para mostrar en Cuenta: neutra y sin
-// juicio — un umbral bajo significa que casi nada se predice porque
-// el vocabulario ya cubre hasta lo raro; uno alto, que conviene
-// anticipar bastante.
-export function vocabLevelLabel(
-  threshold: number,
-  profile: "native" | "learner" = "learner",
-): string {
-  if (profile === "native") {
-    if (threshold < 1.8) return "amplio";
-    if (threshold < 2.4) return "medio";
-    return "en desarrollo";
-  }
-  if (threshold < 2.5) return "amplio";
-  if (threshold < 3.5) return "medio";
-  return "en desarrollo";
-}
 
 /**
  * Canal A: Al marcar una palabra como conocida ("✓ Ya la sé" en pre-lectura o WordPanel),

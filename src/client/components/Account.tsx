@@ -35,13 +35,7 @@ import {
   type CompanionMotion,
   type ReadingPresence,
 } from "../../shared/companion-data";
-import {
-  DEFAULT_THRESHOLD_LEARNER,
-  DEFAULT_THRESHOLD_NATIVE,
-  estimateStoredProfile,
-  isCredibleKnowledge,
-  vocabLevelLabel,
-} from "../lib/knowledge";
+import { isCredibleKnowledge } from "../lib/knowledge";
 import {
   languageCalibrationStatus,
   type CalibrationWord,
@@ -72,7 +66,6 @@ import { getDictionaryCacheWordCount, emptyDictionaryCache } from "../lib/offlin
 import {
   isFeatureFlagEnabled,
   loadNativeLanguage,
-  readerProfileFor,
   saveNativeLanguage,
   type ThemeChoice,
 } from "../lib/settings";
@@ -114,7 +107,6 @@ type VocabSummary = {
 async function loadVocabSummary(
   language: string,
   scope: DbScope,
-  nativeLang = loadNativeLanguage(),
 ): Promise<VocabSummary> {
   const [allRows, savedWords] = await Promise.all([
     listKnowledge(language, scope).catch(() => []),
@@ -130,15 +122,12 @@ async function loadVocabSummary(
   if (!rows.length) {
     return { evidenceCount: 0, levelLabel: null };
   }
-  const readerProf = readerProfileFor(nativeLang, language);
-  const baseThreshold =
-    readerProf === "native"
-      ? DEFAULT_THRESHOLD_NATIVE
-      : DEFAULT_THRESHOLD_LEARNER;
-  const profile = await estimateStoredProfile(rows, language, 0, baseThreshold);
+  // Mismo nivel que usan la preparación, Explora y Camino (θ por idioma),
+  // no el umbral zipf de la evidencia: antes Cuenta decía otro nivel.
+  const theta = loadUserLanguageProfile().thetaByLang?.[language];
   return {
     evidenceCount: rows.length,
-    levelLabel: profile ? vocabLevelLabel(profile.threshold, readerProf) : null,
+    levelLabel: typeof theta === "number" && Number.isFinite(theta) ? catLevelLabel(theta) : null,
   };
 }
 
@@ -419,8 +408,8 @@ export default function Account({
     void (async () => {
       const scope = captureDbScope();
       const [esText, enText] = await Promise.all([
-        loadVocabSummary("es", scope, nativeLanguage),
-        loadVocabSummary("en", scope, nativeLanguage),
+        loadVocabSummary("es", scope),
+        loadVocabSummary("en", scope),
       ]);
       if (!cancelled) {
         setVocabInfoEs(esText);

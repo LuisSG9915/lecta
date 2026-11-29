@@ -154,6 +154,28 @@ describe("Account componente Tú y Login", () => {
     expect(host.textContent).toContain("El gato del Herbario");
   });
 
+  it("el nivel de Cuenta sale de θ, el mismo que usan preparación y Explora", async () => {
+    const idb = await import("../lib/idb");
+    vi.mocked(idb.listKnowledge).mockImplementation(async (lang: string) =>
+      lang === "es"
+        ? ([{ lemma: "perenne", known: true, source: "calibration", updatedAt: 1 }] as never)
+        : [],
+    );
+    localStorage.setItem(
+      "lecta:user_language_profile:v1",
+      JSON.stringify({ thetaByLang: { es: 1.5, en: 0 } }),
+    );
+    try {
+      render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+      await flush();
+      await flush();
+      expect(host.textContent).toContain("Nivel estimado: amplio");
+    } finally {
+      localStorage.removeItem("lecta:user_language_profile:v1");
+      vi.mocked(idb.listKnowledge).mockImplementation(async () => []);
+    }
+  });
+
   it("pulsar «Iniciar sesión o crear cuenta» abre el diálogo modal con pestañas", async () => {
     render(
       h(Account, {

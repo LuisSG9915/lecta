@@ -11,7 +11,6 @@ import {
   knowledgeEvidence,
   predictSection,
   resolveEvidence,
-  vocabLevelLabel,
   applyPreviewKnownSignal,
   applyWordPanelLookupSignal,
   recordSilentCalibration,
@@ -801,20 +800,6 @@ describe("estimateProfile baseThreshold", () => {
   it("aplica el ajuste de sensibilidad sobre el umbral base", () => {
     const profile = estimateProfile([], 0.3, DEFAULT_THRESHOLD_NATIVE);
     expect(profile.threshold).toBe(2.3);
-  });
-});
-
-describe("vocabLevelLabel", () => {
-  it("etiqueta perfiles nativos según umbrales de vocabulario literario", () => {
-    expect(vocabLevelLabel(1.6, "native")).toBe("amplio");
-    expect(vocabLevelLabel(2.0, "native")).toBe("medio");
-    expect(vocabLevelLabel(2.6, "native")).toBe("en desarrollo");
-  });
-
-  it("etiqueta perfiles aprendices con escalas tradicionales", () => {
-    expect(vocabLevelLabel(2.2, "learner")).toBe("amplio");
-    expect(vocabLevelLabel(3.0, "learner")).toBe("medio");
-    expect(vocabLevelLabel(3.8, "learner")).toBe("en desarrollo");
   });
 });
 

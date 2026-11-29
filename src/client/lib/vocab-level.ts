@@ -19,9 +19,9 @@ export const VOCAB_LEVEL_LABEL: Record<VocabLevel, string> = {
   developing: "en desarrollo",
 };
 
-// «amplio» | «medio» | «en desarrollo» a partir del θ del CAT.
-// Ojo: knowledge.ts tiene un vocabLevelLabel() homónimo para el
-// umbral Zipf — son escalas distintas a propósito.
+// «amplio» | «medio» | «en desarrollo» a partir del θ del CAT. Es la
+// única etiqueta de nivel visible (Cuenta incluida): el umbral Zipf de
+// knowledge.ts ya no se muestra.
 export function catLevelLabel(theta: number): string {
   return VOCAB_LEVEL_LABEL[vocabLevelOf(theta)];
 }
