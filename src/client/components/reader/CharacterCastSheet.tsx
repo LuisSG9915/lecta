@@ -9,6 +9,7 @@ import {
   buildCastUpTo,
   buildZeroSpoilerCharacterCard,
   type CastEntry,
+  ensureEnglishLexicon,
   type SpoilerBoundary,
 } from "../../lib/character-helper";
 
@@ -38,8 +39,8 @@ export default function CharacterCastSheet({
 
   useEffect(() => {
     let cancelled = false;
-    loadChapters()
-      .then((loaded) => {
+    Promise.all([loadChapters(), ensureEnglishLexicon().catch(() => undefined)])
+      .then(([loaded]) => {
         if (!cancelled) setChapters(loaded);
       })
       .catch(() => {

@@ -1,5 +1,31 @@
 import { isStopword } from "../../shared/stopwords";
-import { isCommonEnglishWord } from "../../shared/english-core-lexicon";
+
+// El léxico inglés pesa ~311 kB (más el banco de calibración que arrastra).
+// Importado de forma estática colgaba del chunk del lector, que la
+// estantería precarga en reposo: se bajaba y compilaba aunque el libro fuera
+// en español. Se carga bajo demanda; el lector lo pide al abrir un libro en
+// inglés y las rutas asíncronas lo esperan. Mientras no llega, ninguna
+// palabra cuenta como «inglés común».
+let commonEnglish: ((word: string) => boolean) | null = null;
+let commonEnglishLoad: Promise<void> | null = null;
+
+export function ensureEnglishLexicon(): Promise<void> {
+  commonEnglishLoad ??= import("../../shared/english-core-lexicon").then(
+    (mod) => {
+      commonEnglish = mod.isCommonEnglishWord;
+    },
+    () => {
+      commonEnglishLoad = null;
+    },
+  );
+  return commonEnglishLoad;
+}
+
+function isCommonEnglishWord(word: string): boolean {
+  if (commonEnglish) return commonEnglish(word);
+  void ensureEnglishLexicon();
+  return false;
+}
 import { searchBookMentions, type SearchSection, type SearchTocRow } from "./book-search";
 
 export interface SpoilerBoundary {
@@ -445,6 +471,7 @@ export async function getCharactersOnPageWithoutSpoilers(params: {
 }): Promise<CharacterCardInfo[]> {
   const { pageText, currentChapterIndex, bookId, lang = "es" } = params;
 
+  await ensureEnglishLexicon().catch(() => undefined);
   const uniqueNames = extractCharacterCandidates(pageText, lang);
   const results: CharacterCardInfo[] = [];
 

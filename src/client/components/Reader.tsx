@@ -191,7 +191,7 @@ import { useReaderAnnotationsAndSearch } from "../hooks/useReaderAnnotationsAndS
 import { useReaderTts } from "../hooks/useReaderTts";
 import { useTtsLandingMarker } from "../hooks/useTtsLandingMarker";
 import { useTtsCaptureWord } from "../hooks/useTtsCaptureWord";
-import { isLikelyProperNoun } from "../lib/character-helper";
+import { ensureEnglishLexicon, isLikelyProperNoun } from "../lib/character-helper";
 import { useAmbientSoundscape } from "../hooks/useAmbientSoundscape";
 import { useFocusAidEvaluation } from "../hooks/useFocusAidEvaluation";
 import { useVisualPacer } from "../hooks/useVisualPacer";
@@ -1982,6 +1982,7 @@ export default function Reader({
         );
         recordDominated(storedWords, bookLanguage, scope);
         setLanguage(bookLanguage);
+        if (bookLanguage.startsWith("en")) void ensureEnglishLexicon();
         // Diccionario local: se descarga solo en segundo plano la
         // primera vez que se abre un libro del idioma (ver
         // lib/dictionaryPack.ts); fallos silenciosos a propósito.

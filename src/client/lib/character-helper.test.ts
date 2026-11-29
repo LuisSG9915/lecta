@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   extractCharacterCandidates,
   getCharactersOnPageWithoutSpoilers,
@@ -389,5 +389,24 @@ describe("buildCastUpTo", () => {
     const augusto = cast.find((entry) => entry.name === "Augusto");
     expect(augusto).toMatchObject({ mentions: 4, firstChapterIndex: 0, firstChapterTitle: "Uno" });
     expect(cast.find((entry) => entry.name === "Mauricio")?.firstChapterIndex).toBe(1);
+  });
+});
+
+describe("léxico inglés bajo demanda", () => {
+  it("no viene en el import del módulo: se carga con ensureEnglishLexicon y entonces filtra palabras comunes", async () => {
+    vi.resetModules();
+    const mod = await import("./character-helper");
+    // Sin cargar, «Garden» no se reconoce como inglés común.
+    expect(mod.isPotentialCharacterToken("Garden", "en")).toBe(true);
+    await mod.ensureEnglishLexicon();
+    expect(mod.isPotentialCharacterToken("Garden", "en")).toBe(false);
+    // Un libro en español nunca la pide para esta regla.
+    expect(mod.isPotentialCharacterToken("Garden", "es")).toBe(true);
+  });
+
+  it("character-helper no importa english-core-lexicon de forma estática", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync(`${process.cwd()}/src/client/lib/character-helper.ts`, "utf8");
+    expect(src).not.toMatch(/^import[^\n]*english-core-lexicon/m);
   });
 });
