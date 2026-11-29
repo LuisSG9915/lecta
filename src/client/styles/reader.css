@@ -4962,6 +4962,14 @@ b.lecta-anchor {
   margin-left: 4px;
   font-size: 11px;
   opacity: 0.8;
+  position: relative;
+}
+
+/* Se dibuja de 20 px pero se toca en 44: la zona invisible lo rodea. */
+.reader-focus-pill-close::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
 }
 
 .reader-focus-pill-mute-options {
