@@ -25,10 +25,15 @@ export type SyncAnnotationInput = {
   prefix?: unknown;
   suffix?: unknown;
   note?: unknown;
+  color?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
   deleted?: unknown;
 };
+
+// Tonos del subrayado de pasajes (PassageTone en el cliente).
+export const ANNOTATION_COLORS = ["amber", "salvia", "dario"] as const;
+export type AnnotationColor = (typeof ANNOTATION_COLORS)[number];
 
 export type CleanAnnotation = {
   id: string;
@@ -40,6 +45,7 @@ export type CleanAnnotation = {
   prefix: string | null;
   suffix: string | null;
   note: string | null;
+  color: AnnotationColor | null;
   createdAt: number;
   updatedAt: number;
   deleted: boolean;
@@ -71,6 +77,9 @@ export function cleanAnnotation(input: SyncAnnotationInput): CleanAnnotation | n
     prefix: text(input.prefix, ANNOTATION_LIMITS.prefix),
     suffix: text(input.suffix, ANNOTATION_LIMITS.suffix),
     note: text(input.note, ANNOTATION_LIMITS.note),
+    color: (ANNOTATION_COLORS as readonly unknown[]).includes(input.color)
+      ? (input.color as AnnotationColor)
+      : null,
     createdAt: stamp(input.createdAt) ?? updatedAt,
     updatedAt,
     deleted: input.deleted === true,

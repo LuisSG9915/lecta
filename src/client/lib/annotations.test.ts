@@ -23,6 +23,13 @@ describe("mergeAnnotation", () => {
     );
   });
 
+  it("la remota más nueva sin tono conserva el tono local; con tono, manda el suyo", () => {
+    const local = annotation({ updatedAt: 100, color: "salvia" });
+    const bare = annotation({ updatedAt: 200, note: "remota" });
+    expect(mergeAnnotation(local, bare)).toMatchObject({ note: "remota", color: "salvia" });
+    expect(mergeAnnotation(local, { ...bare, color: "dario" }).color).toBe("dario");
+  });
+
   it("una lápida reciente borra una versión viva más vieja", () => {
     const local = annotation({ updatedAt: 100 });
     const remote = annotation({ updatedAt: 200, deleted: true });

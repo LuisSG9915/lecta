@@ -11,7 +11,11 @@ export function mergeAnnotation(
   local: SavedAnnotation | undefined,
   remote: SavedAnnotation,
 ): SavedAnnotation {
-  if (!local || annotationStamp(remote) > annotationStamp(local)) return remote;
+  if (!local || annotationStamp(remote) > annotationStamp(local)) {
+    // Un servidor sin la columna color (antes de la 036) devuelve la fila
+    // sin tono: no borrar el que el lector eligió en este dispositivo.
+    return remote.color == null && local?.color ? { ...remote, color: local.color } : remote;
+  }
   return local;
 }
 

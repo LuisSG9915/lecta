@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { withClient, getConnectionString, chunks, type WorkerEnv } from "./db";
+import { withClient, getConnectionString, chunks, type WorkerEnv, isMissingColumnError } from "./db";
 import { getSession } from "./session";
 import {
   isResetBlocked,
@@ -72,19 +72,23 @@ readingData.get("/api/annotations", async (context) => {
   }
   const order = since > 0 ? "synced_at ASC, id ASC" : afterId ? "id ASC" : "synced_at ASC, id ASC";
 
+  // color llega con la migración 036; sin la columna (42703) se lee sin ella.
+  const select = (withColor: boolean) =>
+    `SELECT book_hash AS "bookHash", id, kind, section_index AS "sectionIndex",
+            anchor, text, prefix, suffix, note,${withColor ? " color," : ""}
+            created_at AS "createdAt", updated_at AS "updatedAt",
+            synced_at AS "syncedAt", deleted
+     FROM lecta_user_annotations
+     WHERE ${filters.join(" AND ")}
+     ORDER BY ${order}
+     LIMIT ${LIMIT}`;
   const rows = await withClient(context.env, (client) =>
     client
-      .query(
-        `SELECT book_hash AS "bookHash", id, kind, section_index AS "sectionIndex",
-                anchor, text, prefix, suffix, note,
-                created_at AS "createdAt", updated_at AS "updatedAt",
-                synced_at AS "syncedAt", deleted
-         FROM lecta_user_annotations
-         WHERE ${filters.join(" AND ")}
-         ORDER BY ${order}
-         LIMIT ${LIMIT}`,
-        params,
-      )
+      .query(select(true), params)
+      .catch((err) => {
+        if (!isMissingColumnError(err)) throw err;
+        return client.query(select(false), params);
+      })
       .then((result) => result.rows),
   );
   if (rows === undefined)
@@ -102,6 +106,7 @@ readingData.get("/api/annotations", async (context) => {
     annotations: rows.map((row) => ({
       ...row,
       key: `${row.bookHash}:${row.id}`,
+      color: row.color ?? undefined,
       sectionIndex: Number(row.sectionIndex),
       createdAt: Number(row.createdAt),
       updatedAt: Number(row.updatedAt),
@@ -140,16 +145,17 @@ readingData.put("/api/annotations", async (context) => {
 
   const resetAck = readResetAck(context);
   const upserted = await withResetGuard(context.env, resetAck, session.user.id, async (client) => {
-    let total = 0;
-    for (const chunk of chunks(annotations)) {
-      const result = await client.query(
+    // color llega con la migración 036. Sin la columna (42703) el error
+    // envenenaría la transacción: SAVEPOINT y se repite sin ella.
+    const upsert = (withColor: boolean, chunk: unknown[]) =>
+      client.query(
       `INSERT INTO lecta_user_annotations
-         (user_id, book_hash, id, kind, section_index, anchor, text, prefix, suffix, note, created_at, updated_at, deleted, synced_at)
+         (user_id, book_hash, id, kind, section_index, anchor, text, prefix, suffix, note,${withColor ? " color," : ""} created_at, updated_at, deleted, synced_at)
        SELECT $1,
               j.value ->> 'bookHash', j.value ->> 'id', j.value ->> 'kind',
               (j.value ->> 'sectionIndex')::int8, j.value ->> 'anchor',
               j.value ->> 'text', j.value ->> 'prefix', j.value ->> 'suffix',
-              j.value ->> 'note',
+              j.value ->> 'note',${withColor ? " j.value ->> 'color'," : ""}
               (j.value ->> 'createdAt')::int8, (j.value ->> 'updatedAt')::int8,
               COALESCE((j.value ->> 'deleted')::bool, false),
               $3::int8
@@ -157,12 +163,27 @@ readingData.put("/api/annotations", async (context) => {
        ON CONFLICT (user_id, book_hash, id) DO UPDATE SET
          kind = excluded.kind, section_index = excluded.section_index,
          anchor = excluded.anchor, text = excluded.text,
-         prefix = excluded.prefix, suffix = excluded.suffix, note = excluded.note,
+         prefix = excluded.prefix, suffix = excluded.suffix, note = excluded.note,${withColor ? " color = excluded.color," : ""}
          updated_at = excluded.updated_at, deleted = excluded.deleted,
          synced_at = excluded.synced_at
        WHERE lecta_user_annotations.updated_at <= excluded.updated_at`,
       [session.user.id, JSON.stringify(chunk), serverNow],
       );
+    let total = 0;
+    let withColor = true;
+    for (const chunk of chunks(annotations)) {
+      let result;
+      if (withColor) {
+        await client.query("SAVEPOINT lecta_annotation_color");
+        try {
+          result = await upsert(true, chunk);
+        } catch (err) {
+          if (!isMissingColumnError(err)) throw err;
+          await client.query("ROLLBACK TO SAVEPOINT lecta_annotation_color");
+          withColor = false;
+        }
+      }
+      if (!result) result = await upsert(false, chunk);
       total += result.rowCount ?? 0;
     }
     return total;

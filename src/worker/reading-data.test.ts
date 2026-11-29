@@ -116,6 +116,76 @@ describe("GET /api/annotations — cursor compuesto", () => {
   });
 });
 
+describe("anotaciones con tono (036)", () => {
+  const passage = {
+    bookHash: "book-1",
+    id: "ann-1",
+    kind: "passage",
+    sectionIndex: 0,
+    text: "Texto",
+    color: "salvia",
+    createdAt: 1,
+    updatedAt: 2,
+  };
+
+  it("PUT guarda el tono y GET lo devuelve", async () => {
+    await app.request("/api/annotations", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ annotations: [passage] }),
+    });
+    const upsert = queryMock.mock.calls.find((c) => String(c[0]).includes("INSERT INTO lecta_user_annotations"));
+    expect(String(upsert![0])).toContain("color = excluded.color");
+    expect(JSON.parse(String((upsert![1] as unknown[])[1]))[0].color).toBe("salvia");
+
+    queryMock.mockResolvedValueOnce({ rowCount: 1, rows: [{ ...passage, color: "salvia", syncedAt: 3, deleted: false }] });
+    const body = (await (await app.request("/api/annotations", {}, {})).json()) as {
+      annotations: { color?: string }[];
+    };
+    expect(body.annotations[0].color).toBe("salvia");
+  });
+
+  it("un tono desconocido no se guarda", async () => {
+    await app.request("/api/annotations", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ annotations: [{ ...passage, color: "rojo" }] }),
+    });
+    const upsert = queryMock.mock.calls.find((c) => String(c[0]).includes("INSERT INTO lecta_user_annotations"));
+    expect(JSON.parse(String((upsert![1] as unknown[])[1]))[0].color).toBeNull();
+  });
+
+  it("sin la columna (42703) GET y PUT siguen funcionando sin tono", async () => {
+    const missing = Object.assign(new Error("column color does not exist"), { code: "42703" });
+    queryMock.mockImplementation(async (sql: unknown) => {
+      const text = String(sql);
+      if (/\bcolor\b/.test(text)) throw missing;
+      if (text.includes("FROM lecta_account_state")) return { rowCount: 1, rows: [{ reset_at: "0" }] };
+      if (text.includes("INSERT INTO lecta_user_annotations")) return { rowCount: 1, rows: [] };
+      return { rowCount: 0, rows: [] };
+    });
+    try {
+      const put = await app.request("/api/annotations", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ annotations: [passage] }),
+      });
+      expect(put.status).toBe(200);
+      expect(queryMock.mock.calls.some((c) => String(c[0]).includes("ROLLBACK TO SAVEPOINT lecta_annotation_color"))).toBe(true);
+      expect(((await put.json()) as { upserted: number }).upserted).toBe(1);
+      const get = await app.request("/api/annotations", {}, {});
+      expect(get.status).toBe(200);
+    } finally {
+      queryMock.mockReset();
+      queryMock.mockImplementation(async (sql: unknown) =>
+        String(sql).includes("FROM lecta_account_state")
+          ? { rowCount: 1, rows: [{ reset_at: "0" }] }
+          : { rowCount: 0, rows: [] },
+      );
+    }
+  });
+});
+
 describe("GET /api/positions — cursor compuesto", () => {
   it("combina synced_at y book_hash y expone nextAfterBookHash", async () => {
     queryMock.mockResolvedValueOnce({
@@ -286,6 +356,7 @@ describe("PUT endpoints — validación, autenticación y resolución de conflic
       .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // BEGIN
       .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // SAVEPOINT
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ reset_at: "0" }] }) // SELECT FOR UPDATE del sello
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // SAVEPOINT del color
       .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // upsert
     const res = await app.request("/api/annotations", {
       method: "PUT",
@@ -309,7 +380,7 @@ describe("PUT endpoints — validación, autenticación y resolución de conflic
     expect(body.ok).toBe(true);
     expect(body.upserted).toBe(1);
 
-    const [sql, params] = queryMock.mock.calls[3] as [string, unknown[]];
+    const [sql, params] = queryMock.mock.calls[4] as [string, unknown[]];
     expect(sql).toContain("INSERT INTO lecta_user_annotations");
     expect(sql).toContain("WHERE lecta_user_annotations.updated_at <= excluded.updated_at");
     expect(params[0]).toBe("u1");
