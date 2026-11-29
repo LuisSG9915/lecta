@@ -73,6 +73,7 @@ const CoatChoice = lazy(() => import("./CoatChoice"));
 const Sheet = lazy(() => import("./Sheet"));
 const ArticleImportSheet = lazy(() => import("./ArticleImportSheet"));
 const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
+const OfflineKitSheet = lazy(() => import("./OfflineKitSheet"));
 import type { ArticleImportMeta } from "./ArticleImportSheet";
 import { hasLectaPlus } from "../../shared/plan";
 import { needsCoatChoice, useUserPlan } from "../lib/account-plan";
@@ -160,7 +161,7 @@ export type ShelfProps = {
   // el hash del libro guardado (GutenbergSearch lo usa para «Abrir»).
   onGetCatalogBook?: (item: CatalogBook) => Promise<unknown> | void;
   // Descarga un libro remoto a IndexedDB sin necesidad de abrirlo
-  onDownloadBook?: (item: ShelfItem) => Promise<void> | void;
+  onDownloadBook?: (item: ShelfItem) => Promise<boolean | void> | void;
   // Hash del libro que se está descargando actualmente
   downloadingHash?: string | null;
   // Sube cuando la sincronización trae intervalos nuevos: la meta de
@@ -300,6 +301,7 @@ export default function Shelf({
   const [shieldUsedYesterday, setShieldUsedYesterday] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [optionsBook, setOptionsBook] = useState<ShelfItem | null>(null);
+  const [offlineKitOpen, setOfflineKitOpen] = useState(false);
   // Colofón de un libro terminado, desde sus opciones.
   const [colophonBook, setColophonBook] = useState<ShelfItem | null>(null);
   // Género elegido en los chips al compartir: se siembra con el
@@ -1790,6 +1792,16 @@ export default function Shelf({
                   </button>
                 </li>
               ) : null}
+              <li>
+                <button
+                  type="button"
+                  className="add-slot"
+                  onClick={() => setOfflineKitOpen(true)}
+                >
+                  <Icon name="download" size={16} />
+                  <span>Preparar para leer sin conexión</span>
+                </button>
+              </li>
             </ul>
           </section>
 
@@ -2146,6 +2158,34 @@ export default function Shelf({
                 </div>
               ) : undefined
             }
+          />
+        </Suspense>
+      ) : null}
+
+      {offlineKitOpen ? (
+        <Suspense fallback={null}>
+          <OfflineKitSheet
+            books={library
+              .filter((item) => {
+                if (item.mediaKind) return false;
+                const progress = progressOf(positionByHash.get(item.hash), item.sectionCount);
+                return progress > 0 && progress < 0.99;
+              })
+              .map((item) => ({
+                hash: item.hash,
+                title: displayTitle(item.name, item.title),
+                language: item.language,
+                remoteOnly: Boolean(item.remoteOnly),
+                downloadable:
+                  !item.paperOnly &&
+                  item.hasFile !== false &&
+                  hasLectaPlus(userPlan?.plan),
+              }))}
+            onDownloadBook={(hash) => {
+              const item = library.find((entry) => entry.hash === hash);
+              return item && onDownloadBook ? onDownloadBook(item) : false;
+            }}
+            onClose={() => setOfflineKitOpen(false)}
           />
         </Suspense>
       ) : null}

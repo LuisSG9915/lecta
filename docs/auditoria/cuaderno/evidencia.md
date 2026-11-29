@@ -1,6 +1,6 @@
 # Auditoría del Cuaderno — estudio antes que prueba
 
-Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T10:16:51.916Z. Commit: `796a35408173`.
+Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T10:23:14.514Z. Commit: `1c3bea6c4800`.
 
 ## La queja, en palabras del usuario
 

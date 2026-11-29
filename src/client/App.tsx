@@ -2752,7 +2752,7 @@ export default function App() {
                     onLibraryChange={() => void refreshLibrary()}
                     onBooksChange={() => void refreshLibrary()}
                     onGetCatalogBook={getCatalogBook}
-                    onDownloadBook={(item) => void openRemoteBook(item, false)}
+                    onDownloadBook={(item) => openRemoteBook(item, false)}
                     downloadingHash={downloadingHash}
                     activityVersion={activityVersion}
                     dbUserId={dbUserId}
