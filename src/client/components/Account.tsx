@@ -9,8 +9,6 @@ import { accountFetch } from "../lib/account-fetch";
 import { PENDING_DELETE_KEY, clearSyncCursors } from "../lib/account-cleanup";
 import {
   captureDbScope,
-  listKnowledge,
-  listSavedWords,
   loadSessionValue,
   saveSessionValue,
   type DbScope,
@@ -35,13 +33,12 @@ import {
   type CompanionMotion,
   type ReadingPresence,
 } from "../../shared/companion-data";
-import { isCredibleKnowledge } from "../lib/knowledge";
+import { inputsForCoverage, levelThetaOf } from "../lib/coverage";
 import {
   languageCalibrationStatus,
   type CalibrationWord,
 } from "../lib/calibration";
 import { getCalibrationBankByLang } from "../../shared/calibration-bank";
-import { loadUserLanguageProfile } from "../lib/profile-models";
 import { catLevelLabel } from "../lib/vocab-level";
 import { languageName } from "../lib/epub";
 import { KindleAppearancePanel } from "./KindleAppearancePanel";
@@ -108,26 +105,16 @@ async function loadVocabSummary(
   language: string,
   scope: DbScope,
 ): Promise<VocabSummary> {
-  const [allRows, savedWords] = await Promise.all([
-    listKnowledge(language, scope).catch(() => []),
-    listSavedWords(language, scope).catch(() => []),
-  ]);
-  const savedLemmas = new Set<string>();
-  for (const word of savedWords)
-    for (const term of [word.form, word.lemma])
-      if (term) savedLemmas.add(term.toLowerCase());
-  const rows = allRows.filter((row) =>
-    isCredibleKnowledge(row, savedLemmas),
-  );
-  if (!rows.length) {
+  // El mismo nivel que las marcas, la cobertura, la preparación y Explora:
+  // el umbral de la evidencia creíble (θ = 4 − umbral). Sin evidencia no
+  // se presume un nivel.
+  const inputs = await inputsForCoverage(language, scope).catch(() => null);
+  if (!inputs || inputs.evidenceCount === 0) {
     return { evidenceCount: 0, levelLabel: null };
   }
-  // Mismo nivel que usan la preparación, Explora y Camino (θ por idioma),
-  // no el umbral zipf de la evidencia: antes Cuenta decía otro nivel.
-  const theta = loadUserLanguageProfile().thetaByLang?.[language];
   return {
-    evidenceCount: rows.length,
-    levelLabel: typeof theta === "number" && Number.isFinite(theta) ? catLevelLabel(theta) : null,
+    evidenceCount: inputs.evidenceCount,
+    levelLabel: catLevelLabel(levelThetaOf(inputs.threshold)),
   };
 }
 
@@ -141,18 +128,13 @@ function vocabStatusView(
   summary: VocabSummary | null,
 ): { text: string; action: "Calibrar" | "Recalibrar" } {
   const status = languageCalibrationStatus(lang);
-  const theta = loadUserLanguageProfile().thetaByLang?.[lang];
-  const thetaLabel =
-    typeof theta === "number" && Number.isFinite(theta)
-      ? catLevelLabel(theta)
-      : null;
   const evidenceCount = summary?.evidenceCount ?? 0;
   const evidenceSuffix = evidenceCount
     ? ` · ${evidenceCount} palabras registradas`
     : "";
 
   if (status === "calibrated") {
-    const level = thetaLabel ?? summary?.levelLabel;
+    const level = summary?.levelLabel;
     return {
       text: `Calibrado${level ? ` · Nivel estimado: ${level}` : ""}${evidenceSuffix}`,
       action: "Recalibrar",

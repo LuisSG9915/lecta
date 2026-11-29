@@ -154,7 +154,7 @@ describe("Account componente Tú y Login", () => {
     expect(host.textContent).toContain("El gato del Herbario");
   });
 
-  it("el nivel de Cuenta sale de θ, el mismo que usan preparación y Explora", async () => {
+  it("el nivel de Cuenta sale del umbral de la evidencia, no de θ guardado en el dispositivo", async () => {
     const idb = await import("../lib/idb");
     vi.mocked(idb.listKnowledge).mockImplementation(async (lang?: string) =>
       lang === "es"
@@ -163,7 +163,8 @@ describe("Account componente Tú y Login", () => {
     );
     localStorage.setItem(
       "lecta:user_language_profile:v1",
-      JSON.stringify({ thetaByLang: { es: 1.5, en: 0 } }),
+      // θ local muy bajo: si Cuenta lo leyera diría «en desarrollo».
+      JSON.stringify({ thetaByLang: { es: -2, en: 0 } }),
     );
     try {
       render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
