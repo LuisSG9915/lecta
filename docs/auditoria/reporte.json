@@ -1,9 +1,9 @@
 {
   "tool": "audit-investigacion",
   "version": 1,
-  "generatedAt": "2026-11-29T00:04:29.184Z",
+  "generatedAt": "2026-11-29T00:13:12.259Z",
   "root": "/Users/luis/Desarrollos Devin/lecta",
-  "commit": "34be8571b70567b845f41cacad71b880c98a28ff",
+  "commit": "856ab65e3ebd5cc679c41112f8f71ae16bfbf09e",
   "doc": "docs/estrategia-aprendizaje-2026-10-24.md",
   "registry": "docs/auditoria/claims.json",
   "online": false,
@@ -889,10 +889,10 @@
         {
           "kind": "code-anchor",
           "status": "PASS",
-          "detail": "src/client/hooks/useReviewSession.ts:713 coincide con /await grade\\(item, wrongs/",
+          "detail": "src/client/hooks/useReviewSession.ts:716 coincide con /await grade\\(item, wrongs/",
           "observed": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 713,
+            "line": 716,
             "text": "const saved = await grade(item, wrongs ? EXERCISE_RATING.wrong : EXERCISE_RATING.correct);"
           }
         },
@@ -1260,10 +1260,10 @@
         {
           "kind": "code-anchor",
           "status": "PASS",
-          "detail": "src/client/hooks/useReviewSession.ts:452 coincide con /const startRetentionCheck30d/",
+          "detail": "src/client/hooks/useReviewSession.ts:451 coincide con /const startRetentionCheck30d/",
           "observed": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 452,
+            "line": 451,
             "text": "const startRetentionCheck30d = () => {"
           }
         },
@@ -1280,10 +1280,10 @@
         {
           "kind": "code-anchor",
           "status": "PASS",
-          "detail": "src/client/lib/notebook-model.ts:218 coincide con /const RETENTION_CHECK_MIN_AGE_DAYS = 30/",
+          "detail": "src/client/lib/notebook-model.ts:220 coincide con /const RETENTION_CHECK_MIN_AGE_DAYS = 30/",
           "observed": {
             "file": "src/client/lib/notebook-model.ts",
-            "line": 218,
+            "line": 220,
             "text": "export const RETENTION_CHECK_MIN_AGE_DAYS = 30;"
           }
         },
