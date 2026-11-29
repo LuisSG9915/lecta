@@ -2608,8 +2608,11 @@
   aspect-ratio: 2 / 3;
 }
 
+/* `backwards`, no `both`: una animación de transform que se queda «llena»
+   hace de .shelf el bloque contenedor de lo fijo, y las hojas (Dialog) se
+   centraban en la estantería entera en vez de en la ventana. */
 .shelf-enter {
-  animation: shelf-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: shelf-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes skeleton-shimmer {
