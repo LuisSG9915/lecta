@@ -25,7 +25,23 @@ export default function CarneSheet({
           Cerrar
         </button>
       </div>
-      <ReaderCard plan={plan} />
+      {plan ? (
+        <ReaderCard plan={plan} />
+      ) : (
+        <section className="reader-card" aria-label="Carné de Lector">
+          <p className="eyebrow">Carné de Lector</p>
+          <strong className="reader-card__state">Lecta+</strong>
+          <p className="reader-card__detail">
+            Crea tu cuenta gratis o inicia sesión para guardar tus libros, sincronizar tu
+            vocabulario y probar Lecta+ 14 días sin tarjeta.
+          </p>
+          <div className="reader-card__actions">
+            <a className="btn btn--primary" href="/?carne=1">
+              Crear cuenta o iniciar sesión
+            </a>
+          </div>
+        </section>
+      )}
     </Sheet>
   );
 }

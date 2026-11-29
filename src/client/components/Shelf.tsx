@@ -3,6 +3,7 @@ import {
   captureDbScope,
   loadShelfBootstrap,
   loadSessionValue,
+  saveSessionValue,
   listStoredBooks,
   updateBookMeta,
   type SavedBookPosition,
@@ -30,6 +31,9 @@ import { catMotionReduced } from "../lib/cat-motion";
 import { relativeDay } from "../lib/relative-time";
 import {
   parseReadingGoal,
+  READING_GOAL_KEY,
+  reconcileReadingGoal,
+  serializeGoal,
   weeklyGoalProgress,
   type WeeklyGoalProgress,
 } from "../lib/reading-goal";
@@ -450,7 +454,17 @@ export default function Shelf({
         // La meta semanal se deriva de los intervalos (locales + los
         // que llegaron por sync); «readingDays» sigue siendo solo el
         // registro histórico de los puntos de arriba.
-        const goal = parseReadingGoal(rawGoal);
+        const parsedGoal = parseReadingGoal(rawGoal);
+        let goal = parsedGoal;
+        if (parsedGoal) {
+          const reconciled = reconcileReadingGoal(parsedGoal, intervalList, now, tz);
+          if (reconciled.changed) {
+            goal = reconciled.goal;
+            void saveSessionValue(READING_GOAL_KEY, serializeGoal(reconciled.goal), scope).catch(
+              () => {},
+            );
+          }
+        }
         // El aviso «Tu escudo cuidó tu progreso» solo si un escudo protegió ayer.
         const [gy, gm, gd] = dayKeyOf(now, tz).split("-").map(Number);
         setShieldUsedYesterday(
@@ -463,6 +477,7 @@ export default function Shelf({
                 now,
                 tz,
                 goal.daysPerWeek,
+                goal.dailyGoalMs,
               )
             : null,
         );

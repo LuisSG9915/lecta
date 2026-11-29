@@ -257,4 +257,28 @@ describe("Escudo de Ronroneo (Streak Shields)", () => {
     const goal = { ...parseReadingGoal(serializeReadingGoal(3))!, streakShields: 2, dailyGoalMs: 600_000, lastShieldGrantedDay: "2026-03-09" };
     expect(parseReadingGoal(serializeGoal(goal))).toEqual(goal);
   });
+
+  it("grantShieldForStreak no pierde un tramo de 3 días si se abre días después", () => {
+    const goal = parseReadingGoal(serializeReadingGoal(3))!;
+    // Leyó lun-mar-mié (09-11) y abre el viernes 13 (ayer = jue 12).
+    const monToWed = new Set(["2026-03-09", "2026-03-10", "2026-03-11"]);
+    const granted = grantShieldForStreak(goal, monToWed, "2026-03-12");
+    expect(granted.streakShields).toBe(1);
+    expect(granted.lastShieldGrantedDay).toBe("2026-03-11");
+  });
+
+  it("weeklyGoalProgress cuenta días con eventos puntuales de Kindle (startedAt === endedAt)", () => {
+    const monNoon = Date.UTC(2026, 2, 9, 18, 0, 0);
+    const tueNoon = Date.UTC(2026, 2, 10, 18, 0, 0);
+    const progress = weeklyGoalProgress(
+      [
+        { startedAt: monNoon, endedAt: monNoon },
+        { startedAt: tueNoon, endedAt: tueNoon },
+      ],
+      tueNoon,
+      "UTC",
+      3,
+    );
+    expect(progress.readDays).toBe(2);
+  });
 });

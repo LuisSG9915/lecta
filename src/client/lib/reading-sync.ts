@@ -24,6 +24,7 @@ import {
 } from "./idb";
 export { getBookData };
 import { accountFetch } from "./account-fetch";
+import { mergeAnnotation } from "./annotations";
 import {
   advanceSyncCompoundCursor,
   advanceSyncCursor,
@@ -275,7 +276,7 @@ export async function syncAnnotations(scope?: DbScope) {
     if (s > maxUpdated) maxUpdated = s;
     const existing = localByKey.get(item.key);
     if (!existing || s > annotationStamp(existing)) {
-      await putAnnotation(item, bound);
+      await putAnnotation(mergeAnnotation(existing, item), bound);
       pulled += 1;
     }
   }

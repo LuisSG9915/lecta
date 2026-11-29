@@ -119,13 +119,7 @@ export async function inputsForCoverage(
   const storedAdjust = Number(
     await loadSessionValue(PROFILE_ADJUST_KEY, scope).catch(() => null),
   );
-  // El mismo punto de partida que el lector y Cuenta: nativos
-  // arrancan de 2.0 en su lengua y de 3.0 en otra — la insignia
-  // usaba siempre 3.0 y pintaba un nivel distinto del del lector.
-  const baseThreshold =
-    readerProfileFor(loadNativeLanguage(), language) === "native"
-      ? DEFAULT_THRESHOLD_NATIVE
-      : DEFAULT_THRESHOLD_LEARNER;
+  const baseThreshold = baseThresholdFor(language);
   const profile = estimateProfile(
     evidence,
     Number.isFinite(storedAdjust) ? storedAdjust : 0,
@@ -234,12 +228,36 @@ export function levelThetaOf(threshold: number): number {
   return 4 - threshold;
 }
 
+const SEEDED_LEVEL_THRESHOLD_KEY = "lecta:seeded_level_threshold:v1";
+
+function readSeededThreshold(language: string): number | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(SEEDED_LEVEL_THRESHOLD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const norm = coverageLanguageOf(language);
+    const val = parsed?.[norm];
+    return typeof val === "number" && Number.isFinite(val) && val >= 1.0 && val <= 4.5
+      ? val
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// Punto de partida sin evidencia: respeta la semilla de /nivel (?nivel=)
+// si el lector llegó desde ahí; si no, nativo 2.0 y segunda lengua 3.0.
+export function baseThresholdFor(language: string): number {
+  const seeded = readSeededThreshold(language);
+  if (seeded !== null) return seeded;
+  return readerProfileFor(loadNativeLanguage(), coverageLanguageOf(language)) === "native"
+    ? DEFAULT_THRESHOLD_NATIVE
+    : DEFAULT_THRESHOLD_LEARNER;
+}
+
 // Nivel de partida sin evidencia: el umbral base del lector (nativo 2.0,
-// segunda lengua 3.0), el mismo que usa estimateProfile.
+// segunda lengua 3.0, o la semilla de /nivel), el mismo que usa estimateProfile.
 export function defaultLevelTheta(language: string): number {
-  return levelThetaOf(
-    readerProfileFor(loadNativeLanguage(), coverageLanguageOf(language)) === "native"
-      ? DEFAULT_THRESHOLD_NATIVE
-      : DEFAULT_THRESHOLD_LEARNER,
-  );
+  return levelThetaOf(baseThresholdFor(language));
 }

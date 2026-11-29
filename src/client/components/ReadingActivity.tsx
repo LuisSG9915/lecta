@@ -30,8 +30,7 @@ import {
   type DayFocus,
 } from "../lib/focus-telemetry";
 import {
-  evaluateStreakProtection,
-  grantShieldForStreak,
+  reconcileReadingGoal,
   serializeGoal,
   MAX_STREAK_SHIELDS,
   parseReadingGoal,
@@ -101,24 +100,10 @@ export default function ReadingActivity({
         const parsedGoal = parseReadingGoal(rawGoal);
         let activeGoal = parsedGoal;
         if (parsedGoal) {
-          const readDays = new Set(
-            timeByDay(list, timeZone)
-              .filter((d) => d.ms >= 60_000)
-              .map((d) => d.dayKey),
-          );
-          const today = dayKeyOf(Date.now(), timeZone);
-          const [y, m, d] = today.split("-").map(Number);
-          const yesterday = dayKeyOf(Date.UTC(y, m - 1, d - 1, 12), timeZone);
-          const { updatedGoal, protectedYesterday, catMessage } = evaluateStreakProtection(
-            parsedGoal,
-            readDays,
-            today,
-            yesterday,
-          );
+          const { goal: nextGoal, changed, protectedYesterday, catMessage } =
+            reconcileReadingGoal(parsedGoal, list, Date.now(), timeZone);
           if (protectedYesterday && catMessage) setShieldMsg(catMessage);
-          // Tres días seguidos cerrados ayer recargan un escudo (una vez por tramo).
-          const nextGoal = grantShieldForStreak(updatedGoal ?? parsedGoal, readDays, yesterday);
-          if (nextGoal !== parsedGoal) {
+          if (changed) {
             activeGoal = nextGoal;
             // serializeGoal guarda la meta entera: antes se perdía la meta diaria.
             void saveSessionValue(READING_GOAL_KEY, serializeGoal(nextGoal), scope);

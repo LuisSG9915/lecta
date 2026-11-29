@@ -163,7 +163,7 @@ readingData.put("/api/annotations", async (context) => {
        ON CONFLICT (user_id, book_hash, id) DO UPDATE SET
          kind = excluded.kind, section_index = excluded.section_index,
          anchor = excluded.anchor, text = excluded.text,
-         prefix = excluded.prefix, suffix = excluded.suffix, note = excluded.note,${withColor ? " color = excluded.color," : ""}
+         prefix = excluded.prefix, suffix = excluded.suffix, note = excluded.note,${withColor ? " color = COALESCE(excluded.color, lecta_user_annotations.color)," : ""}
          updated_at = excluded.updated_at, deleted = excluded.deleted,
          synced_at = excluded.synced_at
        WHERE lecta_user_annotations.updated_at <= excluded.updated_at`,

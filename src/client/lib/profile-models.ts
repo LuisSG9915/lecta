@@ -545,6 +545,8 @@ export function recordChapterCompleted(lang = "es"): UserLanguageProfile {
   return updated;
 }
 
+export const SEEDED_LEVEL_THRESHOLD_KEY = "lecta:seeded_level_threshold:v1";
+
 const INITIAL_LEVEL_THETA_MAP: Record<string, number> = {
   beginner: -0.5,
   principiante: -0.5,
@@ -552,6 +554,18 @@ const INITIAL_LEVEL_THETA_MAP: Record<string, number> = {
   intermedio: 0.35,
   advanced: 1.15,
   avanzado: 1.15,
+};
+
+// Umbrales equivalentes en la escala única (θ = 4 − umbral):
+// beginner → 3.5 (θ 0.5, developing), intermediate → 3.0 (θ 1.0, medium),
+// advanced → 2.1 (θ 1.9, broad).
+const INITIAL_LEVEL_THRESHOLD_MAP: Record<string, number> = {
+  beginner: 3.5,
+  principiante: 3.5,
+  intermediate: 3.0,
+  intermedio: 3.0,
+  advanced: 2.1,
+  avanzado: 2.1,
 };
 
 /**
@@ -566,6 +580,7 @@ export function seedInitialLevelFromParam(
   const key = rawLevel.trim().toLowerCase();
   if (!Object.prototype.hasOwnProperty.call(INITIAL_LEVEL_THETA_MAP, key)) return false;
   const seededTheta = INITIAL_LEVEL_THETA_MAP[key]!;
+  const seededThreshold = INITIAL_LEVEL_THRESHOLD_MAP[key]!;
   const normLang = lang.slice(0, 2).toLowerCase() || "en";
   const profile = loadUserLanguageProfile();
   const prevChapters = profile.chaptersCompletedByLang[normLang] ?? 0;
@@ -585,5 +600,16 @@ export function seedInitialLevelFromParam(
       [normLang]: 0.85,
     },
   });
+  try {
+    const raw = localStorage.getItem(SEEDED_LEVEL_THRESHOLD_KEY);
+    const existing = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const next =
+      existing && typeof existing === "object" && !Array.isArray(existing)
+        ? { ...existing, [normLang]: seededThreshold }
+        : { [normLang]: seededThreshold };
+    localStorage.setItem(SEEDED_LEVEL_THRESHOLD_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
   return true;
 }

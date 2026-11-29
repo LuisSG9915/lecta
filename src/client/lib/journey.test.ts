@@ -21,6 +21,7 @@ import {
   LITERARY_RANKS,
   computeLanguageLexicalGrowth,
   normalizeThetaScore,
+  normalizeLevelThetaScore,
   lexicalGrowthStage,
   type ReadingGoal,
 } from "./journey";
@@ -307,16 +308,20 @@ describe("Evolución Léxica por Idioma (θ_{u,L}) - Espejo de Progreso Cognitiv
     expect(stageMaster.stageSubtitle).toBeTruthy();
   });
 
-  it("el nivel del umbral (levelThetaByLang) manda sobre θ del dispositivo", () => {
+  it("el nivel del umbral (levelThetaByLang) manda sobre θ del dispositivo y usa la escala calibrada", () => {
     const growth = computeLanguageLexicalGrowth({
       profile: { thetaByLang: { es: -1.5, en: 0 }, chaptersCompletedByLang: { es: 1, en: 0 } },
       knownWords: [{ language: "es", lemma: "vislumbrar", known: true, source: "passive_frontier" }],
-      books: [{ language: "es" }],
+      books: [{ language: "es" }, { language: "en" }],
       levelThetaByLang: { es: 2.0, en: 1.0 },
     });
-    expect(growth).toHaveLength(1);
+    expect(growth).toHaveLength(2);
     expect(growth[0].currentTheta).toBe(2.0);
-    expect(growth[0].normalizedLevel).toBe(normalizeThetaScore(2.0));
+    expect(growth[0].normalizedLevel).toBe(normalizeLevelThetaScore(2.0));
+    expect(growth[0].stageTitle).toBe("Horizonte literario");
+    expect(growth[1].currentTheta).toBe(1.0);
+    expect(growth[1].normalizedLevel).toBe(normalizeLevelThetaScore(1.0));
+    expect(growth[1].stageTitle).toBe("Lectura fluida");
   });
 
   it("mantiene la separación correcta entre español e inglés", () => {

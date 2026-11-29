@@ -3,7 +3,11 @@
 // sale en el respaldo como el resto de claves de sesión; no viaja al
 // servidor — es una preferencia de este dispositivo.
 
-import { dayKeyOf, timeByDay, type TimeInterval } from "./reading-activity";
+import {
+  activeDayKeysFromIntervals,
+  dayKeyOf,
+  type TimeInterval,
+} from "./reading-activity";
 
 export const READING_GOAL_KEY = "readingGoal:v1";
 
@@ -133,10 +137,9 @@ const shiftDayKey = (dayKey: string, days: number): string => {
 };
 
 /**
- * Recarga un escudo cuando ayer cerró 3 días seguidos de lectura (lo que
- * promete «Completa 3 días seguidos de lectura para recargar un escudo»).
- * Un tramo premia una sola vez: el siguiente tiene que empezar después del
- * último día premiado. Solo cuenta días ya cerrados (hasta ayer).
+ * Recarga un escudo por cada tramo cerrado de 3 días seguidos de lectura
+ * posterior al último premio (no se pierde si el usuario abre la app días
+ * después). Solo cuenta días ya cerrados (hasta ayer).
  */
 export function grantShieldForStreak(
   goal: ReadingGoal,
@@ -144,12 +147,58 @@ export function grantShieldForStreak(
   yesterdayKey: string,
   now = Date.now(),
 ): ReadingGoal {
-  const run = [yesterdayKey, shiftDayKey(yesterdayKey, -1), shiftDayKey(yesterdayKey, -2)];
-  if (!run.every((day) => readDaysSet.has(day))) return goal;
-  const lastGrant = goal.lastShieldGrantedDay ?? null;
-  if (lastGrant && lastGrant >= run[2]) return goal;
   if ((goal.streakShields ?? 0) >= MAX_STREAK_SHIELDS) return goal;
-  return { ...grantStreakShield(goal, 1, now), lastShieldGrantedDay: yesterdayKey };
+  const lastGrant = goal.lastShieldGrantedDay ?? null;
+  const closedDays = [...readDaysSet]
+    .filter((day) => day <= yesterdayKey && (!lastGrant || day > lastGrant))
+    .sort();
+  let nextGoal = goal;
+  let streak = 0;
+  let prevDay: string | null = null;
+  for (const day of closedDays) {
+    streak = prevDay && shiftDayKey(prevDay, 1) === day ? streak + 1 : 1;
+    prevDay = day;
+    if (streak >= 3) {
+      nextGoal = { ...grantStreakShield(nextGoal, 1, now), lastShieldGrantedDay: day };
+      streak = 0;
+      if ((nextGoal.streakShields ?? 0) >= MAX_STREAK_SHIELDS) break;
+    }
+  }
+  return nextGoal;
+}
+
+/**
+ * Evalúa protección de ayer y recarga de escudos con la misma regla en
+ * cualquier vista (Estantería o Actividad), incluyendo días activos de Kindle.
+ */
+export function reconcileReadingGoal(
+  goal: ReadingGoal,
+  intervals: TimeInterval[],
+  now: number,
+  timeZone: string,
+): {
+  goal: ReadingGoal;
+  changed: boolean;
+  protectedYesterday: boolean;
+  catMessage: string | null;
+} {
+  const threshold = goal.dailyGoalMs && goal.dailyGoalMs > 0 ? goal.dailyGoalMs : DAY_GOAL_MS;
+  const readDays = activeDayKeysFromIntervals(intervals, timeZone, threshold);
+  const today = dayKeyOf(now, timeZone);
+  const yesterday = shiftDayKey(today, -1);
+  const { updatedGoal, protectedYesterday, catMessage } = evaluateStreakProtection(
+    goal,
+    readDays,
+    today,
+    yesterday,
+  );
+  const nextGoal = grantShieldForStreak(updatedGoal ?? goal, readDays, yesterday, now);
+  return {
+    goal: nextGoal,
+    changed: nextGoal !== goal,
+    protectedYesterday,
+    catMessage,
+  };
 }
 
 /**
@@ -299,8 +348,7 @@ export function weeklyGoalProgress(
   const endKey = dayKeyFromUtc(Date.UTC(y, m - 1, d, 12) + 6 * 86_400_000);
   const counted = new Set<string>();
   const threshold = dailyGoalMs > 0 ? dailyGoalMs : DAY_GOAL_MS;
-  for (const { dayKey, ms } of timeByDay(intervals, timeZone)) {
-    if (ms < threshold) continue;
+  for (const dayKey of activeDayKeysFromIntervals(intervals, timeZone, threshold)) {
     // La comparación de claves ISO ordena fechas de calendario.
     if (dayKey < startKey || dayKey > todayKey) continue;
     counted.add(dayKey);

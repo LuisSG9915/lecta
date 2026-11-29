@@ -602,7 +602,9 @@ describe("App · cuenta obligatoria (tabla de decisión)", () => {
     // con el aviso de crear cuenta y recuerda el libro para reabrirlo al entrar.
     await act(async () => window.history.back());
     await waitWelcome();
-    expect(sessionStorage.getItem("lecta:resume-trial-book")).toBe("marianela");
+    expect(
+      JSON.parse(localStorage.getItem("lecta:resume-trial-book") ?? "{}").value,
+    ).toBe("marianela");
     expect(host.querySelector(".welcome")?.textContent).toContain(
       "seguir leyendo «Marianela»",
     );

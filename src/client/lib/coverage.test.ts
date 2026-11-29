@@ -372,4 +372,19 @@ describe("nivel único por idioma", () => {
     expect(defaultLevelTheta("es")).toBe(2);
     expect(defaultLevelTheta("en-US")).toBe(1);
   });
+
+  it("respeta la semilla de /nivel (?nivel=) en defaultLevelTheta", async () => {
+    const { defaultLevelTheta } = await import("./coverage");
+    const { seedInitialLevelFromParam, SEEDED_LEVEL_THRESHOLD_KEY } = await import(
+      "./profile-models"
+    );
+    localStorage.clear();
+    expect(seedInitialLevelFromParam("advanced", "en")).toBe(true);
+    expect(defaultLevelTheta("en")).toBeCloseTo(1.9, 5);
+    localStorage.removeItem(SEEDED_LEVEL_THRESHOLD_KEY);
+    localStorage.clear();
+    expect(seedInitialLevelFromParam("beginner", "en")).toBe(true);
+    expect(defaultLevelTheta("en")).toBeCloseTo(0.5, 5);
+    localStorage.clear();
+  });
 });

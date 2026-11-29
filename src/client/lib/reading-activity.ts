@@ -155,6 +155,31 @@ export function timeByDay(intervals: TimeInterval[], timeZone: string): DayTime[
     .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
 }
 
+// Días con actividad real: los que alcanzan minMs en intervalos medidos más
+// los días con eventos puntuales de Kindle (startedAt === endedAt), sin
+// fabricar duraciones en el servidor.
+export function activeDayKeysFromIntervals(
+  intervals: TimeInterval[],
+  timeZone: string,
+  minMs = 60_000,
+): Set<string> {
+  const days = new Set<string>();
+  for (const { dayKey, ms } of timeByDay(intervals, timeZone)) {
+    if (ms >= minMs) days.add(dayKey);
+  }
+  for (const item of intervals) {
+    if (
+      typeof item.startedAt === "number" &&
+      Number.isFinite(item.startedAt) &&
+      item.startedAt > 0 &&
+      item.endedAt === item.startedAt
+    ) {
+      days.add(dayKeyOf(item.startedAt, timeZone));
+    }
+  }
+  return days;
+}
+
 // Minutos por libro: los intervalos se unen por libro antes de sumar,
 // así dos pestañas abiertas en el mismo rato no cuentan doble.
 export function msByBook(intervals: SavedInterval[]): Map<string, number> {

@@ -14,6 +14,7 @@ vi.mock("../lib/idb", async (importOriginal) => {
   return {
     ...mod,
     captureDbScope: vi.fn(() => ({})),
+    saveSessionValue: vi.fn(async () => undefined),
     loadShelfBootstrap: vi.fn(async () => ({
       positions: [
         {
@@ -42,6 +43,14 @@ vi.mock("../lib/idb", async (importOriginal) => {
 
 vi.mock("../lib/reading-goal", () => ({
   parseReadingGoal: vi.fn(() => ({ version: 1, daysPerWeek: 5, updatedAt: 1 })),
+  READING_GOAL_KEY: "readingGoal:v1",
+  reconcileReadingGoal: vi.fn((goal: unknown) => ({
+    goal,
+    changed: false,
+    protectedYesterday: false,
+    catMessage: null,
+  })),
+  serializeGoal: vi.fn((goal: unknown) => JSON.stringify(goal)),
   weeklyGoalProgress: vi.fn(() => ({
     startKey: "2026-03-09",
     endKey: "2026-03-15",

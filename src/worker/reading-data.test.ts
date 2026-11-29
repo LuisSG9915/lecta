@@ -135,7 +135,9 @@ describe("anotaciones con tono (036)", () => {
       body: JSON.stringify({ annotations: [passage] }),
     });
     const upsert = queryMock.mock.calls.find((c) => String(c[0]).includes("INSERT INTO lecta_user_annotations"));
-    expect(String(upsert![0])).toContain("color = excluded.color");
+    expect(String(upsert![0])).toContain(
+      "color = COALESCE(excluded.color, lecta_user_annotations.color)",
+    );
     expect(JSON.parse(String((upsert![1] as unknown[])[1]))[0].color).toBe("salvia");
 
     queryMock.mockResolvedValueOnce({ rowCount: 1, rows: [{ ...passage, color: "salvia", syncedAt: 3, deleted: false }] });
@@ -626,5 +628,34 @@ describe("PUT /api/daily-summaries — telemetría diaria por dispositivo", () =
       body: JSON.stringify({ summaries: [row] }),
     });
     expect(res.status).toBe(503);
+  });
+});
+
+describe("PUT /api/annotations — preservación de color con COALESCE", () => {
+  it("no sobrescribe un tono existente con NULL si un cliente viejo omite color", async () => {
+    queryMock.mockResolvedValue({ rowCount: 1, rows: [] });
+    const res = await app.request("/api/annotations", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        annotations: [
+          {
+            id: "a1",
+            bookHash: "h1",
+            kind: "passage",
+            sectionIndex: 0,
+            text: "Cita",
+            createdAt: 1000,
+            updatedAt: 2000,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const upsertCall = queryMock.mock.calls.find(
+      (call) => typeof call[0] === "string" && call[0].includes("INSERT INTO lecta_user_annotations"),
+    );
+    expect(upsertCall).toBeDefined();
+    expect(upsertCall![0]).toContain("color = COALESCE(excluded.color, lecta_user_annotations.color)");
   });
 });

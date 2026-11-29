@@ -44,4 +44,13 @@ describe("CarneSheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
+
+  it("muestra una salida útil cuando no hay sesión o el plan aún no cargó (plan = null)", () => {
+    const onClose = vi.fn();
+    act(() => {
+      root.render(h(CarneSheet, { plan: null, onClose }));
+    });
+    expect(host.textContent).toContain("Carné de Lector");
+    expect(host.textContent).toContain("Crear cuenta o iniciar sesión");
+  });
 });

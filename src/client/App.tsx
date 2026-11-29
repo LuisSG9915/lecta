@@ -142,6 +142,63 @@ type BookSelection = BookFileSelection & {
 const LOCAL_ONLY_NOTICE_KEY = "lecta:local-only-notice:v1";
 const RESUME_TRIAL_BOOK_KEY = "lecta:resume-trial-book";
 const RESUME_ARTICLE_URL_KEY = "lecta:resume-article-url";
+const RESUME_TTL_MS = 2 * 60 * 60_000;
+
+// localStorage con TTL corto para sobrevivir al Magic Link en una pestaña nueva
+// (sessionStorage se pierde al abrir el correo), con respaldo de lectura en
+// sessionStorage por compatibilidad con sesiones previas.
+function saveResumeValue(key: string, value: string): void {
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ value, expiresAt: Date.now() + RESUME_TTL_MS }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readResumeValue(key: string): string | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { value?: unknown; expiresAt?: unknown };
+      if (
+        typeof parsed?.value === "string" &&
+        typeof parsed?.expiresAt === "number" &&
+        parsed.expiresAt > Date.now()
+      ) {
+        return parsed.value;
+      }
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function clearResumeValue(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
 /** true si aún no se mostró (sin storage no se muestra). */
 function localOnlyNoticePending(): boolean {
   try {
@@ -184,21 +241,13 @@ export default function App() {
     // ?abrir=<sha256>: enlace directo a un libro (correo de regreso).
     const abrir = params.get("abrir");
     // PWA share_target (?url= o ?text= con enlace HTTPS). Se guarda en
-    // sessionStorage para sobrevivir al magic link si el usuario no había iniciado sesión.
+    // localStorage con TTL corto para sobrevivir al magic link en otra pestaña.
     let sharedArticleUrl = extractSharedArticleUrl(params.get("url"), params.get("text"));
     const fromShareUrl = sharedArticleUrl !== null;
     if (sharedArticleUrl) {
-      try {
-        sessionStorage.setItem(RESUME_ARTICLE_URL_KEY, sharedArticleUrl);
-      } catch {
-        // ignore storage errors
-      }
+      saveResumeValue(RESUME_ARTICLE_URL_KEY, sharedArticleUrl);
     } else {
-      try {
-        sharedArticleUrl = sessionStorage.getItem(RESUME_ARTICLE_URL_KEY);
-      } catch {
-        // ignore storage errors
-      }
+      sharedArticleUrl = readResumeValue(RESUME_ARTICLE_URL_KEY);
     }
     if (gato) rememberStarterCoat(gato);
     rememberLandingSource(src);
@@ -1704,11 +1753,7 @@ export default function App() {
     if (book) trialBookSeen.current = true;
     else if (trialBookSeen.current) {
       if (trialBook?.id) {
-        try {
-          sessionStorage.setItem(RESUME_TRIAL_BOOK_KEY, trialBook.id);
-        } catch {
-          // Sin almacenamiento: vuelve a la estantería tras crear cuenta
-        }
+        saveResumeValue(RESUME_TRIAL_BOOK_KEY, trialBook.id);
       }
       setTrial("ended");
     }
@@ -2416,29 +2461,16 @@ export default function App() {
   useEffect(() => {
     if (!sessionUserId || !sessionDbReady || checkingLibrary || book) return;
     if (authLink.trial) {
-      try {
-        sessionStorage.removeItem(RESUME_TRIAL_BOOK_KEY);
-      } catch {
-        // Ignore
-      }
+      clearResumeValue(RESUME_TRIAL_BOOK_KEY);
       return;
     }
     if (authLink.openHash || trialResumeDone.current) return;
-    let resumeId: string | null;
-    try {
-      resumeId = sessionStorage.getItem(RESUME_TRIAL_BOOK_KEY);
-    } catch {
-      resumeId = null;
-    }
+    const resumeId = readResumeValue(RESUME_TRIAL_BOOK_KEY);
     if (!resumeId) return;
     const timer = setTimeout(() => {
       if (trialResumeDone.current) return;
       trialResumeDone.current = true;
-      try {
-        sessionStorage.removeItem(RESUME_TRIAL_BOOK_KEY);
-      } catch {
-        // Ignore
-      }
+      clearResumeValue(RESUME_TRIAL_BOOK_KEY);
       void resumePendingTrialBook(resumeId);
     }, 0);
     return () => clearTimeout(timer);
@@ -2672,11 +2704,7 @@ export default function App() {
                     initialArticleUrl={sharedArticleUrl}
                     onClearInitialArticleUrl={() => {
                       setSharedArticleUrl(null);
-                      try {
-                        sessionStorage.removeItem(RESUME_ARTICLE_URL_KEY);
-                      } catch {
-                        // ignore storage errors
-                      }
+                      clearResumeValue(RESUME_ARTICLE_URL_KEY);
                     }}
                     onLibraryChange={() => void refreshLibrary()}
                     onBooksChange={() => void refreshLibrary()}

@@ -456,6 +456,20 @@ export function normalizeThetaScore(theta: number): number {
 }
 
 /**
+ * Mapea θ de la escala única del umbral (θ = 4 − umbral) a 5–100 alineando
+ * los cortes de lexicalGrowthStage (40 / 65 / 85) con vocabLevelOf (0.75 / 1.75):
+ * así un lector nuevo arranca en «Lectura fluida» (en: 1.0 → 46) o
+ * «Horizonte literario» (es: 2.0 → 71) y reserva «Maestría léxica» (≥85)
+ * para evidencia real (θ ≥ 2.55).
+ */
+export function normalizeLevelThetaScore(theta: number): number {
+  if (typeof theta !== "number" || Number.isNaN(theta)) {
+    return 50;
+  }
+  return Math.round(Math.max(5, Math.min(100, 40 + (theta - 0.75) * 25)));
+}
+
+/**
  * Retorna las etiquetas editoriales y cálidas de la etapa de crecimiento léxico según el nivel normalizado.
  */
 export function lexicalGrowthStage(normalizedScore: number): {
@@ -576,9 +590,11 @@ export function computeLanguageLexicalGrowth(
   const langsToProcess: SupportedGrowthLang[] = hasEnActivity ? ["es", "en"] : ["es"];
 
   return langsToProcess.map((lang) => {
+    const usesUnifiedScale = levelThetaByLang[lang] !== undefined;
+    const scoreOf = usesUnifiedScale ? normalizeLevelThetaScore : normalizeThetaScore;
     const currentTheta =
       levelThetaByLang[lang] ?? getThetaForLanguage(effectiveProfile, lang, "es");
-    const normalizedLevel = normalizeThetaScore(currentTheta);
+    const normalizedLevel = scoreOf(currentTheta);
     const { stageTitle, stageSubtitle } = lexicalGrowthStage(normalizedLevel);
 
     const activeLemmas = new Set<string>();
@@ -638,14 +654,20 @@ export function computeLanguageLexicalGrowth(
         ? Math.round((passiveMasteredCount / totalMasteredCount) * 100)
         : 0;
 
-    const initialPrior = lang === "es" ? 0.0 : -0.6;
+    const initialPrior = usesUnifiedScale
+      ? lang === "es"
+        ? 2.0
+        : 1.0
+      : lang === "es"
+        ? 0.0
+        : -0.6;
     const curvePoints: LanguageLexicalCurvePoint[] = [];
 
     if (Math.abs(currentTheta - initialPrior) > 0.05) {
       curvePoints.push({
         index: 0,
         theta: initialPrior,
-        normalizedScore: normalizeThetaScore(initialPrior),
+        normalizedScore: scoreOf(initialPrior),
       });
 
       if (Math.abs(currentTheta - initialPrior) > 0.4) {
@@ -653,7 +675,7 @@ export function computeLanguageLexicalGrowth(
         curvePoints.push({
           index: 1,
           theta: midTheta,
-          normalizedScore: normalizeThetaScore(midTheta),
+          normalizedScore: scoreOf(midTheta),
         });
       }
 
