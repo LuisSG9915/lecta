@@ -62,7 +62,6 @@ export { findEpisodicHighlightRange, renderHighlightedContext };
 export { getStabilitySegments, safeStability } from "../lib/notebook-model";
 import { formatInterval } from "../lib/relative-time";
 import { triggerHaptic, triggerPurrHaptic } from "../lib/haptics";
-import { playCompanionSound } from "../lib/companion-audio";
 import { loadNativeLanguage } from "../lib/settings";
 
 import type { UsePracticeCompanionResult } from "./usePracticeCompanion";
@@ -544,7 +543,6 @@ export function useReviewSession({
           );
           triggerHaptic("success");
           triggerPurrHaptic();
-          playCompanionSound("purr");
         } else {
           setCombo(0);
           setCatPose("pet");
@@ -620,7 +618,6 @@ export function useReviewSession({
       pose = next >= 3 ? "playful_hop" : "celebrate";
       setCatSpeech(next >= 3 ? `¡En racha! x${next}` : "¡Exacto!");
       triggerPurrHaptic();
-      playCompanionSound("purr");
     } else {
       setCombo(0);
       pose = "pet";
@@ -676,7 +673,6 @@ export function useReviewSession({
     const tanda = queue.items.slice(0, MATCH_TANDA);
     if (meaningKey === matchSel) {
       triggerPurrHaptic();
-      playCompanionSound("purr");
       const nextDone = new Set(matchDone).add(meaningKey);
       setMatchDone(nextDone);
       setMatchSel(null);

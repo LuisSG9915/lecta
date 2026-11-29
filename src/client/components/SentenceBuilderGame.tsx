@@ -9,7 +9,6 @@ import { conciseMeaning, lemmaKeys } from "../lib/practice";
 import { normalizeSearchText } from "../lib/search-text";
 import { generateClozeOptions } from "../lib/game";
 import { triggerHaptic, triggerPurrHaptic } from "../lib/haptics";
-import { playCompanionSound } from "../lib/companion-audio";
 import { speakWord } from "../lib/speech";
 import Icon from "./Icon";
 
@@ -248,7 +247,6 @@ export function SentenceBuilderGame({
       if (isTarget) {
         setIsClozeSolved(true);
         triggerPurrHaptic();
-        playCompanionSound("purr");
 
         if (isForeign && autoPronounceOnSolve !== false) {
           void speakWord(split.matchedWord || targetWord, language).catch(() => {});
@@ -340,7 +338,6 @@ export function SentenceBuilderGame({
       if (matches) {
         setIsSyntaxCorrect(true);
         triggerPurrHaptic();
-        playCompanionSound("purr");
 
         if (isForeign && autoPronounceOnSolve !== false) {
           void speakWord(targetWord, language).catch(() => {});

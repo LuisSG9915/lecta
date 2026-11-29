@@ -8,7 +8,6 @@ import {
 import { conciseMeaning } from "../lib/practice";
 import { PracticeContext } from "./PracticeContext";
 import { triggerHaptic, triggerPurrHaptic } from "../lib/haptics";
-import { playCompanionSound } from "../lib/companion-audio";
 import Icon from "./Icon";
 
 export interface GrammarGameProps {
@@ -51,7 +50,6 @@ export function GrammarGame({
       if (correctCategory && catId === correctCategory) {
         setStatus("correct");
         triggerPurrHaptic();
-        playCompanionSound("purr");
         const info = GRAMMAR_CATEGORIES.find((c) => c.id === catId);
         const toneNote = grammarToneNote(catId, targetWord);
         setFeedback(

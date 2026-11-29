@@ -9,7 +9,6 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { conciseMeaning, scrambleWord } from "../lib/practice";
 import { PracticeContext } from "./PracticeContext";
 import { triggerHaptic, triggerPurrHaptic } from "../lib/haptics";
-import { playCompanionSound } from "../lib/companion-audio";
 import { speakWord } from "../lib/speech";
 import Icon from "./Icon";
 
@@ -278,7 +277,6 @@ export function WordScrambleGame({
       setSolved(true);
       setIdleHintId(null);
       triggerPurrHaptic();
-      playCompanionSound("purr");
       if (isForeign && autoPronounceOnSolve !== false) {
         void speakWord(cleanTarget, language).catch(() => {});
       }
