@@ -3215,6 +3215,7 @@ export default function Reader({
       data-hyphens={settings.enableHyphenation || undefined}
       data-fullscreen={isFullscreenActive || undefined}
       data-thermal-saver={thermalSaver ? "true" : undefined}
+      data-hide-indicators={settings.hideSecondaryIndicators || undefined}
     >
       <div
         ref={measureProbeRef}
