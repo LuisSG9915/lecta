@@ -198,7 +198,7 @@ export default function ArticleImportSheet({
       ) : !isPlus ? (
         <div className="shelf-options-section">
           <p className="meta">
-            Trae ensayos, newsletters o artículos largos con Lecta+ (incluido durante tus 14 días de prueba) y léelos tocando cualquier palabra, con Herbario y voz neural.
+            Trae ensayos, newsletters o artículos largos con Lecta+ y léelos tocando cualquier palabra, con Herbario y voz neural.
           </p>
           <div style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-3)" }}>
             <button
