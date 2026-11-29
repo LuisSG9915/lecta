@@ -102,12 +102,12 @@ export default function ArticleImportSheet({
     </p>
   ) : null;
 
+  const title = mode === "url" ? "Leer artículo por enlace" : "Leer texto pegado";
+
   return (
-    <Dialog label="Leer artículo por enlace" onClose={onClose}>
+    <Dialog label={title} onClose={onClose}>
       <div className="sheet-head">
-        <strong className="sheet-title">
-          {mode === "url" ? "Leer artículo por enlace" : "Leer texto pegado"}
-        </strong>
+        <strong className="sheet-title">{title}</strong>
         <button
           type="button"
           className="btn--quiet"

@@ -809,6 +809,10 @@ describe("Shelf - Libros gratuitos", () => {
   });
 });
 
+// La hoja se llama según su modo: «Por enlace» (Lecta+) o «Pegar texto» (free).
+const ARTICLE_SHEET =
+  '[role="dialog"][aria-label="Leer artículo por enlace"], [role="dialog"][aria-label="Leer texto pegado"]';
+
 describe("Shelf - Continuar escuchando", () => {
   const mount = async (onResumeAudio?: (b: ShelfItem) => void) => {
     await act(async () => {
@@ -937,12 +941,12 @@ describe("Shelf - Continuar escuchando", () => {
     expect(articleBtn).toBeTruthy();
     await act(async () => articleBtn!.click());
     for (let i = 0; i < 15; i += 1) {
-      if (document.body.querySelector('[role="dialog"][aria-label="Leer artículo por enlace"]')) break;
+      if (document.body.querySelector(ARTICLE_SHEET)) break;
       await act(async () => {
         await new Promise((r) => setTimeout(r, 15));
       });
     }
-    const dialog = document.body.querySelector('[role="dialog"][aria-label="Leer artículo por enlace"]');
+    const dialog = document.body.querySelector(ARTICLE_SHEET);
     expect(dialog).toBeTruthy();
   });
 
@@ -965,13 +969,13 @@ describe("Shelf - Continuar escuchando", () => {
     expect(articleBtn).toBeTruthy();
     await act(async () => articleBtn!.click());
     for (let i = 0; i < 15; i += 1) {
-      if (document.body.querySelector('[role="dialog"][aria-label="Leer artículo por enlace"]')) break;
+      if (document.body.querySelector(ARTICLE_SHEET)) break;
       await act(async () => {
         await new Promise((r) => setTimeout(r, 15));
       });
     }
     expect(
-      document.body.querySelector('[role="dialog"][aria-label="Leer artículo por enlace"]'),
+      document.body.querySelector(ARTICLE_SHEET),
     ).toBeTruthy();
   });
 
