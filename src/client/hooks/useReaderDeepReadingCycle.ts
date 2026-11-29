@@ -37,14 +37,28 @@ export function useReaderDeepReadingCycle({
 
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const deepIndicatorRef = useRef<HTMLElement | null>(null);
+  // Pantalla completa solo se suelta si el Retiro la pidió.
+  const fullscreenRef = useRef(false);
+  // Tiempo cumplido: el Retiro sigue hasta el siguiente gesto del lector.
+  const timeUpRef = useRef(false);
+  // Un Retiro se cierra una vez (Escape y el gesto de fin pueden coincidir).
+  const finishedRef = useRef(true);
 
   const finishDeepReading = useCallback(
-    async (natural = false) => {
+    async (requestedNatural = false) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      // Salir después de cumplir el tiempo también es completarlo.
+      const natural = requestedNatural || timeUpRef.current;
+      timeUpRef.current = false;
       if (wakeLockRef.current) {
         await releaseScreenWakeLock(wakeLockRef.current);
         wakeLockRef.current = null;
       }
-      await toggleFullscreen(false);
+      if (fullscreenRef.current) {
+        fullscreenRef.current = false;
+        await toggleFullscreen(false);
+      }
 
       // Sin ronroneo: el sonido del gato es solo al abrir su hoja o acariciarlo
       // (lo que promete «Sonido del gato» en Cuenta).
@@ -86,6 +100,9 @@ export function useReaderDeepReadingCycle({
     async (config: DeepReadingConfig) => {
       setDeepModal(false);
       triggerHaptic("success");
+      timeUpRef.current = false;
+      finishedRef.current = false;
+      fullscreenRef.current = Boolean(config.fullscreen);
       if (config.fullscreen) {
         await toggleFullscreen(true);
       }
@@ -119,6 +136,7 @@ export function useReaderDeepReadingCycle({
     const targetEndedAt = deepReading.targetEndedAt;
     const targetMinutes = deepReading.targetMinutes;
     let minuteMark = -1;
+    let detachGesture: (() => void) | null = null;
     const paint = (elapsed: number) => {
       const node = deepIndicatorRef.current;
       if (!node) return;
@@ -131,8 +149,22 @@ export function useReaderDeepReadingCycle({
       const now = Date.now();
       const elapsed = now - startedAt;
       if (targetEndedAt != null && now >= targetEndedAt) {
+        // Final suave: no cortar a media frase. El indicador avisa y el
+        // resumen sale con el siguiente gesto (pasar página, tocar, tecla).
         window.clearInterval(interval);
-        void finishDeepReading(true);
+        if (!timeUpRef.current) triggerHaptic("light");
+        timeUpRef.current = true;
+        if (deepIndicatorRef.current) deepIndicatorRef.current.textContent = "Tiempo cumplido";
+        const onGesture = () => {
+          detachGesture?.();
+          void finishDeepReading(true);
+        };
+        const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+        for (const type of events) document.addEventListener(type, onGesture, { passive: true });
+        detachGesture = () => {
+          for (const type of events) document.removeEventListener(type, onGesture);
+          detachGesture = null;
+        };
         return;
       }
       paint(elapsed);
@@ -141,7 +173,10 @@ export function useReaderDeepReadingCycle({
       minuteMark = minute;
       setDeepReading((prev) => (prev ? { ...prev, elapsedMs: elapsed } : null));
     }, 1000);
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      detachGesture?.();
+    };
   }, [
     deepReading?.active,
     deepReading?.startedAt,

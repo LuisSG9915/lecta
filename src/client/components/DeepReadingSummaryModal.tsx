@@ -292,10 +292,25 @@ export default function DeepReadingSummaryModal({
   const postalAttribution = [bookTitle, author, chapterTitle].filter(Boolean).join(" · ");
 
   return (
-    <Dialog label={isChapter ? "Capítulo cerrado" : "Retiro de lectura completado"} onClose={onClose}>
+    <Dialog
+      label={
+        isChapter
+          ? "Capítulo cerrado"
+          : !summary.completedNaturally && summary.targetMinutes > 0
+            ? "Retiro de lectura interrumpido"
+            : "Retiro de lectura completado"
+      }
+      onClose={onClose}
+    >
       <div className="sheet-head">
         <h2 className="sheet-title">
-          {isChapter ? "Cerraste el capítulo" : "Retiro completado"}
+          {isChapter
+            ? "Cerraste el capítulo"
+            : summary.completedNaturally
+              ? `Cumpliste tus ${summary.targetMinutes} min`
+              : summary.targetMinutes > 0
+                ? "Retiro interrumpido"
+                : "Retiro completado"}
         </h2>
         <button
           type="button"

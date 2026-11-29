@@ -728,8 +728,34 @@ describe("DeepReadingSummaryModal", () => {
         );
       });
       const text = host.textContent ?? "";
-      expect(text).toContain("Retiro completado");
+      expect(text).toContain("Cumpliste tus 20 min");
       expect(text).toContain("Tiempo en retiro");
+    });
+
+    it("un Retiro con meta que se deja antes de tiempo dice que se interrumpió", () => {
+      act(() => {
+        root.render(
+          h(DeepReadingSummaryModal, {
+            summary: { ...baseSummary, source: "retreat", completedNaturally: false, durationMinutes: 8 },
+            onClose: vi.fn(),
+          }),
+        );
+      });
+      const text = host.textContent ?? "";
+      expect(text).toContain("Retiro interrumpido");
+      expect(text).not.toContain("Cumpliste");
+    });
+
+    it("el Retiro libre (sin meta) se cierra como completado", () => {
+      act(() => {
+        root.render(
+          h(DeepReadingSummaryModal, {
+            summary: { ...baseSummary, source: "retreat", completedNaturally: false, targetMinutes: 0 },
+            onClose: vi.fn(),
+          }),
+        );
+      });
+      expect(host.textContent).toContain("Retiro completado");
     });
   });
 });
