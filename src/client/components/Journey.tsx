@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useModalBehavior } from "../lib/modal";
+import { defaultLevelTheta, inputsForCoverage, levelThetaOf } from "../lib/coverage";
 import { reportClientError } from "../lib/client-errors";
 import {
   captureDbScope,
@@ -338,6 +339,25 @@ export default function Journey({ onClose, books }: JourneyProps) {
     };
   }, [reloadToken]);
 
+  // Nivel por idioma: el umbral de la evidencia, como Cuenta y Explora. Va
+  // aparte del resto de la carga porque consulta el catálogo por lotes.
+  const [levelThetaByLang, setLevelThetaByLang] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const scope = captureDbScope();
+    void Promise.all(
+      (["es", "en"] as const).map(async (lang) => {
+        const inputs = await inputsForCoverage(lang, scope).catch(() => null);
+        return [lang, inputs ? levelThetaOf(inputs.threshold) : defaultLevelTheta(lang)] as const;
+      }),
+    ).then((pairs) => {
+      if (!cancelled) setLevelThetaByLang(Object.fromEntries(pairs));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadToken]);
+
   const totalMs = useMemo(() => totalReadingMs(intervals), [intervals]);
   const totalMinutes = useMemo(
     () => Math.round(totalMs / 60_000),
@@ -450,8 +470,9 @@ export default function Journey({ onClose, books }: JourneyProps) {
         knownWords,
         savedWords: words,
         books,
+        levelThetaByLang,
       }),
-    [knownWords, words, books],
+    [knownWords, words, books, levelThetaByLang],
   );
 
   const displayedGrowths = useMemo(() => {

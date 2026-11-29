@@ -307,6 +307,18 @@ describe("Evolución Léxica por Idioma (θ_{u,L}) - Espejo de Progreso Cognitiv
     expect(stageMaster.stageSubtitle).toBeTruthy();
   });
 
+  it("el nivel del umbral (levelThetaByLang) manda sobre θ del dispositivo", () => {
+    const growth = computeLanguageLexicalGrowth({
+      profile: { thetaByLang: { es: -1.5, en: 0 }, chaptersCompletedByLang: { es: 1, en: 0 } },
+      knownWords: [{ language: "es", lemma: "vislumbrar", known: true, source: "passive_frontier" }],
+      books: [{ language: "es" }],
+      levelThetaByLang: { es: 2.0, en: 1.0 },
+    });
+    expect(growth).toHaveLength(1);
+    expect(growth[0].currentTheta).toBe(2.0);
+    expect(growth[0].normalizedLevel).toBe(normalizeThetaScore(2.0));
+  });
+
   it("mantiene la separación correcta entre español e inglés", () => {
     // Caso 1: Usuario solo con actividad en español (el inglés no se muestra si no tiene actividad)
     const growthSoloEs = computeLanguageLexicalGrowth({

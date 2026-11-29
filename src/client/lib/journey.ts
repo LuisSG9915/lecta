@@ -492,6 +492,10 @@ export interface LanguageLexicalGrowthParams {
   savedWords?: Array<Partial<SavedWord>> | null;
   activeLanguages?: string[] | null;
   books?: Array<{ language?: string }> | null;
+  /** Nivel por idioma del umbral de la evidencia (θ = 4 − umbral). Manda
+   *  sobre θ guardado en el dispositivo: es la misma medida que Cuenta,
+   *  Explora y las marcas del lector. */
+  levelThetaByLang?: Partial<Record<string, number>> | null;
 }
 
 export function computeLanguageLexicalGrowth(
@@ -508,6 +512,7 @@ export function computeLanguageLexicalGrowth(
   let savedWords: Array<Partial<SavedWord>> = [];
   let activeLanguages: string[] = [];
   let books: Array<{ language?: string }> = [];
+  let levelThetaByLang: Partial<Record<string, number>> = {};
 
   if (Array.isArray(paramsOrKnown)) {
     if (
@@ -530,6 +535,7 @@ export function computeLanguageLexicalGrowth(
     savedWords = paramsOrKnown.savedWords ?? [];
     activeLanguages = paramsOrKnown.activeLanguages ?? [];
     books = paramsOrKnown.books ?? [];
+    levelThetaByLang = paramsOrKnown.levelThetaByLang ?? {};
   }
 
   const effectiveProfile: UserLanguageProfile = {
@@ -570,7 +576,8 @@ export function computeLanguageLexicalGrowth(
   const langsToProcess: SupportedGrowthLang[] = hasEnActivity ? ["es", "en"] : ["es"];
 
   return langsToProcess.map((lang) => {
-    const currentTheta = getThetaForLanguage(effectiveProfile, lang, "es");
+    const currentTheta =
+      levelThetaByLang[lang] ?? getThetaForLanguage(effectiveProfile, lang, "es");
     const normalizedLevel = normalizeThetaScore(currentTheta);
     const { stageTitle, stageSubtitle } = lexicalGrowthStage(normalizedLevel);
 
