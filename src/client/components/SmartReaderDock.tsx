@@ -13,6 +13,7 @@ import Icon, { type IconName } from "./Icon";
 import { getWeeklyLearnedWordsCount } from "../lib/journey";
 
 import type { FocusAidType } from "../lib/focus-telemetry";
+import type { TtsRhythm } from "../lib/ttsSettings";
 
 export interface FocusSuggestion {
   isFatigued: boolean;
@@ -121,6 +122,9 @@ export interface SmartReaderDockProps {
   onToggleAutoAdvance?: (value: boolean) => void;
   backgroundAudio?: boolean;
   onToggleBackgroundAudio?: (value: boolean) => void;
+  /** Ritmo de escucha; sin `onSetRhythm` (libro en tu lengua) no se muestra. */
+  rhythm?: TtsRhythm;
+  onSetRhythm?: (value: TtsRhythm) => void;
   onOpenVoiceSelector?: () => void;
   onCaptureWord?: () => void;
   onStopAudio: () => void;
@@ -180,6 +184,8 @@ export default function SmartReaderDock({
   onToggleAutoAdvance,
   backgroundAudio = false,
   onToggleBackgroundAudio,
+  rhythm = "continuous",
+  onSetRhythm,
   onOpenVoiceSelector,
   onCaptureWord,
   onStopAudio,
@@ -506,6 +512,36 @@ export default function SmartReaderDock({
               />
               <span>Escuchar en segundo plano</span>
             </label>
+            {onSetRhythm ? (
+              <>
+                <span className="dock-rhythm-label" id="dock-rhythm-label">
+                  Ritmo de escucha
+                </span>
+                <div
+                  className="dock-sleep-options"
+                  role="group"
+                  aria-labelledby="dock-rhythm-label"
+                >
+                  {(
+                    [
+                      ["continuous", "Continuo"],
+                      ["breath", "Con respiro"],
+                      ["double", "Doble en frases difíciles"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="dock-sleep-option"
+                      aria-pressed={rhythm === id}
+                      onClick={() => onSetRhythm(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
             <small className="setting-hint">
               {IS_IOS
                 ? "En iPhone la voz se detiene al bloquear la pantalla; mantén la pantalla encendida o usa la voz neural."

@@ -13,6 +13,12 @@ import {
 
 const TTS_KEY = "lecta:tts";
 
+// Ritmo de escucha en segunda lengua: «continuous» (sin pausas añadidas),
+// «breath» (un respiro tras cada oración para repetirla en voz alta) y
+// «double» (repite una vez las oraciones con palabras difíciles).
+export type TtsRhythm = "continuous" | "breath" | "double";
+export const TTS_RHYTHMS: readonly TtsRhythm[] = ["continuous", "breath", "double"];
+
 export type TtsSettings = {
   // El lector activó la función tras el aviso de privacidad. Sin
   // `consentedAt` el menú lo pide antes de la primera sesión.
@@ -27,6 +33,7 @@ export type TtsSettings = {
   autoAdvanceChapter: boolean;
   // Seguir sonando con la pantalla apagada (solo voz neural; opt-in).
   backgroundAudio: boolean;
+  rhythm: TtsRhythm;
 };
 
 export const TTS_SETTINGS_DEFAULTS: TtsSettings = {
@@ -39,6 +46,7 @@ export const TTS_SETTINGS_DEFAULTS: TtsSettings = {
   voiceURI: null,
   autoAdvanceChapter: true,
   backgroundAudio: false,
+  rhythm: "continuous",
 };
 
 const VALID_ENGINES: readonly TtsEngineMode[] = ["auto", "kitten-neural", "browser"];
@@ -65,6 +73,7 @@ const parse = (raw: string | null): TtsSettings => {
       voiceURI: typeof v.voiceURI === "string" ? v.voiceURI : null,
       autoAdvanceChapter: v.autoAdvanceChapter !== false,
       backgroundAudio: v.backgroundAudio === true,
+      rhythm: TTS_RHYTHMS.includes(v.rhythm as TtsRhythm) ? (v.rhythm as TtsRhythm) : "continuous",
     };
   } catch {
     return TTS_SETTINGS_DEFAULTS;

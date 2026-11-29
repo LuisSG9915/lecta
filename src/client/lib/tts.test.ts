@@ -22,6 +22,7 @@ import {
   withTtsProgrammaticNav,
 } from "./ttsGuards";
 import {
+  breathPauseMs,
   createTtsController,
   NEURAL_SLOW_NOTICE,
   playSentencesLoop,
@@ -809,6 +810,58 @@ describe("ttsController", () => {
     expect(end?.endReason).toBe("chapter_end");
     expect(end?.sectionAdvances).toBe(2);
     expect(ctl.snapshot().status).toBe("idle");
+  });
+
+  describe("ritmo de escucha (L2)", () => {
+    it("«double» repite una vez la oración difícil y luego sigue", async () => {
+      consent();
+      saveTtsSettings({ rhythm: "double" });
+      const { deps, speakers } = makeDeps([section("<p>Una palabra lánguida. Otra frase.</p>")]);
+      deps.isHardSentence = (text) => text.includes("lánguida");
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      speakers[0].ended();
+      expect(speakers[0].spoken).toEqual(["Una palabra lánguida.", "Una palabra lánguida."]);
+      speakers[0].ended();
+      expect(speakers[0].spoken.at(-1)).toBe("Otra frase.");
+    });
+
+    it("«breath» deja un respiro proporcional antes de la siguiente", async () => {
+      consent();
+      saveTtsSettings({ rhythm: "breath" });
+      const { deps, speakers } = makeDeps([section("<p>Una frase corta. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      speakers[0].ended();
+      expect(speakers[0].spoken).toEqual(["Una frase corta."]);
+      vi.advanceTimersByTime(breathPauseMs("Una frase corta.") - 1);
+      expect(speakers[0].spoken).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(speakers[0].spoken.at(-1)).toBe("Otra frase.");
+    });
+
+    it("pausar durante el respiro no la dice; reanudar sí", async () => {
+      consent();
+      saveTtsSettings({ rhythm: "breath" });
+      const { deps, speakers } = makeDeps([section("<p>Una frase corta. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      speakers[0].alive = false;
+      speakers[0].ended();
+      ctl.pause("user");
+      vi.advanceTimersByTime(5_000);
+      expect(speakers[0].spoken).toEqual(["Una frase corta."]);
+      ctl.resume();
+      expect(speakers.at(-1)!.spoken.at(-1)).toBe("Otra frase.");
+    });
+
+    it("el respiro va de 1,5 a 3 s según el largo", () => {
+      expect(breathPauseMs("Hola.")).toBe(1575);
+      expect(breathPauseMs("palabra ".repeat(60))).toBe(3000);
+    });
   });
 
   describe("continuar al siguiente capítulo", () => {

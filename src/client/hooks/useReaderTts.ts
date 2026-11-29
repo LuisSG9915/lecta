@@ -25,6 +25,7 @@ import {
   hasKittenConsent,
   isKittenVoiceURI,
   loadTtsSettings,
+  type TtsRhythm,
   saveTtsSettings,
   setKittenConsent,
 } from '../lib/ttsSettings';
@@ -102,6 +103,8 @@ export interface UseReaderTtsParams {
   capturePosition?: () => SavedBookPosition | null;
   setFatigueNotice?: (value: boolean) => void;
   setFatigueSuggestion?: (value: FocusSuggestion | null) => void;
+  /** Ritmo «double»: la oración lleva una palabra guardada o rara. */
+  isHardSentence?: (text: string) => boolean;
 }
 
 export function useReaderTts(params: UseReaderTtsParams = {}) {
@@ -138,6 +141,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     capturePosition = () => null,
     setFatigueNotice = () => undefined,
     setFatigueSuggestion = () => undefined,
+    isHardSentence,
   } = params;
 
   // Controlador Reader (integración completa de lectura)
@@ -195,6 +199,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     language,
     closeSheet,
     bookHash,
+    isHardSentence,
   });
 
   useEffect(() => {
@@ -207,6 +212,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
       language,
       closeSheet,
       bookHash,
+      isHardSentence,
     };
   });
 
@@ -215,6 +221,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     if (!containerRef) return;
     const ctl = createTtsController({
       language: () => ttsFns.current.language,
+      isHardSentence: (text) => ttsFns.current.isHardSentence?.(text) ?? false,
       root: () => containerRef.current,
       sectionIndex: () => sectionIndexRef?.current ?? 0,
       sectionReady: () => (stateRef ? stateRef.current === "ready" : state === "ready"),
@@ -466,6 +473,12 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     setAutoAdvanceChapterState(value);
     ttsRef.current?.setAutoAdvanceChapter?.(value);
     if (!ttsRef.current) saveTtsSettings({ autoAdvanceChapter: value });
+  }, []);
+  const [rhythm, setRhythmState] = useState<TtsRhythm>(() => loadTtsSettings().rhythm);
+  const setRhythm = useCallback((value: TtsRhythm) => {
+    setRhythmState(value);
+    ttsRef.current?.setRhythm?.(value);
+    if (!ttsRef.current) saveTtsSettings({ rhythm: value });
   }, []);
   const setBackgroundAudio = useCallback((value: boolean) => {
     setBackgroundAudioState(value);
@@ -730,6 +743,8 @@ return {
     setAutoAdvanceChapter,
     backgroundAudio,
     setBackgroundAudio,
+    rhythm,
+    setRhythm,
 
     // Standalone hooks.test.ts integration
     ttsStatus: audioStatus,

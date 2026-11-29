@@ -13,6 +13,9 @@ import {
 import type { EpubBook } from "../lib/epub";
 import type { SpoilerBoundary } from "../lib/character-helper";
 const CharacterCastSheet = lazy(() => import("./reader/CharacterCastSheet"));
+// Ritmo «Doble en frases difíciles»: una palabra por debajo de esta
+// frecuencia (zipf) hace difícil la oración.
+const HARD_SENTENCE_ZIPF = 3;
 import { bookDisplayName } from "../lib/cover";
 import type { WordHit } from "../lib/words";
 import { extractWordAtPoint, offsetInBlock, sentenceRangeForHit, textBlockOf } from "../lib/words";
@@ -1851,10 +1854,19 @@ export default function Reader({
     autoAdvanceChapter,
     backgroundAudio,
     setBackgroundAudio,
+    rhythm: ttsRhythm,
+    setRhythm: setTtsRhythm,
     setAutoAdvanceChapter,
     stopTts,
     handleStartAudio5Min,
   } = useReaderTts({
+    isHardSentence: (text) =>
+      (text.match(/[\p{L}\p{M}'-]+/gu) ?? []).some((token) => {
+        const lower = token.toLowerCase();
+        if (savedForms.current.has(lower)) return true;
+        const zipf = lower.length >= 4 ? zipfForForm(lower) : null;
+        return zipf != null && zipf < HARD_SENTENCE_ZIPF;
+      }),
     bookHash,
     bookTitle: bookDisplayName({ title, name: fileName }),
     state,
@@ -3577,6 +3589,12 @@ export default function Reader({
           setAutoAdvanceChapter={setAutoAdvanceChapter}
           backgroundAudio={backgroundAudio}
           setBackgroundAudio={setBackgroundAudio}
+          rhythm={ttsRhythm}
+          setRhythm={
+            language.slice(0, 2).toLowerCase() !== loadNativeLanguage().slice(0, 2).toLowerCase()
+              ? setTtsRhythm
+              : undefined
+          }
           stopTts={stopTts}
           handleTtsCaptureWord={handleTtsCaptureWord}
           handleRecapClick={handleRecapClick}

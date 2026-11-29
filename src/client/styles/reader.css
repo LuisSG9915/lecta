@@ -7931,3 +7931,10 @@ b.lecta-anchor {
 .chapter-summary-reencounters em {
   color: var(--ink);
 }
+
+.dock-rhythm-label {
+  display: block;
+  margin-block-start: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}

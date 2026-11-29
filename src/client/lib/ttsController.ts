@@ -14,7 +14,7 @@ import { normalizeBlockText } from "./reading-location";
 import { buildSentenceMap, nodeAtPath, sentenceIndexAtBlockOffset } from "./ttsSentences";
 import { clearTtsMarks, markSentence, ttsMarkElement } from "./ttsMarks";
 import { createSpeaker, ensureVoices, speakWithSystemVoice, stopSystemVoice, type TtsSpeaker } from "./ttsSpeech";
-import { loadTtsSettings, saveTtsSettings } from "./ttsSettings";
+import { loadTtsSettings, saveTtsSettings, type TtsRhythm } from "./ttsSettings";
 import { isTtsSupported } from "./ttsSettings";
 import { isFeatureFlagEnabled } from "./settings";
 import { kittenTtsEngine, type KittenTtsEngine } from "./kittenTtsEngine";
@@ -55,8 +55,17 @@ const SLEEP_FADE_SEC = 10;
 
 export type TtsEmitDraft = Record<string, unknown> & { kind: string };
 
+// Respiro tras una oración (ritmo «breath»): de 1,5 a 3 s según su largo,
+// tiempo para repetirla en voz alta.
+export function breathPauseMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(3000, 1500 + words * 75);
+}
+
 export type TtsControllerDeps = {
   language(): string;
+  // Ritmo «double»: true si la oración lleva una palabra guardada o rara.
+  isHardSentence?(text: string): boolean;
   // Contenedor de la sección visible (null mientras carga).
   root(): HTMLElement | null;
   sectionIndex(): number;
@@ -106,6 +115,7 @@ export type TtsController = {
   setSleepTimer?(opt: number | { chapterEnd: true } | null): void;
   setAutoAdvanceChapter?(value: boolean): void;
   setBackgroundAudio?(value: boolean): void;
+  setRhythm?(value: TtsRhythm): void;
   // true si, con el ajuste activo, la sesión puede seguir sonando oculta (solo voz neural).
   canPlayInBackground?(): boolean;
   getSleepTimerRemainingMs?(): number | null;
@@ -166,6 +176,8 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
   let stallRetries = 0;
   let destroyed = false;
   let speakGen = 0;
+  // Ritmo «double»: la oración que ya se repitió (se repite una sola vez).
+  let replayedCursor = -1;
   let sleepTimerDeadline = 0;
   let sleepFadeTimer = 0;
   let sleepFadeTriggered = false;
@@ -605,13 +617,38 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       return;
     }
 
-    cursor += 1;
-    if (cursor < items.length) {
-      sentenceCount += 1;
+    const ended = items[cursor];
+    if (
+      settings.rhythm === "double" &&
+      ended &&
+      replayedCursor !== cursor &&
+      deps.isHardSentence?.(ended.text)
+    ) {
+      // Segunda escucha con el mismo audio (la voz neural ya lo tiene en RAM).
+      replayedCursor = cursor;
       speakCurrent();
-    } else {
-      advanceOrEnd();
+      return;
     }
+
+    cursor += 1;
+    if (cursor >= items.length) {
+      advanceOrEnd();
+      return;
+    }
+    sentenceCount += 1;
+    const pause = settings.rhythm === "breath" && ended ? breathPauseMs(ended.text) : 0;
+    if (!pause) {
+      speakCurrent();
+      return;
+    }
+    // Respiro para repetir en voz alta. Pausar, saltar o detener sube
+    // speakGen y el temporizador ya no habla; al reanudar, resume() dice
+    // la oración siguiente.
+    const gen = speakGen;
+    window.setTimeout(() => {
+      if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+      speakCurrent();
+    }, pause);
   };
 
   const onStalled = () => {
@@ -1037,6 +1074,11 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
 
     setAutoAdvanceChapter(value: boolean) {
       settings = { ...settings, autoAdvanceChapter: value };
+      saveTtsSettings(settings);
+    },
+
+    setRhythm(value: TtsRhythm) {
+      settings = { ...settings, rhythm: value };
       saveTtsSettings(settings);
     },
 
