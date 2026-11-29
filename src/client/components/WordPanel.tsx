@@ -24,11 +24,13 @@ import {
   saveKnowledge,
   saveSessionValue,
   saveWordWithKnowledge,
+  updateSavedWord,
   wordKey,
   type KnownWord,
   type SavedWord,
 } from "../lib/idb";
 import { pushKnowledgeToServer, scheduleReadingSyncPush } from "../lib/reading-sync";
+import { pushWordsToServer } from "../lib/vocab";
 import { incrementCollectionPendingCount } from "../lib/sync-state";
 import { recordLookupLapse, recordReview } from "../lib/reviews";
 import { loadUseAi } from "../lib/ai-pref";
@@ -276,6 +278,17 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   const [sprouted, setSprouted] = useState(false);
   const [savedEntry, setSavedEntry] = useState<SavedWord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedSenseState, setSelectedSenseState] = useState<{
+    forWord: string;
+    text: string;
+    entryId?: string | null;
+    order?: number | null;
+  } | null>(null);
+  const selectedSense =
+    selectedSenseState?.forWord === cleanWord ? selectedSenseState : null;
+  const [savedPhraseLemma, setSavedPhraseLemma] = useState<string | null>(null);
+  const phraseSaved = Boolean(phrase?.lemma && savedPhraseLemma === phrase.lemma);
+  const [phraseSaving, setPhraseSaving] = useState(false);
   const [quickNotice, setQuickNotice] = useState<string | null>(null);
   const [useAi, setUseAi] = useState(true);
   const passageAbortRef = useRef<AbortController | null>(null);
@@ -485,6 +498,17 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
       })
       .catch(() => {});
 
+    if (phrase?.lemma) {
+      const phraseLemma = phrase.lemma;
+      void loadSavedWord(effectiveLang, phraseLemma, scope)
+        .then((storedPhrase) => {
+          if (!abortCtrl.signal.aborted && storedPhrase && !storedPhrase.deleted) {
+            setSavedPhraseLemma(phraseLemma);
+          }
+        })
+        .catch(() => {});
+    }
+
     const dictPromise: Promise<LocalLexiconEntry | null> = lookupLocalLexicon
       ? Promise.resolve()
           .then(() => lookupLocalLexicon(cleanWord, effectiveLang))
@@ -546,7 +570,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     });
 
     return () => abortCtrl.abort();
-  }, [cleanWord, effectiveLang, lookupLocalLexicon, onRecordSilentCalibration, bookHash, canExplain, requestAiMeaning]);
+  }, [cleanWord, effectiveLang, lookupLocalLexicon, onRecordSilentCalibration, bookHash, canExplain, requestAiMeaning, phrase?.lemma]);
 
   useEffect(() => {
     let cancelled = false;
@@ -727,7 +751,24 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
     const lemma = localEntry?.lemma ?? cleanWord.toLowerCase();
     const shortDef = meaning?.text || localEntry?.shortDefinition?.trim() || "";
-    const inPassage = meaning?.text || localEntry?.shortDefinition?.trim() || "";
+    const contextualNuance = passageResult?.inPassageMeaning?.trim() || "";
+    const effectiveMeaning = selectedSense?.text || contextualNuance || shortDef;
+    const primaryDetail =
+      meaning?.source === "dictionary"
+        ? (localEntry?.senseDetails ?? []).find(
+            (d) => normalizeForCompare(d.definition) === normalizeForCompare(meaning.text),
+          )
+        : undefined;
+    const senseEntryId = selectedSense
+      ? (selectedSense.entryId ?? undefined)
+      : !contextualNuance
+        ? (primaryDetail?.entryId ?? undefined)
+        : undefined;
+    const senseOrder = selectedSense
+      ? (selectedSense.order ?? undefined)
+      : !contextualNuance
+        ? (primaryDetail?.senseOrder ?? undefined)
+        : undefined;
 
     const work = (async (): Promise<SavedWord | null> => {
       try {
@@ -736,7 +777,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             word: cleanWord,
             lemma,
             shortDefinition: shortDef,
-            inPassageMeaning: inPassage,
+            inPassageMeaning: effectiveMeaning,
             sentenceContext: effectiveContext,
           });
         }
@@ -746,12 +787,14 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
           word: {
             form: cleanWord,
             lemma,
-            meaning: inPassage || shortDef,
+            meaning: effectiveMeaning,
             pos: localEntry?.partOfSpeech ?? undefined,
             language: effectiveLang,
             context: effectiveContext || undefined,
             bookHash,
             bookTitle: bookTitle || undefined,
+            senseEntryId,
+            senseOrder,
             priority: true,
           },
           knowledge: {
@@ -787,6 +830,101 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
     saveInFlightRef.current = work;
     await work;
+  };
+
+  const showQuickFeedback = (msg: string) => {
+    onNotice?.(msg);
+    setQuickNotice(msg);
+    setTimeout(() => setQuickNotice(null), 2500);
+  };
+
+  const handleApplyPassageMeaning = async () => {
+    const nextMeaning = passageResult?.inPassageMeaning?.trim();
+    if (!nextMeaning || !isSaved || !savedEntry) return;
+    const scope = captureDbScope();
+    const candidate: SavedWord = {
+      ...savedEntry,
+      meaning: nextMeaning,
+    };
+    const updated = (await updateSavedWord(candidate, scope)) ?? candidate;
+    setSavedEntry(updated);
+    void pushWordsToServer([updated], scope);
+    incrementCollectionPendingCount("words");
+    scheduleReadingSyncPush("words");
+    triggerHaptic(8);
+    showQuickFeedback("Matiz guardado en tu Herbario.");
+  };
+
+  const handleSelectSense = async (def: string) => {
+    const detail = (localEntry?.senseDetails ?? []).find(
+      (d) => normalizeForCompare(d.definition) === normalizeForCompare(def),
+    );
+    const nextSense = {
+      forWord: cleanWord,
+      text: def,
+      entryId: detail?.entryId ?? null,
+      order: detail?.senseOrder ?? null,
+    };
+    setSelectedSenseState(nextSense);
+    triggerHaptic(6);
+
+    if (isSaved && savedEntry) {
+      const scope = captureDbScope();
+      const candidate: SavedWord = {
+        ...savedEntry,
+        meaning: def,
+        senseEntryId: nextSense.entryId,
+        senseOrder: nextSense.order,
+      };
+      const updated = (await updateSavedWord(candidate, scope)) ?? candidate;
+      setSavedEntry(updated);
+      void pushWordsToServer([updated], scope);
+      incrementCollectionPendingCount("words");
+      scheduleReadingSyncPush("words");
+      showQuickFeedback("Acepción actualizada en tu Herbario.");
+    } else {
+      showQuickFeedback("Acepción elegida para guardar.");
+    }
+  };
+
+  const handleSavePhrase = async () => {
+    if (!phrase || phraseSaving || phraseSaved) return;
+    setPhraseSaving(true);
+    triggerHaptic(12);
+    try {
+      const scope = captureDbScope();
+      const lemma = phrase.lemma.toLowerCase();
+      const { word: saved } = await saveWordWithKnowledge(
+        {
+          word: {
+            form: phrase.lemma,
+            lemma,
+            meaning: phrase.definitions[0] ?? "",
+            pos: phrase.pos ?? "loc.",
+            language: effectiveLang,
+            context: effectiveContext || undefined,
+            bookHash,
+            bookTitle: bookTitle || undefined,
+            priority: true,
+          },
+          knowledge: {
+            language: effectiveLang,
+            lemma,
+            known: false,
+            source: "saved",
+            status: "unknown",
+          },
+        },
+        scope,
+      );
+      setSavedPhraseLemma(phrase.lemma);
+      onSaved?.(saved);
+      incrementCollectionPendingCount("words");
+      scheduleReadingSyncPush("words");
+      showQuickFeedback("Locución guardada en tu Herbario.");
+    } finally {
+      setPhraseSaving(false);
+    }
   };
 
   const handleQuickKnown = async () => {
@@ -1009,6 +1147,23 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   const showMoreButton = 
     (isCandidateProperNoun && characterCard) ||
     (isForeignBook && characterCard);
+
+  const passageNuance = passageResult?.inPassageMeaning?.trim() || "";
+  const canApplyPassageNuance = Boolean(
+    isSaved &&
+      savedEntry &&
+      passageNuance &&
+      normalizeForCompare(passageNuance) !== normalizeForCompare(savedEntry.meaning ?? ""),
+  );
+  const applyNuanceBtn = canApplyPassageNuance ? (
+    <button
+      type="button"
+      className="btn--quiet word-card-use-nuance"
+      onClick={() => void handleApplyPassageMeaning()}
+    >
+      Usar este matiz en mi Herbario
+    </button>
+  ) : null;
 
   return (
     <aside
@@ -1288,7 +1443,17 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                   <li key={index}>{definition}</li>
                 ))}
               </ol>
-              <p className="meta phrase-hit-source">Wikcionario</p>
+              <div className="phrase-hit-footer">
+                <p className="meta phrase-hit-source">Wikcionario</p>
+                <button
+                  type="button"
+                  className="btn--quiet phrase-hit-save-btn"
+                  onClick={() => void handleSavePhrase()}
+                  disabled={phraseSaving || phraseSaved}
+                >
+                  {phraseSaved ? "Locución guardada" : "Guardar locución"}
+                </button>
+              </div>
             </section>
           ) : null}
           <section className="word-card-dictionary-section word-panel-meaning-block">
@@ -1332,13 +1497,24 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                     <ol className="word-card-more-senses-list">
                       {extraSenses.map((def) => {
                         const ex = senseDetailList.find((d) => d.definition === def)?.example ?? null;
+                        const isSelected = Boolean(
+                          selectedSense &&
+                            normalizeForCompare(selectedSense.text) === normalizeForCompare(def),
+                        );
                         return (
                           <li key={def}>
-                            {def}
-                            {!exampleIsBookSentence(ex) &&
-                            normalizeForCompare(ex!) !== normalizeForCompare(shownExample ?? "") ? (
-                              <span className="word-card-sense-example">{ex}</span>
-                            ) : null}
+                            <button
+                              type="button"
+                              className={`word-card-sense-choice${isSelected ? " is-selected" : ""}`}
+                              aria-pressed={isSelected}
+                              onClick={() => void handleSelectSense(def)}
+                            >
+                              {def}
+                              {!exampleIsBookSentence(ex) &&
+                              normalizeForCompare(ex!) !== normalizeForCompare(shownExample ?? "") ? (
+                                <span className="word-card-sense-example">{ex}</span>
+                              ) : null}
+                            </button>
                           </li>
                         );
                       })}
@@ -1469,6 +1645,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                       {passageResult.inPassageMeaning}
                     </p>
                   )}
+                  {applyNuanceBtn}
                   {toneLabel ? (
                     <p className="word-card-tone">Tono: {toneLabel}</p>
                   ) : null}
@@ -1491,6 +1668,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                           {passageResult.inPassageMeaning}
                         </p>
                       )}
+                      {applyNuanceBtn}
                       {toneLabel ? (
                         <p className="word-card-tone">Tono: {toneLabel}</p>
                       ) : null}

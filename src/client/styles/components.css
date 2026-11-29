@@ -2020,8 +2020,59 @@ mark.saved-word[data-level="settled"] {
   margin: 0;
 }
 
+.phrase-hit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
 .phrase-hit-source {
-  margin: var(--s-1) 0 0;
+  margin: 0;
+}
+
+.phrase-hit-save-btn {
+  min-block-size: 44px;
+  padding-inline: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--vermilion);
+}
+
+.word-card-sense-choice {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--s-1) var(--s-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .word-card-sense-choice:hover {
+    border-color: var(--rule-strong);
+  }
+}
+
+.word-card-sense-choice.is-selected {
+  border-color: var(--vermilion);
+  background: var(--vermilion-wash);
+}
+
+.word-card-use-nuance {
+  margin-top: var(--s-1);
+  min-block-size: 44px;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--vermilion);
 }
 
 .sense-option {

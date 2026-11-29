@@ -1811,3 +1811,183 @@ describe("WordPanel - pronunciación lenta", () => {
     expect(onSpeakWord).toHaveBeenLastCalledWith("efimero", "es");
   });
 });
+
+describe("WordPanel - Quick Win A1 (matiz, acepción elegida y locución)", () => {
+  it("tras revelar «¿Qué significa aquí?», Guardar persiste inPassageMeaning como meaning", async () => {
+    const { saveWordWithKnowledge } = await import("../lib/idb");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+
+    render(
+      h(WordPanel, {
+        word: "banco",
+        sentenceContext: "Se sentó en el banco del parque.",
+        bookLanguage: "es",
+        bookHash: "book123",
+        lookupLocalLexicon: vi.fn(async (w: string) => ({
+          lemma: w,
+          shortDefinition: "Asiento alargado.",
+          synonyms: [],
+          senses: ["Asiento alargado."],
+        })),
+        fetchContextualMeaning: vi.fn(async (): Promise<ContextualMeaningResult> => ({
+          inPassageMeaning: "Asiento público en un jardín.",
+          toneOrNuance: "Descriptivo",
+        })),
+        onRecordSilentCalibration: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    await flush();
+
+    click(host.querySelector(".btn--explain-passage")!);
+    await flush();
+
+    click(host.querySelector(".btn--pin-notebook")!);
+    await flush();
+
+    expect(saveWordWithKnowledge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        word: expect.objectContaining({
+          form: "banco",
+          meaning: "Asiento público en un jardín.",
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("si ya estaba guardada, «Usar este matiz en mi Herbario» actualiza la palabra guardada", async () => {
+    const { loadSavedWord, updateSavedWord } = await import("../lib/idb");
+    vi.mocked(updateSavedWord).mockClear();
+    vi.mocked(loadSavedWord).mockResolvedValueOnce({
+      key: "es:banco",
+      form: "banco",
+      lemma: "banco",
+      meaning: "Asiento alargado.",
+      language: "es",
+      savedAt: 100,
+    });
+
+    render(
+      h(WordPanel, {
+        word: "banco",
+        sentenceContext: "Abrió una cuenta en el banco.",
+        bookLanguage: "es",
+        bookHash: "book123",
+        fetchContextualMeaning: vi.fn(async (): Promise<ContextualMeaningResult> => ({
+          inPassageMeaning: "Institución financiera en este pasaje.",
+        })),
+        onRecordSilentCalibration: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    await flush();
+
+    click(host.querySelector(".btn--explain-passage")!);
+    await flush();
+
+    const applyBtn = host.querySelector<HTMLButtonElement>(".word-card-use-nuance");
+    expect(applyBtn?.textContent).toBe("Usar este matiz en mi Herbario");
+    click(applyBtn!);
+    await flush();
+
+    expect(updateSavedWord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "es:banco",
+        meaning: "Institución financiera en este pasaje.",
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("permite elegir una acepción de «Otras acepciones» y guardarla (con senseEntryId/senseOrder)", async () => {
+    const { saveWordWithKnowledge } = await import("../lib/idb");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+
+    render(
+      h(WordPanel, {
+        word: "banco",
+        sentenceContext: "Se acercó al banco.",
+        bookLanguage: "es",
+        bookHash: "book123",
+        lookupLocalLexicon: vi.fn(async (w: string) => ({
+          lemma: w,
+          shortDefinition: "Asiento alargado.",
+          synonyms: [],
+          senses: ["Asiento alargado.", "Entidad financiera.", "Conjunto de peces."],
+          senseDetails: [
+            { definition: "Asiento alargado.", example: null, entryId: "9001", senseOrder: 1 },
+            { definition: "Entidad financiera.", example: null, entryId: "9001", senseOrder: 2 },
+            { definition: "Conjunto de peces.", example: null, entryId: "9001", senseOrder: 3 },
+          ],
+        })),
+        fetchContextualMeaning: vi.fn(),
+        onRecordSilentCalibration: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    await flush();
+
+    const choice = host.querySelectorAll<HTMLButtonElement>(".word-card-sense-choice")[0];
+    expect(choice?.textContent).toBe("Entidad financiera.");
+    click(choice!);
+    await flush();
+    expect(choice.getAttribute("aria-pressed")).toBe("true");
+
+    click(host.querySelector(".btn--pin-notebook")!);
+    await flush();
+
+    expect(saveWordWithKnowledge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        word: expect.objectContaining({
+          form: "banco",
+          meaning: "Entidad financiera.",
+          senseEntryId: "9001",
+          senseOrder: 2,
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("con locución detectada, «Guardar locución» guarda phrase.lemma y su definición", async () => {
+    const { saveWordWithKnowledge } = await import("../lib/idb");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+
+    render(
+      h(WordPanel, {
+        word: "anzuelo",
+        context: "Al final picó el anzuelo sin dudarlo.",
+        language: "es",
+        bookHash: "book123",
+        phrase: {
+          lemma: "picar el anzuelo",
+          pos: "locución verbal",
+          definitions: ["Caer en un engaño."],
+        },
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+      }),
+    );
+    await flush();
+
+    const savePhraseBtn = host.querySelector<HTMLButtonElement>(".phrase-hit-save-btn");
+    expect(savePhraseBtn?.textContent).toBe("Guardar locución");
+    click(savePhraseBtn!);
+    await flush();
+
+    expect(saveWordWithKnowledge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        word: expect.objectContaining({
+          form: "picar el anzuelo",
+          lemma: "picar el anzuelo",
+          meaning: "Caer en un engaño.",
+          pos: "locución verbal",
+        }),
+      }),
+      expect.anything(),
+    );
+    expect(savePhraseBtn?.textContent).toBe("Locución guardada");
+    expect(savePhraseBtn?.disabled).toBe(true);
+  });
+});

@@ -279,7 +279,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/WordPanel.tsx",
-          "line": 807,
+          "line": 958,
           "window": 15,
           "expect": "award: false",
           "why": "el autoinforme no paga XP de repaso"
