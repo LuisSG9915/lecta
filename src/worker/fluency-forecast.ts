@@ -6,6 +6,9 @@ import { isMissingTableError, withClient, type WorkerEnv } from "./db";
 import { requireLectaPlus, type PlanVariables } from "./plan-middleware";
 import { buildFluencyForecast } from "../shared/fluency-forecast";
 
+// Corte «asentada» de fsrsStage (src/shared/admin-insights.ts).
+const SETTLED_STABILITY_DAYS = 21;
+
 export const fluencyForecast = new Hono<{ Bindings: WorkerEnv; Variables: PlanVariables }>();
 
 type Queryable = {
@@ -21,15 +24,17 @@ fluencyForecast.get("/api/fluency-forecast", requireLectaPlus, async (c) => {
       const client = raw as unknown as Queryable;
       let rows: Record<string, unknown>[] = [];
       try {
-        // Consolidada = ya repasada al menos una vez; su fecha es la del guardado.
+        // Consolidada = estabilidad FSRS de al menos 21 días (el corte
+        // «asentada» de fsrsStage). Un solo repaso, aunque fallado, no basta.
+        // Su fecha sigue siendo la del guardado.
         rows = (
           await client.query(
             `SELECT language, saved_at, lemma, form FROM lecta_user_words
               WHERE user_id = $1 AND deleted = false
-                AND COALESCE((card->>'reps')::INT8, 0) > 0
+                AND COALESCE((card->>'stability')::FLOAT8, 0) >= $2
               ORDER BY saved_at DESC, language ASC
               LIMIT 20000`,
-            [userId],
+            [userId, SETTLED_STABILITY_DAYS],
           )
         ).rows;
       } catch (err) {

@@ -81,4 +81,13 @@ describe("GET /api/fluency-forecast", () => {
     const res = await app().request("/api/fluency-forecast", {}, {} as WorkerEnv);
     expect(res.status).toBe(200);
   });
+
+  it("consolidada = estabilidad ≥ 21 días, no un repaso cualquiera", async () => {
+    loadUserPlanMock.mockResolvedValue({ plan: "lecta_plus", degraded: false });
+    await app().request("/api/fluency-forecast", {}, {} as WorkerEnv);
+    const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("(card->>'stability')::FLOAT8, 0) >= $2");
+    expect(sql).not.toContain("reps");
+    expect(params).toEqual(["u1", 21]);
+  });
 });
