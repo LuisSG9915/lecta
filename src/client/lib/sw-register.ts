@@ -108,6 +108,7 @@ export async function registerServiceWorker(
   });
 
   // 2. Escuchar mensajes del SW:
+  // - CHECK_HABIT_NOTIFICATION: ver abajo.
   // - ASSET_MISMATCH_RELOAD: desajuste de hashes en deploy.
   // - LECTA_NAV_STALE: la navegación sirvió el HTML guardado por red lenta
   //   y la copia fresca llegó después. Recargar solo en los primeros
@@ -117,6 +118,21 @@ export async function registerServiceWorker(
     if (event.data?.type === "ASSET_MISMATCH_RELOAD") {
       if (!shouldAllowReload(MISMATCH_RELOAD_KEY, storage)) return;
       reload();
+      return;
+    }
+    // - CHECK_HABIT_NOTIFICATION: el periodicsync del SW pide evaluar el
+    //   recordatorio de hábito; la elegibilidad (opt-in, inactividad, tope) y el
+    //   aviso los decide el cliente y el SW solo lo muestra.
+    if (event.data?.type === "CHECK_HABIT_NOTIFICATION") {
+      try {
+        const raw = localStorage.getItem("lecta_active_book_context");
+        const activeBook = raw ? JSON.parse(raw) : null;
+        void import("./localNotificationScheduler").then((m) =>
+          m.triggerHabitNotificationIfEligible(activeBook),
+        );
+      } catch {
+        // Sin contexto legible no hay recordatorio.
+      }
       return;
     }
     if (event.data?.type === "LECTA_NAV_STALE") {

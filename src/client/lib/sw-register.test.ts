@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const habit = vi.hoisted(() => ({
+  triggerHabitNotificationIfEligible: vi.fn(async () => false),
+  scheduleHabitReminder: vi.fn(async () => ({ scheduled: false, habitTimeFormatted: "" })),
+}));
+vi.mock("./localNotificationScheduler", () => habit);
 import {
   registerServiceWorker,
   shouldAllowReload,
@@ -159,6 +165,18 @@ describe("registerServiceWorker", () => {
     mockContainer.dispatchEvent(messageEvent);
 
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("CHECK_HABIT_NOTIFICATION evalúa el recordatorio con el libro activo", async () => {
+    localStorage.setItem("lecta_active_book_context", JSON.stringify({ bookHash: "h1", title: "T" }));
+    await registerServiceWorker({ onReload: vi.fn() });
+    mockContainer.dispatchEvent(
+      new MessageEvent("message", { data: { type: "CHECK_HABIT_NOTIFICATION" } }),
+    );
+    await vi.waitFor(() =>
+      expect(habit.triggerHabitNotificationIfEligible).toHaveBeenCalledWith({ bookHash: "h1", title: "T" }),
+    );
+    localStorage.removeItem("lecta_active_book_context");
   });
 
   it("recarga ante LECTA_NAV_STALE dentro de la ventana inicial de la sesión", async () => {
