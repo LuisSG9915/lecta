@@ -2813,14 +2813,14 @@ mark.saved-word[data-level="settled"] {
   border: none;
   color: var(--ink-faint, inherit);
   font-size: 0.72rem;
-  opacity: 0.65;
   cursor: pointer;
   text-decoration: underline;
   padding: 0.2rem 0;
 }
 
+/* Sin opacidad: --ink-faint ya es tenue (≥ 5:1); a 0.65 bajaba a 2.6:1. */
 .btn--disable-character-memory:hover {
-  opacity: 0.9;
+  color: var(--ink-soft);
 }
 
 /* 2. Control Offline en OfflineDictionaryControl */
