@@ -6,6 +6,7 @@ import {
   BLOCK_BREAK_PENALTY,
   computeRaschMastery,
   estimateThetaFromD1Knowledge,
+  kindleThetaRecords,
   extractChapterPrepCandidates,
   extractCompactContextSentence,
   extractPageWords,
@@ -588,13 +589,28 @@ describe("epub-reader (Kindle E-ink)", () => {
       expect(theta).toBeGreaterThan(0.0);
     });
 
-    it("infiere dificultad beta desde Zipf cuando difficultyBeta es undefined", () => {
-      const records = [
-        { word: "casa", status: "known" },
+    it("con zipf del catálogo, conocer palabras raras da más θ que conocer comunes", () => {
+      const rows = [
+        { lemma: "efímero", known: true },
+        { lemma: "inefable", known: true },
+        { lemma: "casa", known: false },
       ];
-      const theta = estimateThetaFromD1Knowledge(records);
-      expect(typeof theta).toBe("number");
-      expect(Number.isFinite(theta)).toBe(true);
+      const rare = new Map([["efímero", 2.0], ["inefable", 1.8], ["casa", 5.5]]);
+      const common = new Map([["efímero", 5.5], ["inefable", 5.4], ["casa", 2.0]]);
+      const thetaRare = estimateThetaFromD1Knowledge(kindleThetaRecords(rows, rare));
+      const thetaCommon = estimateThetaFromD1Knowledge(kindleThetaRecords(rows, common));
+      expect(thetaRare).toBeGreaterThan(thetaCommon);
+    });
+
+    it("kindleThetaRecords usa solo los lemas medidos; sin ninguno, todos con β = 0", () => {
+      const rows = [
+        { lemma: "a", known: true },
+        { lemma: "b", known: false },
+      ];
+      const some = kindleThetaRecords(rows, new Map([["a", 3.0]]));
+      expect(some).toEqual([{ word: "a", status: "known", difficultyBeta: 1.0 }]);
+      const none = kindleThetaRecords(rows, new Map());
+      expect(none.map((r) => r.difficultyBeta)).toEqual([undefined, undefined]);
     });
 
     it("Fase 6: infiere dificultad beta neutral en 0.0 cuando zipf no existe y alinea con 4.0 - zipf", () => {

@@ -21,12 +21,15 @@ import { createEmptyCard, fsrs, generatorParameters, Rating, type Card } from "t
 const KINDLE_REQUEST_RETENTION = 0.9;
 // Glosario del artefacto kcache: pista de una línea por lema frecuente.
 const KINDLE_GLOSS_MAX_CHARS = 90;
+// Lemas del usuario que se miden en el catálogo para estimar θ (antesala).
+const KINDLE_THETA_SAMPLE = 300;
 // Lote de formas por llamada a findEntriesForForms (que corta a 2000 internamente).
 // Debe ser <= ese tope: en capítulos densos, pasar todo de una vez dejaría fuera
 // las palabras frecuentes más allá de la posición 2000 (revisión 2026-11-17).
 const KINDLE_GLOSS_BATCH_SIZE = 500;
 import {
   estimateThetaFromD1Knowledge,
+  kindleThetaRecords,
   extractChapterPrepCandidates,
   extractPageWords,
   extractCompactContextSentence,
@@ -1982,16 +1985,29 @@ kindleRoutes.get("/read/:hash", async (c) => {
         : []) ?? [];
     timer.mark("db");
 
-    const knowledgeRecords: Array<{ word: string; status: string; difficultyBeta?: number }> = [];
     const knownLemmas = new Set<string>();
     const learningRetrievability = new Map<string, number>();
-
     for (const row of pgKnowledge) {
-      const status = row.known ? "known" : "learning";
-      knowledgeRecords.push({ word: row.lemma, status });
       if (row.known) knownLemmas.add(row.lemma);
       else learningRetrievability.set(row.lemma, 0.5);
     }
+
+    // Dificultad por palabra para θ: zipf del catálogo de una muestra acotada
+    // (RU del cluster compartido). Sin catálogo, θ cae a la proporción.
+    const zipfByLemma = new Map<string, number>();
+    if (pgKnowledge.length > 0 && getConnectionString(c.env)) {
+      const sample = pgKnowledge.slice(0, KINDLE_THETA_SAMPLE).map((row) => row.lemma);
+      const entries = (await withClient(
+        c.env,
+        (client) => findEntriesForForms(client, bookLang, sample),
+        true,
+      ).catch(() => ({}))) as Record<string, import("../lexicon").LexiconEntryView[]>;
+      for (const [form, list] of Object.entries(entries)) {
+        const zipf = Array.isArray(list) ? list[0]?.zipf : null;
+        if (typeof zipf === "number" && Number.isFinite(zipf)) zipfByLemma.set(form, zipf);
+      }
+    }
+    const knowledgeRecords = kindleThetaRecords(pgKnowledge, zipfByLemma);
 
     const theta = estimateThetaFromD1Knowledge(knowledgeRecords, bookLang);
     const userState: KindleUserLexicalState = {

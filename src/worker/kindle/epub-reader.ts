@@ -1296,6 +1296,26 @@ export function computeRaschMastery(theta: number, beta: number): number {
 /**
  * Estima el parámetro theta del lector para el idioma dado a partir de sus registros en D1 (user_knowledge)
  */
+// Registros para estimar θ en el Kindle: cada lema lleva β = 4 − zipf del
+// catálogo (la escala de betaFromZipf del cliente, acotada a [-2, 3.5]).
+// Si alguno trae zipf, θ se estima solo con los medidos: mezclar β reales
+// con β = 0 inventados lo sesgaba. Sin ninguno, todos con β = 0 (antes).
+export function kindleThetaRecords(
+  rows: Array<{ lemma: string; known: boolean }>,
+  zipfByLemma: ReadonlyMap<string, number>,
+): Array<{ word: string; status: string; difficultyBeta?: number }> {
+  const measured = rows.filter((row) => zipfByLemma.has(row.lemma));
+  const source = measured.length > 0 ? measured : rows;
+  return source.map((row) => {
+    const zipf = zipfByLemma.get(row.lemma);
+    return {
+      word: row.lemma,
+      status: row.known ? "known" : "learning",
+      difficultyBeta: zipf == null ? undefined : Math.max(-2.0, Math.min(3.5, 4.0 - zipf)),
+    };
+  });
+}
+
 export function estimateThetaFromD1Knowledge(
   records: Array<{ word: string; status: string; difficultyBeta?: number }>,
   _language: string = "es",
