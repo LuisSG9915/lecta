@@ -105,6 +105,19 @@ describe("KindleAppearancePanel", () => {
     expect(anchors.length).toBeGreaterThan(0);
   });
 
+  it("«Ver con mi libro» abre el render real con los ajustes actuales", async () => {
+    await renderPanel();
+    const link = host.querySelector<HTMLAnchorElement>("a.kindle-preview-real");
+    expect(link?.textContent).toBe("Ver con mi libro");
+    expect(link?.target).toBe("_blank");
+    const url = new URL(link!.getAttribute("href")!, "https://lectal.app");
+    expect(url.pathname).toBe("/k/preview");
+    expect(url.searchParams.get("font")).toBe("source-serif");
+    expect(url.searchParams.get("size")).toBe("lg");
+    expect(url.searchParams.get("lh")).toBe("loose");
+    expect(url.searchParams.get("align")).toBe("left");
+  });
+
   it("Guardar en mi Kindle hace PUT /api/kindle/prefs con los ajustes", async () => {
     await renderPanel();
     accountFetchMock.mockClear();

@@ -309,9 +309,12 @@ formularios. Código: `routes.ts` (rutas), `views.ts` (HTML), `epub-reader.ts`
   `font-display: swap`. Cambiar una familia = archivo nuevo + declaración;
   nunca CDN.
 - **Panel del celular**: `KindleAppearancePanel` (Cuenta → «Tu Kindle»)
-  carga/guarda vía `/api/kindle/prefs` y embebe `/k/preview/page` en un
-  iframe `sandbox` con debounce — la vista previa es el render real, no una
-  réplica. La navegación DENTRO del marco funciona: los enlaces `/k/read/…`
+  carga/guarda vía `/api/kindle/prefs` y pinta una maqueta local instantánea
+  con los mapas de `src/shared/kindle-prefs.ts` (ver «Tu Kindle es vista
+  previa local»); «Ver con mi libro» abre en otra pestaña `/k/preview` con
+  los ajustes actuales (`font`, `size`, `lh`, `margin`, `align`, `mode`,
+  `layout`), que embebe `/k/preview/page` en un iframe `sandbox` con el
+  render real y el primer libro de la cuenta. La navegación DENTRO del marco funciona: los enlaces `/k/read/…`
   se reescriben a `/k/preview/page?book=…` conservando los overrides (los
   de salida `/k`, `/k/ajustes` abren pestaña real con `target="_blank"`).
   **CSP**: todo el portal `/k*` envía `frame-ancestors 'self'`
@@ -941,6 +944,18 @@ Diseño: `docs/designs/2026-11-12-planes-y-landing.md`.
    - Implementar pre-síntesis (lookahead buffer de la oración N+1) en `kitten-tts.worker.ts` para eliminar silencios entre frases.
 5. **Verificación Continua**: Después de cada cambio en componentes o librerías, ejecuta `pnpm test` (Vitest) y verifica que no existan regresiones de tipos con TypeScript.
 6. **Identidad Visible Limpia**: Nunca renderizar hashes, IDs o nombres de archivo técnicos como texto visible en cliente ni en Kindle; pasar siempre por `bookDisplayName` (en cliente) o fallbacks limpios en servidor (`isHashLikeIdentifier` / `humanizeFilename`).
+7. **Kindle Zero-Scroll & Pure Paging**:
+   - En modo paginado (`layout=paged`, por defecto), 1 página renderizada equivale exactamente a 1 pantalla física del Kindle (≤ 650 px) sin desplazamiento vertical (`scrollHeight <= clientHeight`).
+   - Prohibido el scroll vertical en modo paginado en `/k/read`.
+   - Prohibida la inyección de notas léxicas al pie de cada página (`.cat-notes-box`); el análisis léxico ocurre exclusivamente en la antesala al inicio del capítulo con filtro estricto Zipf < 4.0.
+   - Prohibido envolver palabras en etiquetas `<a>` en el cuerpo del capítulo en `/k/read`; se representan como `<span class="w" data-w="...">` inertes, con interacción léxica vía pulsación larga (450 ms), selección nativa o interruptor `[ 🔍 Consultar ]`, delegando toques simples en zonas táctiles laterales (25% retroceso / 75% avance).
+   - La estantería y «Seguir leyendo» nunca fijan `page=` al reanudar: el lector restaura por `anchor`/`ratio` guardados.
+   - Ninguna lectura GET inserta una fila de actividad con duración fabricada: solo eventos puntuales veraces (`started_at = ended_at`); la bitácora es append-only por `id`.
+   - Sin emoji ni pictogramas en las vistas e-ink (el navegador experimental los dibuja mal o en cajas): texto plano, con el vocabulario de Lecta.
+   - Los recursos de léxico y datos no se leen con `node:fs` ni módulos Node en rutas del worker (rompen el bundle de Cloudflare): la frecuencia Zipf vive en `lecta_lexicon` y se consulta por SQL.
+   - Las preferencias de lectura del Kindle tienen una única fuente de verdad: `src/shared/kindle-prefs.ts` (valores, normalización y etiquetas). `/k/ajustes`, la API y el panel del celular deben consumirla, nunca duplicar listas.
+   - La vista previa del Kindle en el celular (`KindleAppearancePanel`) es una maqueta local instantánea que solo consume `src/shared/kindle-prefs.ts` (valores, etiquetas y mapas: prohibido duplicarlos) y ofrece «Ver con mi libro», que abre el render real del servidor (`/k/preview` + `/k/preview/page`) con los ajustes actuales aún sin guardar.
+   - Los cambios en sanitize, paginación o estructura del artefacto cacheado exigen subir `KINDLE_CHAPTER_CACHE_V` (las entradas viejas caducan solas por versión; no hay purga manual).
 
 ## Auditoría de la estrategia de aprendizaje
 

@@ -225,6 +225,24 @@ export function KindleAppearancePanel() {
               </div>
             ) : null}
           </div>
+          {/* La maqueta es instantánea; el render real del lector, con tu
+              libro y estos ajustes aún sin guardar, abre en otra pestaña. */}
+          <a
+            className="meta kindle-preview-real"
+            href={`/k/preview?${new URLSearchParams({
+              font: prefs.fontFamily,
+              size: prefs.fontSize,
+              lh: prefs.lineHeight,
+              margin: prefs.margin,
+              align: prefs.align,
+              mode: prefs.approach,
+              layout: prefs.layout,
+            }).toString()}`}
+            target="_blank"
+            rel="noopener"
+          >
+            Ver con mi libro
+          </a>
         </div>
 
         <div className="kindle-prefs-controls">
