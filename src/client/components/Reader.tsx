@@ -3485,6 +3485,7 @@ export default function Reader({
         onMidChapterRecallSkip={skipMidChapterRecall}
         onInternalLinkClick={handleInternalLinkClick}
         onBack={handleBack}
+        onOpenColophon={() => setColophonOpen(true)}
       />
 
       {/* Botones de navegación lateral flotantes */}

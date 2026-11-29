@@ -82,6 +82,8 @@ export interface ReaderContentProps {
   lastPointerTypeRef: RefObject<string>;
   pacerIndexRef: RefObject<number>;
   onBack: () => void;
+  /** Al final del libro, «Fin del libro» abre el colofón. */
+  onOpenColophon?: () => void;
   midChapterRecall?: EpisodicWordItem | null;
   onMidChapterRecallSolve?: (outcome?: { errorCount?: number; usedHint?: boolean }) => void;
   onMidChapterRecallSkip?: () => void;
@@ -190,6 +192,7 @@ export function ReaderContent(props: ReaderContentProps) {
   lastPointerTypeRef,
   pacerIndexRef,
   onBack,
+  onOpenColophon,
   midChapterRecall,
   onMidChapterRecallSolve,
   onMidChapterRecallSkip,
@@ -574,6 +577,12 @@ export function ReaderContent(props: ReaderContentProps) {
           }}
         >
           Siguiente: {nextRow?.label ?? `Sección ${sectionIndex + 2}`} →
+        </button>
+      ) : onOpenColophon ? (
+        // Siempre a mano: la tarjeta de cierre solo sale si hubo actividad
+        // en el capítulo, y un capítulo final corto no llega al 99 %.
+        <button type="button" className="reader-end-link reader-end-done" onClick={onOpenColophon}>
+          Fin del libro · Ver colofón
         </button>
       ) : (
         <span className="reader-end-done meta">Fin del libro</span>
