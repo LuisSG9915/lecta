@@ -804,6 +804,31 @@ describe("Kindle Routes (/k and /kindle)", () => {
       }
     });
 
+    it("en inglés el núcleo frecuente sin zipf no entra a la antesala", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      dbQueryMock.mockResolvedValue({ rows: [] });
+      const getChapterSpy = vi.spyOn(epubReader, "getEpubChapter").mockResolvedValue({
+        bookTitle: "Test Book",
+        bookAuthor: "Author",
+        chapterTitle: "Chapter One",
+        contentHtml:
+          "<p>Every morning she walked. The morning was cold. Another morning came, and the morning light was grey.</p>",
+        totalSections: 2,
+        sectionIndex: 0,
+        language: "en",
+      });
+      try {
+        const html = await (
+          await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&prep=1", {}, env)
+        ).text();
+        // walk, cold y light son del núcleo frecuente: no son palabras clave.
+        expect(html).not.toContain("caminar, andar");
+        expect(html).not.toContain("frío, resfriado");
+      } finally {
+        getChapterSpy.mockRestore();
+      }
+    });
+
     it("con mode=paragraphs muestra la clase mode-paragraphs y números de párrafo", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },

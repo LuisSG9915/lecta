@@ -45,6 +45,7 @@ import {
   type KindleUserLexicalState,
 } from "./epub-reader";
 import { ENGLISH_CORE_LEXICON } from "../../shared/english-core-lexicon";
+import { calibrationBankZipf } from "../../shared/calibration-bank";
 import { isHashLikeIdentifier, humanizeFilename } from "../../shared/epub-meta";
 import {
   escapeHtml,
@@ -2004,10 +2005,16 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
     if (bookLang === "en") {
       for (const [w, item] of Object.entries(ENGLISH_CORE_LEXICON)) {
+        // El núcleo es vocabulario frecuente: sin zipf la compuerta < 4.0
+        // lo dejaba pasar a la antesala. Sin medición del banco cuenta
+        // como frecuente (4.0) y se descarta; el catálogo lo sobrescribe si
+        // tiene zipf propio.
+        const zipf = calibrationBankZipf(w, "en") ?? 4.0;
         lexiconCatalog.set(w, {
-          beta: 0.6,
+          beta: Math.max(-2.0, Math.min(3.5, 4.0 - zipf)),
           gloss: item.translation ? `${item.translation}: ${item.definition}` : item.definition,
           pos: item.pos,
+          zipf,
         });
       }
     }
