@@ -1435,6 +1435,8 @@ export function renderReaderView(options: {
   language?: string;
   /** URL de la vista de índice (si el EPUB trae nav/NCX). */
   tocUrl?: string | null;
+  /** Llegada desde una nota (from=link): vuelve a la posición guardada. */
+  returnUrl?: string | null;
 }): string {
   const {
     user,
@@ -1461,6 +1463,7 @@ export function renderReaderView(options: {
     layout = "paged",
     language = "es",
     tocUrl,
+    returnUrl,
   } = options;
 
   // Con `font` (como renderQuerySuffix en routes.ts): sin él, una letra elegida en «Aa»
@@ -1549,7 +1552,9 @@ export function renderReaderView(options: {
   <main class="reader-container margin-${escapeHtml(margin)}">
     <header class="reader-header">
       <div class="reader-header-left">
-        <a href="/k" class="reader-back-btn">← Libros</a>
+        ${returnUrl
+          ? `<a href="${escapeHtml(returnUrl)}" class="reader-back-btn">← Volver a la lectura</a>`
+          : `<a href="/k" class="reader-back-btn">← Libros</a>`}
         <button type="button" id="lookupToggle" class="lookup-btn" aria-pressed="false">Consultar</button>
       </div>
       <div class="reader-header-info">

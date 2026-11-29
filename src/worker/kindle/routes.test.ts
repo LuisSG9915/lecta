@@ -1532,6 +1532,17 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(insert).toBeUndefined();
     });
 
+    it("K5: desde una nota ofrece volver a la posición guardada", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const hash = "abababababababababababababababababababababababababababababababab";
+      const note = await (await app.request(`/k/read/${hash}?section=0&from=link`, {}, env)).text();
+      expect(note).toContain("← Volver a la lectura");
+      expect(note).toMatch(new RegExp(`href="/k/read/${hash}\\?mode=`));
+      const normal = await (await app.request(`/k/read/${hash}?section=0&page=0&primed=1`, {}, env)).text();
+      expect(normal).not.toContain("Volver a la lectura");
+      expect(normal).toContain("← Libros");
+    });
+
     it("GET /k/read con cookie lecta_k_priming_off=1 omite la antesala", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },

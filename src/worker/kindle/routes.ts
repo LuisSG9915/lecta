@@ -2273,6 +2273,8 @@ kindleRoutes.get("/read/:hash", async (c) => {
         (chapter.toc?.length ?? 0) > 0
           ? `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&toc=1${renderQuerySuffix}`
           : null,
+      // Sin section: el lector restaura la posición guardada, que from=link no pisó.
+      returnUrl: fromLink ? `/k/read/${encodeURIComponent(hash)}?${renderQuerySuffix.slice(1)}` : null,
     }),
   );
 });
