@@ -9,7 +9,9 @@ vi.mock("./localNotificationScheduler", () => habit);
 import {
   holdServiceWorkerReload,
   registerServiceWorker,
+  reloadToDestination,
   resetReloadHolds,
+  setServiceWorkerReloadDestination,
   shouldAllowReload,
   PERSISTENT_DLC_CACHE_NAMES,
   isPersistentDlcCache,
@@ -185,6 +187,23 @@ describe("registerServiceWorker", () => {
     expect(onReload).not.toHaveBeenCalled();
     second();
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("con un libro abierto, la recarga vuelve a ese libro por ?abrir=", () => {
+    const loc = { replace: vi.fn(), reload: vi.fn() };
+    setServiceWorkerReloadDestination(() => "/?abrir=" + "a".repeat(64));
+    reloadToDestination(loc);
+    expect(loc.replace).toHaveBeenCalledWith("/?abrir=" + "a".repeat(64));
+    expect(loc.reload).not.toHaveBeenCalled();
+  });
+
+  it("sin libro abierto, la recarga deja la misma página", () => {
+    const loc = { replace: vi.fn(), reload: vi.fn() };
+    setServiceWorkerReloadDestination(() => "/?abrir=x");
+    setServiceWorkerReloadDestination(null);
+    reloadToDestination(loc);
+    expect(loc.reload).toHaveBeenCalledTimes(1);
+    expect(loc.replace).not.toHaveBeenCalled();
   });
 
   it("soltar el retén sin recarga pendiente no recarga", async () => {

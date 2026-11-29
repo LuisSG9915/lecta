@@ -86,6 +86,10 @@ export function shouldAllowReload(key: string, storage?: Storage): boolean {
 // pedida mientras tanto espera a que se suelte el último y entonces se hace.
 let reloadHolds = 0;
 let pendingReload: (() => void) | null = null;
+// Adónde volver tras una recarga del SW. Con un libro abierto, App apunta a
+// /?abrir=<hash> y la app lo reabre en su posición (el mismo enlace directo
+// del correo de regreso); sin destino, la misma página (que es la estantería).
+let reloadDestination: (() => string | null) | null = null;
 
 export function holdServiceWorkerReload(): () => void {
   reloadHolds += 1;
@@ -113,6 +117,19 @@ function requestReload(reload: () => void): void {
 export function resetReloadHolds(): void {
   reloadHolds = 0;
   pendingReload = null;
+  reloadDestination = null;
+}
+
+export function setServiceWorkerReloadDestination(fn: (() => string | null) | null): void {
+  reloadDestination = fn;
+}
+
+export function reloadToDestination(
+  loc: Pick<Location, "replace" | "reload"> = window.location,
+): void {
+  const url = reloadDestination?.();
+  if (url) loc.replace(url);
+  else loc.reload();
 }
 
 export async function registerServiceWorker(
@@ -123,7 +140,7 @@ export async function registerServiceWorker(
   }
 
   const scriptUrl = options.scriptUrl ?? "/sw.js";
-  const reload = options.onReload ?? (() => window.location.reload());
+  const reload = options.onReload ?? (() => reloadToDestination());
   const storage = options.storage;
 
   // 1. Escuchar controllerchange para recargar cuando el nuevo SW tome el control.

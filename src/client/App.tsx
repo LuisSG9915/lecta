@@ -110,6 +110,7 @@ import type {
 } from "./lib/subtitle-works";
 import type { SubtitleGuide } from "./components/SubtitleShelf";
 import { findDeepLinkItem, parseOpenBookParam } from "./lib/deep-link";
+import { setServiceWorkerReloadDestination } from "./lib/sw-register";
 import { extractSharedArticleUrl } from "./lib/share-target";
 import { shouldShowTrialEnd } from "./lib/trial-notice";
 import type { PositionConflict } from "./lib/positions-sync";
@@ -2447,6 +2448,14 @@ export default function App() {
   // lector mientras dura la prueba; nunca la estantería ni el resto.
   const sessionInconclusive =
     Boolean(sessionError) && sessionError?.status !== 401 && !sessionUserId;
+  // Una recarga del service worker (deploy) con un libro abierto vuelve a ese
+  // libro por el mismo enlace directo, en vez de dejar al lector en la estantería.
+  const reloadBookHash = book?.hash ?? null;
+  useEffect(() => {
+    setServiceWorkerReloadDestination(reloadBookHash ? () => `/?abrir=${reloadBookHash}` : null);
+    return () => setServiceWorkerReloadDestination(null);
+  }, [reloadBookHash]);
+
   // Enlace directo (?abrir=, correo de regreso): con sesión y el libro ya en
   // la estantería se abre una sola vez, por el mismo camino que un toque
   // (local, remoto, catálogo o adjuntar). Si no está, queda la estantería.
