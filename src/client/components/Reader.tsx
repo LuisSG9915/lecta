@@ -3202,6 +3202,7 @@ export default function Reader({
 
   return (
     <div
+      role="main"
       className="reader reader-shell"
       data-dock-ghost={!barsShown ? "true" : "false"}
       data-tts-active={ttsSnap.status !== "idle" ? "true" : "false"}

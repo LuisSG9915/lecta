@@ -931,6 +931,7 @@ export default function Shelf({
 
   return (
     <div className="shelf shelf-main shelf-enter" onDragOver={(e) => e.preventDefault()}>
+      <h1 className="visually-hidden">Biblioteca</h1>
       <input
         ref={fileInputRef}
         className="visually-hidden"

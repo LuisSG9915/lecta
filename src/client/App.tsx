@@ -2532,11 +2532,14 @@ export default function App() {
         </>
       ) : (
         <>
+          <a className="skip-link" href="#contenido">
+            Saltar al contenido
+          </a>
           <header className="app-header">
             <span className="brand">Lecta</span>
           </header>
           <ViewTransition name="app-main">
-            <main className="app-main">
+            <main id="contenido" tabIndex={-1} className="app-main">
               {dbStorageError ? (
                 <section className="db-error-panel" role="alert">
                   <div className="db-error-card">
