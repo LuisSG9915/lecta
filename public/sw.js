@@ -75,13 +75,26 @@ function isValidAssetResponse(requestUrl, response) {
   if (requestUrl.pathname.startsWith("/assets/") && contentType.indexOf("text/html") !== -1) {
     return false;
   }
-  if (requestUrl.pathname.endsWith(".wasm") && contentType.indexOf("text/html") !== -1) {
+  // `compileStreaming` exige exactamente application/wasm. Una copia de antes
+  // del deploy 070090d0 llega con «application/wasm, application/wasm» desde
+  // la caché HTTP (immutable, un año): se rechaza y el reintento con
+  // cache: "reload" trae la buena.
+  if (requestUrl.pathname.endsWith(".wasm") && contentType.trim() !== "application/wasm") {
     return false;
   }
   if (requestUrl.pathname.endsWith(".onnx") && contentType.indexOf("text/html") !== -1) {
     return false;
   }
   return true;
+}
+
+// Tras el reintento con cache: "reload", un .wasm que no sea HTML se usa
+// aunque su MIME no sea exacto (ORT cae a ArrayBuffer): nunca purga ni
+// recarga la app por esto. Lo demás sigue la regla estricta.
+function isUsableRetry(requestUrl, response) {
+  if (isValidAssetResponse(requestUrl, response)) return true;
+  if (!requestUrl.pathname.endsWith(".wasm") || !response || response.status !== 200) return false;
+  return (response.headers.get("content-type") || "").toLowerCase().indexOf("text/html") === -1;
 }
 
 // "?v=" rompe el match cache-first del SW viejo que aún controla el scope:
@@ -486,8 +499,8 @@ self.addEventListener("fetch", function (event) {
           // reintentar una vez con cache: 'reload'
           return fetch(req, { cache: "reload" })
             .then(function (retryRes) {
-              if (isValidAssetResponse(url, retryRes)) {
-                if (refillable(url.pathname)) {
+              if (isUsableRetry(url, retryRes)) {
+                if (refillable(url.pathname) && isValidAssetResponse(url, retryRes)) {
                   var retryCopy = retryRes.clone();
                   lectaCache().then(function (name) {
                     caches.open(name).then(function (cache) {
@@ -505,7 +518,7 @@ self.addEventListener("fetch", function (event) {
           // Reintento ante corte transitorio de red
           return fetch(req, { cache: "reload" })
             .then(function (retryRes) {
-              if (isValidAssetResponse(url, retryRes)) {
+              if (isUsableRetry(url, retryRes)) {
                 return retryRes;
               }
               return handleAssetMismatch();

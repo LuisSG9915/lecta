@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batchLookup,
+  clearBatchLookupMemory,
+  enrichBatch,
   enrichWord,
   explainInContext,
   fetchItems,
@@ -14,6 +16,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  clearBatchLookupMemory();
 });
 
 const mockFetch = (impl: (forms: string[]) => unknown) =>
@@ -26,6 +29,46 @@ const mockFetch = (impl: (forms: string[]) => unknown) =>
   });
 
 describe("batchLookup", () => {
+  it("recuerda la respuesta de la red: repetir el lote no vuelve a pedir y solo consulta lo nuevo", async () => {
+    const bodies: string[][] = [];
+    const spy = mockFetch((forms) => {
+      bodies.push(forms);
+      return { entries: forms.includes("casa") ? { casa: [{ lemma: "casa" }] } : {} };
+    });
+    vi.stubGlobal("fetch", spy);
+    const first = await batchLookup(["casa", "zzz"]);
+    const again = await batchLookup(["casa", "zzz"]);
+    expect(again).toEqual(first);
+    expect(spy).toHaveBeenCalledTimes(1);
+    await batchLookup(["casa", "perro"]);
+    expect(bodies).toEqual([["casa", "zzz"], ["perro"]]);
+    await batchLookup(["casa"], "en");
+    expect(bodies.at(-1)).toEqual(["casa"]);
+  });
+
+  it("fresh va a la red y enriquecer olvida lo recordado de esas formas", async () => {
+    const bodies: string[][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown, init?: { body?: string }) => {
+        const forms = JSON.parse(init?.body ?? "{}").forms ?? [];
+        if (String(url).includes("/api/lexicon/batch")) bodies.push(forms);
+        return new Response(JSON.stringify({ entries: {}, count: 1 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+    await batchLookup(["zzz"]);
+    await batchLookup(["zzz"]);
+    expect(bodies).toHaveLength(1);
+    await batchLookup(["zzz"], "es", undefined, { fresh: true });
+    expect(bodies).toHaveLength(2);
+    await enrichBatch(["zzz"], "es");
+    await batchLookup(["zzz"]);
+    expect(bodies).toHaveLength(3);
+  });
+
   it("lista vacía devuelve éxito sin petición", async () => {
     const spy = mockFetch(() => ({ entries: {} }));
     vi.stubGlobal("fetch", spy);

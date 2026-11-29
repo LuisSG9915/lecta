@@ -3303,10 +3303,13 @@ mark.saved-word[data-level="settled"] {
   font-size: var(--fs-sm);
   line-height: 1.45;
 }
+/* En línea con el texto: un inline-flex de 44 px estiraba su renglón y la
+   frase quedaba en dos líneas separadas. Un <button> nunca es del todo
+   inline (su relleno sí empuja el renglón), así que la zona táctil de ~44 px
+   la da un ::after absoluto. */
 .trial-status__link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+  display: inline;
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
@@ -3314,6 +3317,11 @@ mark.saved-word[data-level="settled"] {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+.trial-status__link::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
 }
 .trial-end {
   font-family: var(--font-ui);

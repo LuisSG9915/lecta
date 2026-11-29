@@ -109,7 +109,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/section-words.ts",
-          "line": 185,
+          "line": 202,
           "window": 1,
           "expect": "PREPARATION_ROWS_CAP = 40",
           "why": "tope global de la selección principal"
@@ -172,7 +172,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/section-words.ts",
-          "line": 96,
+          "line": 113,
           "window": 1,
           "expect": "4\\.0 - opts\\.zipf",
           "why": "la utilidad viva usa la escala única"

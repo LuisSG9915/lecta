@@ -189,7 +189,7 @@ export function useReaderKnowledge({
       for (let attempt = 0; attempt < 6; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         if (bookRef.current !== book) return;
-        const result = await batchLookup(candidates, lang, scope);
+        const result = await batchLookup(candidates, lang, scope, { fresh: true });
         if (!result.ok) continue;
         const foundNow = candidates.filter((form) => hasUsableDefinition(result.entries[form]));
         if (!foundNow.length && attempt < 5) continue;

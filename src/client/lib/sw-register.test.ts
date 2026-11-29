@@ -624,6 +624,46 @@ describe("recursos /assets/ en public/sw.js sin red", () => {
     expect(sw.postMessage).toHaveBeenCalledWith({ type: "ASSET_MISMATCH_RELOAD" });
   });
 
+  it("un .wasm guardado con Content-Type duplicado no se sirve: se pide de nuevo saltando la caché HTTP", async () => {
+    const wasmUrl = "https://app.test/assets/ort-wasm-simd-threaded.wasm";
+    const stale = () =>
+      new Response(new Uint8Array([0, 97, 115, 109]), {
+        headers: { "content-type": "application/wasm, application/wasm" },
+      });
+    const sw = await loadSw(async () => stale());
+    sw.stores.get("lecta-v2-vX")!.set(wasmUrl, stale());
+    sw.fetchMock.mockImplementation(async (_req: Request, init?: RequestInit) =>
+      init?.cache === "reload"
+        ? new Response(new Uint8Array([0, 97, 115, 109]), {
+            headers: { "content-type": "application/wasm" },
+          })
+        : stale(),
+    );
+
+    const res = await sw.request("/assets/ort-wasm-simd-threaded.wasm");
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/wasm");
+    expect(sw.fetchMock).toHaveBeenCalledTimes(2);
+    expect((sw.fetchMock.mock.calls[1] as unknown[])[1]).toEqual({ cache: "reload" });
+    expect(sw.stores.get("lecta-v2-vX")!.has(wasmUrl)).toBe(false);
+  });
+
+  it("si el reintento del .wasm sigue con MIME duplicado lo sirve igual, sin purgar ni recargar", async () => {
+    const sw = await loadSw(
+      async () =>
+        new Response(new Uint8Array([0, 97, 115, 109]), {
+          headers: { "content-type": "application/wasm, application/wasm" },
+        }),
+    );
+
+    const res = await sw.request("/assets/ort-wasm-simd-threaded.wasm");
+
+    expect(res.status).toBe(200);
+    expect(sw.deleted).toEqual([]);
+    expect(sw.postMessage).not.toHaveBeenCalled();
+  });
+
   it("sirve modelos Piper de lecta-tts-models-v1 offline sin ir a la red y usa iconos/deep-links válidos", async () => {
     const sw = await loadSw(async () => {
       throw new TypeError("Offline");

@@ -86,6 +86,23 @@ describe("books client library", () => {
       expect(books).toEqual([]);
     });
 
+    it("las llamadas simultáneas comparten una petición; una escritura la olvida", async () => {
+      const spy = vi
+        .spyOn(accountFetchModule, "accountFetch")
+        .mockImplementation(async () => new Response(JSON.stringify({ books: [] }), { status: 200 }));
+      await Promise.all([listRemoteBooks(dummyScope), listRemoteBooks(dummyScope), listRemoteBooks(dummyScope)]);
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      const pending = listRemoteBooks(dummyScope);
+      await deleteBook("h1", dummyScope);
+      await Promise.all([pending, listRemoteBooks(dummyScope)]);
+      // 1 del primer grupo + la pendiente + DELETE + la posterior al borrado.
+      expect(spy).toHaveBeenCalledTimes(4);
+
+      await listRemoteBooks({ userId: "otra", generation: 2 });
+      expect(spy).toHaveBeenCalledTimes(5);
+    });
+
     it("re-lanza StaleScopeError si el scope cambió", async () => {
       vi.spyOn(accountFetchModule, "accountFetch").mockRejectedValue(new StaleScopeError());
 

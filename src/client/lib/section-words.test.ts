@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LexiconEntry } from "./lexicon";
 import {
   buildSuggestionRows,
@@ -514,6 +514,19 @@ describe("firstSentenceWith", () => {
     expect(
       firstSentenceWith("Texto sin la palabra buscada.", "perenne"),
     ).toBeUndefined();
+  });
+
+  it("segmenta el capítulo una sola vez para todas las formas y cambia de índice con el texto", () => {
+    const text = "Uno dos. Tres cuatro. Cinco uno.";
+    const spy = vi.spyOn(Intl, "Segmenter");
+    expect(firstSentenceWith(text, "uno")).toBe("Uno dos.");
+    expect(firstSentenceWith(text, "cuatro")).toBe("Tres cuatro.");
+    expect(firstSentenceWith(text, "cinco")).toBe("Cinco uno.");
+    const callsForText = spy.mock.calls.length;
+    expect(callsForText).toBeLessThanOrEqual(2);
+    expect(firstSentenceWith("Otro texto distinto.", "texto")).toBe("Otro texto distinto.");
+    expect(firstSentenceWith("Otro texto distinto.", "cuatro")).toBeUndefined();
+    spy.mockRestore();
   });
 });
 

@@ -364,13 +364,61 @@ export type BatchLookupResult =
 // formas ya servidas no se clasifican a medias.
 export const BATCH_LOOKUP_LIMIT = 2000;
 
+// Respuestas del lote recientes, por idioma y forma ([] = sin ficha). La
+// estantería mide la cobertura de cada guía de Comunidad al montarse y
+// volver a ella repetía ~14 POST idénticos (medido en un Z Flip5). Mismo
+// plazo que la caché del edge (10 min): una ficha enriquecida aparece después.
+const BATCH_MEMORY_TTL_MS = 10 * 60_000;
+const BATCH_MEMORY_MAX = 50_000;
+const batchMemory = new Map<string, { at: number; entries: LexiconEntry[] }>();
+
+export function clearBatchLookupMemory() {
+  batchMemory.clear();
+}
+
+// Una forma enviada a enriquecer puede ganar ficha en cualquier momento:
+// lo recordado de ella deja de valer.
+function forgetBatchForms(forms: readonly string[], language: string) {
+  for (const form of forms) batchMemory.delete(`${language}|${form}`);
+}
+
 export async function batchLookup(
   forms: string[],
   language = "es",
   scope?: DbScope,
+  // fresh: ir siempre a la red (el sondeo que espera fichas recién enriquecidas).
+  options?: { fresh?: boolean },
 ): Promise<BatchLookupResult> {
-  const unique = [...new Set(forms.filter(Boolean))];
-  if (!unique.length) return { ok: true, entries: {} };
+  const requested = [...new Set(forms.filter(Boolean))];
+  if (!requested.length) return { ok: true, entries: {} };
+  const now = Date.now();
+  const remembered: Record<string, LexiconEntry[]> = {};
+  const unique: string[] = [];
+  for (const form of requested) {
+    const hit = options?.fresh ? undefined : batchMemory.get(`${language}|${form}`);
+    if (hit && now - hit.at < BATCH_MEMORY_TTL_MS) {
+      if (hit.entries.length) remembered[form] = hit.entries;
+    } else unique.push(form);
+  }
+  if (!unique.length) return { ok: true, entries: remembered };
+  // Solo se recuerda lo que respondió la red: lo servido desde IndexedDB
+  // (sin conexión o con error) no prueba que una forma no tenga ficha.
+  const result = await batchLookupNetwork(unique, language, scope, (chunk, chunkEntries) => {
+    if (batchMemory.size > BATCH_MEMORY_MAX) batchMemory.clear();
+    const stamp = Date.now();
+    for (const form of chunk)
+      batchMemory.set(`${language}|${form}`, { at: stamp, entries: chunkEntries[form] ?? [] });
+  });
+  if (!result.ok) return result;
+  return { ok: true, entries: { ...remembered, ...result.entries } };
+}
+
+async function batchLookupNetwork(
+  unique: string[],
+  language: string,
+  scope: DbScope | undefined,
+  onFresh: (chunk: string[], entries: Record<string, LexiconEntry[]>) => void,
+): Promise<BatchLookupResult> {
 
   // Si no hay conexión evidente en el navegador, resolver con memoria local
   if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -402,6 +450,7 @@ export async function batchLookup(
       }
       const chunkEntries = (data.entries as Record<string, LexiconEntry[]>) ?? {};
       Object.assign(entries, chunkEntries);
+      onFresh(chunk, chunkEntries);
       void saveCachedLexiconBatch(language, chunkEntries, scope).catch(() => undefined);
     } catch {
       const cached = await getCachedLexiconBatch(language, chunk, scope).catch(() => ({}));
@@ -424,6 +473,7 @@ export async function enrichBatch(
   language = "es",
   scope?: DbScope,
 ): Promise<EnrichBatchResult> {
+  forgetBatchForms(forms, language);
   try {
     const response = await accountFetch(
       "/api/lexicon/enrich-batch",
@@ -455,6 +505,7 @@ export async function enrichWord(
   scope?: DbScope,
   nativeLanguage?: string,
 ): Promise<LookupResult> {
+  forgetBatchForms([form], language);
   try {
     let response = await accountFetch(
       "/api/ai/enrich",

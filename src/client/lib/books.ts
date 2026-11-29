@@ -57,6 +57,7 @@ export async function uploadBook(
   meta: BookUploadMeta = {},
   scope?: DbScope,
 ) {
+  forgetRemoteBooksList();
   try {
     const params = new URLSearchParams({ name: file.name });
     if (meta.title) params.set("title", meta.title);
@@ -92,6 +93,7 @@ export async function registerBookMeta(
   meta: { title?: string; author?: string; language?: string },
   scope?: DbScope,
 ): Promise<boolean | null> {
+  forgetRemoteBooksList();
   try {
     const response = await accountFetch(
       `/api/user/books/${hash}/meta`,
@@ -110,7 +112,30 @@ export async function registerBookMeta(
   }
 }
 
-export async function listRemoteBooks(scope?: DbScope): Promise<RemoteBook[]> {
+// Al arrancar, varios efectos de App piden la lista a la vez (medido: 6
+// GET /api/books en 2 s en un Z Flip5). Las llamadas simultáneas de la
+// misma cuenta comparten una sola petición; cualquier escritura de libros
+// la olvida para que el refresco posterior vea el cambio.
+let remoteListInFlight: { key: string; promise: Promise<RemoteBook[]> } | null = null;
+
+function forgetRemoteBooksList() {
+  remoteListInFlight = null;
+}
+
+export function listRemoteBooks(scope?: DbScope): Promise<RemoteBook[]> {
+  const key = scope ? `${scope.userId}:${scope.generation}` : "current";
+  if (remoteListInFlight?.key === key) return remoteListInFlight.promise;
+  const promise = fetchRemoteBooks(scope);
+  const entry = { key, promise };
+  remoteListInFlight = entry;
+  const clear = () => {
+    if (remoteListInFlight === entry) remoteListInFlight = null;
+  };
+  promise.then(clear, clear);
+  return promise;
+}
+
+async function fetchRemoteBooks(scope?: DbScope): Promise<RemoteBook[]> {
   try {
     const response = await accountFetch("/api/books", undefined, scope);
     if (!response.ok) return [];
@@ -187,6 +212,7 @@ export async function shareBook(
   // undefined no toca la columna. Viaja en el mismo PUT que la guía.
   genre?: string,
 ) {
+  forgetRemoteBooksList();
   try {
     const payload =
       shared && (guide !== undefined || genre !== undefined)
@@ -221,6 +247,7 @@ export async function attachCommunityBook(
   hash: string,
   scope?: DbScope,
 ): Promise<AttachResult> {
+  forgetRemoteBooksList();
   try {
     const response = await accountFetch(`/api/books/community/${hash}/attach`, {
       method: "POST",
@@ -253,6 +280,7 @@ export async function fetchBookGuide(
 }
 
 export async function deleteBook(hash: string, scope?: DbScope) {
+  forgetRemoteBooksList();
   try {
     const response = await accountFetch(`/api/books/${hash}`, { method: "DELETE" }, scope);
     // 404 también cuenta: el libro ya no está en la nube, que es lo que
@@ -270,6 +298,7 @@ export async function uploadBookCover(
   cover: Blob,
   scope?: DbScope,
 ): Promise<boolean> {
+  forgetRemoteBooksList();
   try {
     const response = await accountFetch(
       `/api/books/${hash}/cover`,
@@ -305,6 +334,7 @@ export async function repairRemoteBook(
   hash: string,
   scope?: DbScope,
 ): Promise<Partial<RemoteBook> | null> {
+  forgetRemoteBooksList();
   try {
     const response = await accountFetch(`/api/books/${hash}/repair`, { method: "POST" }, scope);
     if (!response.ok) return null;

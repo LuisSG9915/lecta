@@ -25,20 +25,36 @@ export { capitalOnlyForms };
 // completa (sin distinguir mayúsculas). Sirve de contexto para la
 // ficha y el guardado cuando la palabra se toca desde la tarjeta,
 // donde no hay un punto del texto que indique la oración.
+// La preparación la llama una vez por palabra sobre el mismo capítulo:
+// segmentar el texto entero en cada llamada costaba ~2 s de hilo
+// principal en un móvil (medido en un Z Flip5). El índice palabra →
+// primera oración se arma una vez por texto e idioma.
+let sentenceIndexCache: { text: string; language: string; index: Map<string, string> } | null =
+  null;
+
+function sentenceIndexFor(text: string, language: string): Map<string, string> {
+  if (sentenceIndexCache?.text === text && sentenceIndexCache.language === language)
+    return sentenceIndexCache.index;
+  const index = new Map<string, string>();
+  const words = new Intl.Segmenter(language, { granularity: "word" });
+  for (const sentence of new Intl.Segmenter(language, { granularity: "sentence" }).segment(text)) {
+    let trimmed: string | undefined;
+    for (const part of words.segment(sentence.segment)) {
+      if (!part.isWordLike) continue;
+      const lower = part.segment.toLowerCase();
+      if (!index.has(lower)) index.set(lower, (trimmed ??= sentence.segment.trim()));
+    }
+  }
+  sentenceIndexCache = { text, language, index };
+  return index;
+}
+
 export function firstSentenceWith(
   text: string,
   form: string,
   language = "es",
 ): string | undefined {
-  const lower = form.toLowerCase();
-  const words = new Intl.Segmenter(language, { granularity: "word" });
-  for (const sentence of new Intl.Segmenter(language, { granularity: "sentence" }).segment(text)) {
-    for (const part of words.segment(sentence.segment)) {
-      if (part.isWordLike && part.segment.toLowerCase() === lower)
-        return sentence.segment.trim();
-    }
-  }
-  return undefined;
+  return sentenceIndexFor(text, language).get(form.toLowerCase());
 }
 
 // ¿La forma guardada entra al grupo «por aprender» de la preparación?
