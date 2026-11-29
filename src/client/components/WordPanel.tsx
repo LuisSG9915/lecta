@@ -1,5 +1,5 @@
 import "../styles/reader.css";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { memo } from "react";
 import {
   enrichWord,
@@ -905,6 +905,25 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // La ficha no es modal (el texto sigue vivo detrás y tocar otra palabra
+  // la reemplaza), así que no atrapa Tab ni deja inerte el fondo: solo
+  // lleva el foco a la ficha al abrir y lo devuelve al cerrar, para que
+  // teclado y lector de pantalla la encuentren.
+  const cardRef = useRef<HTMLElement>(null);
+  // Layout: la limpieza corre antes de quitar la ficha del DOM, cuando el
+  // foco aún está dentro.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    card.focus({ preventScroll: true });
+    return () => {
+      if (previous?.isConnected && card.contains(document.activeElement)) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   const aiAllowed = canExplain && useAi;
 
   const toneLabel =
@@ -985,6 +1004,8 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
   return (
     <aside
+      ref={cardRef}
+      tabIndex={-1}
       className="word-unified-card sheet"
       role="dialog"
       aria-label={`Significado de ${cleanWord}`}

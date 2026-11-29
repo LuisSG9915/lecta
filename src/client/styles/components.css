@@ -2317,6 +2317,11 @@ mark.saved-word[data-level="settled"] {
    ========================================================================== */
 
 /* --- Tarjeta Única de Palabra (WordPanel) --- */
+/* Recibe el foco al abrir (tabIndex -1): el contenedor no es un control. */
+.word-unified-card:focus {
+  outline: none;
+}
+
 .word-unified-card {
   background: var(--surface-elevated);
   color: var(--text-primary);

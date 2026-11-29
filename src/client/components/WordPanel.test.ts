@@ -1751,3 +1751,26 @@ describe("WordPanel - ejemplo y reporte de acepción", () => {
 });
 
 
+
+describe("WordPanel - foco", () => {
+  it("toma el foco al abrir y lo devuelve al cerrar", async () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    render(
+      h(WordPanel, {
+        word: "efimero",
+        context: "Un momento efimero.",
+        language: "es",
+        bookHash: "book123",
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+      }),
+    );
+    await flush();
+    const card = host.querySelector(".word-unified-card");
+    expect(document.activeElement).toBe(card);
+    render(h("div"));
+    expect(document.activeElement).toBe(opener);
+  });
+});
