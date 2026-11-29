@@ -3443,3 +3443,56 @@
 .audio-review-grade .btn {
   min-height: 56px;
 }
+
+/* Leyenda de tintas en Citas y Hallazgos */
+.nb-ink-legend {
+  margin-block-start: var(--s-2);
+}
+.nb-ink-legend summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.nb-ink-legend-fields {
+  display: grid;
+  gap: var(--s-2);
+  padding-block: var(--s-2);
+}
+.nb-ink-legend-fields label {
+  display: grid;
+  grid-template-columns: auto 6.5rem 1fr;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.nb-ink-legend-fields input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: var(--border);
+  border-radius: var(--r-1);
+  padding: var(--s-1) var(--s-2);
+}
+
+/* Buscador único: citas y notas bajo las palabras */
+.nb-search-more {
+  margin-block: var(--s-4);
+}
+.nb-search-hits {
+  list-style: none;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+}
+.nb-search-hit {
+  padding-block: var(--s-2);
+  border-block-end: var(--border);
+}
+.nb-search-hit-text {
+  margin: 0 0 var(--s-1);
+  font-family: var(--font-book);
+  color: var(--ink);
+}

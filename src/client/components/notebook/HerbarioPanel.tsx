@@ -174,7 +174,7 @@ export function HerbarioPanel({
                   setQuery(event.target.value);
                   setListLimit(GROUP_PAGE);
                 }}
-                placeholder="Buscar palabra, significado u oración…"
+                placeholder="Buscar palabra, significado, cita o nota…"
                 autoComplete="off"
               />
             </label>

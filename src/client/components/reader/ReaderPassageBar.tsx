@@ -6,6 +6,7 @@ import { memo, useEffect, useRef, useState } from "react";
 
 import Icon from "../Icon";
 import { triggerHaptic } from "../../lib/haptics";
+import { inkLabel, loadInkLegend } from "../../lib/ink-legend";
 
 import type { PassageTone } from "../../lib/annotations";
 import type { SavedAnnotation } from "../../lib/idb";
@@ -65,6 +66,7 @@ export const ReaderPassageBar = memo(function ReaderPassageBar({
   const [draft, setDraft] = useState(state?.passage.note ?? "");
   const [saving, setSaving] = useState(false);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [inkLegend] = useState(() => loadInkLegend());
 
   useEffect(() => {
     if (noteOpen) noteRef.current?.focus({ preventScroll: true });
@@ -167,7 +169,8 @@ export const ReaderPassageBar = memo(function ReaderPassageBar({
                 key={item.id}
                 type="button"
                 className={`tone-dot tone-dot--${item.id}`}
-                aria-label={`Tinta ${item.label}`}
+                aria-label={`Tinta ${inkLabel(item.id, inkLegend)}`}
+                title={inkLabel(item.id, inkLegend)}
                 aria-pressed={tone === item.id}
                 data-active={tone === item.id || undefined}
                 onClick={() => {

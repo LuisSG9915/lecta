@@ -8,6 +8,7 @@
 import { useEffect, useState, memo, type RefObject } from "react";
 import Icon from "../Icon";
 import type { WordHit } from "../../lib/words";
+import { inkLabel, loadInkLegend } from "../../lib/ink-legend";
 
 export type ReaderSelectionButton = {
   x: number;
@@ -170,6 +171,8 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
     onNotePassage,
     onListenFromHere,
   } = props;
+  // Nombre de cada tinta para el lector («Salvia · Idea»).
+  const inkLegend = loadInkLegend();
 
   // Auto-dismiss sin fricción: si el usuario hace scroll o toca fuera de la barra
   useEffect(() => {
@@ -310,24 +313,24 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
           <button
             type="button"
             className="tone-dot tone-dot--amber reader__passage-color reader__passage-color--amber"
-            title="Tinta Ámbar"
-            aria-label="Tinta Ámbar"
+            title={`Tinta ${inkLabel("amber", inkLegend)}`}
+            aria-label={`Tinta ${inkLabel("amber", inkLegend)}`}
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => void savePassageSelection("amber")}
           />
           <button
             type="button"
             className="tone-dot tone-dot--salvia reader__passage-color reader__passage-color--sage"
-            title="Tinta Salvia"
-            aria-label="Tinta Salvia"
+            title={`Tinta ${inkLabel("salvia", inkLegend)}`}
+            aria-label={`Tinta ${inkLabel("salvia", inkLegend)}`}
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => void savePassageSelection("salvia")}
           />
           <button
             type="button"
             className="tone-dot tone-dot--dario reader__passage-color reader__passage-color--dario-blue"
-            title="Tinta Azul Darío"
-            aria-label="Tinta Azul Darío"
+            title={`Tinta ${inkLabel("dario", inkLegend)}`}
+            aria-label={`Tinta ${inkLabel("dario", inkLegend)}`}
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => void savePassageSelection("dario")}
           />

@@ -56,6 +56,7 @@ import { translateParagraphResult } from "../lib/translate";
 import { saveCharacterMemoryEnabled } from "../lib/page-recap";
 import Icon from "./Icon";
 import PlanNote from "./PlanNote";
+import { inkLabel, loadInkLegend } from "../lib/ink-legend";
 
 export interface LocalLexiconEntry {
   lemma: string;
@@ -239,6 +240,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   const [isTranslatingQuotes, setIsTranslatingQuotes] = useState<boolean>(false);
   // 402 al traducir citas: la vista de personaje pinta PlanNote.
   const [quotesPlanShown, setQuotesPlanShown] = useState(false);
+  const [inkLegend] = useState(() => loadInkLegend());
 
   // NUEVO: Nivel de disclosure progresivo (1 = significado + guardar, 2 = matiz + tono, 3 = todo)
   const [disclosureLevel, setDisclosureLevel] = useState<DisclosureLevel>(1);
@@ -1726,19 +1728,19 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                         <button
                           type="button"
                           className="tone-dot tone-dot--amber"
-                          aria-label="Tinta Ámbar"
+                          aria-label={`Tinta ${inkLabel("amber", inkLegend)}`}
                           onClick={() => passageActions.onHighlight?.("amber")}
                         />
                         <button
                           type="button"
                           className="tone-dot tone-dot--salvia"
-                          aria-label="Tinta Salvia"
+                          aria-label={`Tinta ${inkLabel("salvia", inkLegend)}`}
                           onClick={() => passageActions.onHighlight?.("salvia")}
                         />
                         <button
                           type="button"
                           className="tone-dot tone-dot--dario"
-                          aria-label="Tinta Azul Darío"
+                          aria-label={`Tinta ${inkLabel("dario", inkLegend)}`}
                           onClick={() => passageActions.onHighlight?.("dario")}
                         />
                       </div>

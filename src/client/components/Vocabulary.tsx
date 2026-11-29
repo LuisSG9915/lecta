@@ -58,9 +58,11 @@ import { LearnSessionView } from "./notebook/LearnSessionView";
 import { NotebookHero } from "./notebook/NotebookHero";
 import AudioReviewPlayer from "./notebook/AudioReviewPlayer";
 import { QuotesPanel, type QuoteCardRequest } from "./notebook/QuotesPanel";
+import { QuoteSearchResults } from "./notebook/QuoteSearchResults";
 import { ReviewDone } from "./notebook/ReviewDone";
 import { isSpeechAvailable } from "../lib/speech";
 import { pushAnnotationsToServer } from "../lib/reading-sync";
+import { loadInkLegend } from "../lib/ink-legend";
 import {
   parseKindleClippings,
   planClippingImport,
@@ -504,7 +506,9 @@ export function Vocabulary({
   };
 
   useEffect(() => {
-    if (tab !== "quotes" || quotes !== null) return;
+    // Las citas se cargan en su pestaña y también al buscar en el Herbario
+    // (buscador único: palabras, citas y notas).
+    if ((tab !== "quotes" && !view.query.trim()) || quotes !== null) return;
     let cancelled = false;
     const scope = captureDbScope();
     void listAnnotations(undefined, scope)
@@ -520,7 +524,25 @@ export function Vocabulary({
     return () => {
       cancelled = true;
     };
-  }, [tab, quotes]);
+  }, [tab, quotes, view.query]);
+
+  // «/» lleva al buscador del Herbario (palabras, citas y notas), como en
+  // otros lectores de escritorio. No interfiere mientras se escribe.
+  const searchShortcutActive = tab === "words" && !queue && !learn;
+  useEffect(() => {
+    if (!searchShortcutActive) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const input = ref.current?.querySelector<HTMLInputElement>(".nb-search input");
+      if (!input) return;
+      event.preventDefault();
+      input.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [searchShortcutActive]);
 
   const removeQuote = async (item: SavedAnnotation) => {
     triggerHaptic("light");
@@ -584,7 +606,7 @@ export function Vocabulary({
     if (format === "md") {
       downloadText(
         `citas-lecta-${day}.md`,
-        annotationsToMarkdown(passages, bookName),
+        annotationsToMarkdown(passages, bookName, Date.now(), loadInkLegend()),
         "text/markdown;charset=utf-8",
       );
       return;
@@ -979,6 +1001,16 @@ export function Vocabulary({
             exportCsv={exportCsv}
             exportAnkiCloze={exportAnkiCloze}
             exportMarkdownNotebook={exportMarkdownNotebook}
+          />
+        ) : null}
+        {tab === "words" && !queue && !learn ? (
+          <QuoteSearchResults
+            query={view.query}
+            quotes={quotes}
+            bookTitle={bookTitle}
+            canOpen={canOpenQuote}
+            onOpen={onOpenQuote}
+            onShowAll={() => setTab("quotes")}
           />
         ) : null}
 

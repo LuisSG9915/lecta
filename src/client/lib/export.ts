@@ -41,6 +41,7 @@ import type {
 import { USE_AI_KEY } from "./ai-pref";
 import { HISTORY_KEY } from "./reading-events";
 import { timeByDay } from "./reading-activity";
+import { DEFAULT_INK_LEGEND, inkTag, loadInkLegend, type InkLegend } from "./ink-legend";
 
 export {
   MAX_BACKUP_WORDS,
@@ -225,6 +226,7 @@ export function annotationsToMarkdown(
   annotations: SavedAnnotation[],
   bookName: BookNamer,
   exportedAt = Date.now(),
+  inkLegend: InkLegend = DEFAULT_INK_LEGEND,
 ): string {
   const usable = annotations
     .filter((item) => !item.deleted && (item.text?.trim() || item.note?.trim()))
@@ -265,6 +267,8 @@ export function annotationsToMarkdown(
       if (section > 0) lines.push(`### Capítulo ${section + 1}`, "");
     }
     if (item.text?.trim()) lines.push(quote(item.text.trim()), "");
+    // La tinta elegida viaja como etiqueta (#salvia-idea) para Obsidian o Notion.
+    if (item.color) lines.push(inkTag(item.color, inkLegend), "");
     const note = item.note?.trim().replace(/\s+/g, " ");
     if (note) lines.push(`**Nota:** ${note}`, "");
   }
@@ -308,6 +312,7 @@ export interface BookExportOptions {
   position?: SavedBookPosition | null;
   exportedAt?: number;
   vocabFormat?: "table" | "list";
+  inkLegend?: InkLegend;
 }
 
 /**
@@ -409,6 +414,7 @@ export function bookReadingNoteToMarkdown(options: BookExportOptions): string {
       if (item.text?.trim()) {
         lines.push(quote(item.text.trim()), "");
       }
+      if (item.color) lines.push(inkTag(item.color, options.inkLegend ?? DEFAULT_INK_LEGEND), "");
       const note = item.note?.trim();
       if (note) {
         lines.push(`> [!note] Reflexión`, `> ${note.replace(/\n/g, "\n> ")}`, "");
@@ -689,6 +695,7 @@ export async function downloadBookMarkdown(
     annotations: bookAnnotations,
     intervals: bookIntervals,
     position,
+    inkLegend: loadInkLegend(),
   });
 
   const slug = sanitizeFilename(title);

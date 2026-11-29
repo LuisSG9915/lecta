@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { triggerHaptic } from "../../lib/haptics";
 import { normalizeSearchText } from "../../lib/search-text";
+import { INK_TONES, inkLabel, loadInkLegend, saveInkLegend, type InkLegend } from "../../lib/ink-legend";
 
 import type { PassageTone } from "../../lib/annotations";
 import type { SavedAnnotation } from "../../lib/idb";
@@ -26,11 +27,6 @@ export type QuoteFilter = {
   tone: PassageTone | "all";
 };
 
-const TONES: { id: PassageTone; label: string }[] = [
-  { id: "amber", label: "Ámbar" },
-  { id: "salvia", label: "Salvia" },
-  { id: "dario", label: "Azul Darío" },
-];
 
 // Las citas sin color son anteriores a las tintas: se pintaban en ámbar.
 export const quoteTone = (quote: SavedAnnotation): PassageTone => quote.color ?? "amber";
@@ -107,6 +103,15 @@ export function QuotesPanel({
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  // Qué significa cada tinta para el lector («Salvia · Idea»).
+  const [legend, setLegend] = useState<InkLegend>(() => loadInkLegend());
+  const renameInk = (tone: PassageTone, name: string) => {
+    setLegend((prev) => {
+      const next = { ...prev, [tone]: name.slice(0, 24) };
+      saveInkLegend(next);
+      return next;
+    });
+  };
 
   const books = useMemo(() => {
     const seen = new Map<string, string>();
@@ -118,7 +123,7 @@ export function QuotesPanel({
 
   const tones = useMemo(() => {
     const present = new Set((quotes ?? []).map(quoteTone));
-    return TONES.filter((tone) => present.has(tone.id));
+    return INK_TONES.filter((tone) => present.has(tone.id));
   }, [quotes]);
 
   const visible = useMemo(
@@ -238,11 +243,11 @@ export function QuotesPanel({
                       data-tone={tone.id}
                       data-active={filter.tone === tone.id || undefined}
                       aria-pressed={filter.tone === tone.id}
-                      aria-label={`Tinta ${tone.label}`}
+                      aria-label={`Tinta ${inkLabel(tone.id, legend)}`}
                       onClick={() => setFilter((prev) => ({ ...prev, tone: tone.id }))}
                     >
                       <span className="nb-tone-swatch" aria-hidden="true" />
-                      {tone.label}
+                      {legend[tone.id]}
                     </button>
                   ))}
                 </div>
@@ -269,6 +274,27 @@ export function QuotesPanel({
               ) : null}
             </div>
           ) : null}
+          <details className="nb-ink-legend">
+            <summary>Qué significa cada tinta</summary>
+            <div className="nb-ink-legend-fields">
+              {INK_TONES.map((tone) => (
+                <label key={tone.id} className="nb-tone-option" data-tone={tone.id}>
+                  <span className="nb-tone-swatch" aria-hidden="true" />
+                  <span>{tone.color}</span>
+                  <input
+                    type="text"
+                    value={legend[tone.id]}
+                    maxLength={24}
+                    onChange={(event) => renameInk(tone.id, event.target.value)}
+                    onBlur={(event) => {
+                      if (!event.target.value.trim()) renameInk(tone.id, loadInkLegend()[tone.id]);
+                    }}
+                    aria-label={`Nombre de la tinta ${tone.color}`}
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
         </div>
       ) : null}
 

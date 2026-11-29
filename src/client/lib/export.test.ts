@@ -906,3 +906,28 @@ describe("bookReadingNoteToMarkdown con colofón", () => {
     expect(md).not.toContain("## Citas y pasajes destacados");
   });
 });
+
+describe("annotationsToMarkdown con tintas", () => {
+  it("añade la etiqueta de la tinta a los pasajes con color", async () => {
+    const { annotationsToMarkdown } = await import("./export");
+    const md = annotationsToMarkdown(
+      [
+        {
+          key: "b:p",
+          id: "p",
+          bookHash: "b",
+          kind: "passage",
+          sectionIndex: 0,
+          text: "Una idea luminosa.",
+          color: "salvia",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      () => "Niebla",
+      1_700_000_000_000,
+      { amber: "Pasaje", salvia: "Filosofía", dario: "Referencia" },
+    );
+    expect(md).toContain("> Una idea luminosa.\n\n#salvia-filosofia");
+  });
+});
