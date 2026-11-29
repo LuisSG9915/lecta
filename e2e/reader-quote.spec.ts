@@ -143,4 +143,30 @@ test("presión larga → mini menú; ampliar la selección → tinta en el libro
       { timeout: 5_000 },
     )
     .toBeGreaterThan(0);
+
+  // 4. Tocar el subrayado abre su barra: cambiar la tinta y anotar al
+  //    margen sin salir de la página.
+  await page.waitForTimeout(500);
+  const passageBar = page.locator(".reader-passage-bar");
+  await page.touchscreen.tap(one!.x, one!.y);
+  await expect(passageBar).toBeVisible({ timeout: 3_000 });
+  await passageBar.getByRole("button", { name: "Tinta Salvia" }).click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const highlights = (CSS as unknown as { highlights?: Map<string, { size: number }> }).highlights;
+          return (
+            (highlights?.get("lecta-passage-salvia")?.size ?? 0) +
+            document.querySelectorAll("mark.saved-passage--salvia").length
+          );
+        }),
+      { timeout: 5_000 },
+    )
+    .toBeGreaterThan(0);
+  await passageBar.getByRole("button", { name: "Nota" }).click();
+  await passageBar.locator("textarea").fill("Releer en voz alta");
+  await passageBar.getByRole("button", { name: "Guardar nota" }).click();
+  await expect(passageBar).toHaveCount(0);
+  await expect(page.locator(".book-content [data-passage-note]")).toHaveCount(1, { timeout: 5_000 });
 });

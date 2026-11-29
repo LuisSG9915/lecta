@@ -53,7 +53,7 @@ export const findSentence = (
 
 // caretRangeFromPoint es de WebKit/Chromium; Firefox expone la API
 // estándar caretPositionFromPoint y hay que convertirla a Range.
-function caretAtPoint(clientX: number, clientY: number): Range | null {
+export function caretAtPoint(clientX: number, clientY: number): Range | null {
   if (document.caretRangeFromPoint) return document.caretRangeFromPoint(clientX, clientY);
   const position = document.caretPositionFromPoint?.(clientX, clientY);
   if (!position) return null;

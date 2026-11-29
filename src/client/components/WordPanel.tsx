@@ -125,6 +125,8 @@ export interface UnifiedWordPanelProps {
     onQuoteCard: (gloss?: string) => void;
     onAsk: () => void;
     onDeepRead: () => void;
+    /** La palabra está dentro de un subrayado: abrir su barra. */
+    onEditPassage?: () => void;
   };
   bookLanguage?: "es" | "en" | string;
   language?: string;
@@ -1741,6 +1743,16 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                         />
                       </div>
                     </div>
+                  ) : null}
+                  {passageActions.onEditPassage ? (
+                    <button
+                      type="button"
+                      className="selection-menu-btn"
+                      onClick={passageActions.onEditPassage}
+                    >
+                      <Icon name="edit" size={14} />
+                      <span>Editar subrayado</span>
+                    </button>
                   ) : null}
                   <button
                     type="button"

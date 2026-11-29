@@ -224,12 +224,23 @@ export function useReaderAnnotationsAndSearch({
     [captureDbScope, noteDraft, pushAnnotation],
   );
 
+  // Cambiar la tinta o la nota de un pasaje ya subrayado, sin salir de la página.
+  const updatePassage = useCallback(
+    async (annotation: SavedAnnotation, patch: Pick<SavedAnnotation, "color" | "note">) => {
+      const scope = captureDbScope();
+      const updated = await updateAnnotation({ ...annotation, ...patch }, scope);
+      pushAnnotation(updated, scope);
+      return updated;
+    },
+    [captureDbScope, pushAnnotation],
+  );
+
   const savePassageRange = useCallback(
     async (range: Range, color: PassageTone = "amber") => {
       const container = containerRef.current;
       if (!container || !container.contains(range.commonAncestorContainer)) {
         setSelButton(null);
-        return;
+        return undefined;
       }
       const before = document.createRange();
       before.selectNodeContents(container);
@@ -246,11 +257,13 @@ export function useReaderAnnotationsAndSearch({
         color,
       );
       setSelButton(null);
-      if (!input) return;
+      if (!input) return undefined;
       const scope = captureDbScope();
-      pushAnnotation(await saveAnnotation(input, scope), scope);
+      const saved = await saveAnnotation(input, scope);
+      pushAnnotation(saved, scope);
       const toneName = color === "salvia" ? "Salvia" : color === "dario" ? "Azul Darío" : "Ámbar";
       onStatus(`Pasaje resaltado con tinta (${toneName}).`);
+      return saved;
     },
     [containerRef, bookHash, sectionIndex, setSelButton, captureDbScope, pushAnnotation, onStatus],
   );
@@ -260,11 +273,11 @@ export function useReaderAnnotationsAndSearch({
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.rangeCount) {
         setSelButton(null);
-        return;
+        return undefined;
       }
       const range = sel.getRangeAt(0);
       sel.removeAllRanges();
-      await savePassageRange(range, color);
+      return savePassageRange(range, color);
     },
     [setSelButton, savePassageRange],
   );
@@ -515,6 +528,7 @@ export function useReaderAnnotationsAndSearch({
     saveNote,
     savePassageSelection,
     savePassageRange,
+    updatePassage,
     openQuoteCardFromSelection,
     askCatAboutSelection,
     savePassageDirectly,

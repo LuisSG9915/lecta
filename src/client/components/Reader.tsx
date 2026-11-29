@@ -62,7 +62,7 @@ import {
   updateWpm,
 } from "../lib/progress";
 import { award } from "../lib/game";
-import type { KnownWord } from "../lib/idb";
+import type { KnownWord, SavedAnnotation } from "../lib/idb";
 import {
   resetDenseStallPage,
   recordFocusAidOutcome,
@@ -170,6 +170,12 @@ import { ReaderFocusLayers } from "./reader/ReaderFocusLayers";
 import { ReaderNotices } from "./reader/ReaderNotices";
 import { ReaderReturnBars } from "./reader/ReaderReturnBars";
 import { ReaderSelectionBar, type ReaderSelectionButton } from "./reader/ReaderSelectionBar";
+import {
+  ReaderPassageBar,
+  passageBarPosition,
+  type ReaderPassageBarState,
+} from "./reader/ReaderPassageBar";
+import { passageAtNode, passageAtPoint } from "../lib/passage-marks";
 import ReaderSettingsSheet from "./reader/ReaderSettingsSheet";
 import { ReaderSearchAndTocSheet } from "./reader/ReaderSearchAndTocSheet";
 import { useReaderPersistence } from "../hooks/useReaderPersistence";
@@ -890,6 +896,7 @@ export default function Reader({
     anchorOffset?: number;
   } | null>(null);
   const [selButton, setSelButton] = useState<ReaderSelectionButton | null>(null);
+  const [passageBar, setPassageBar] = useState<ReaderPassageBarState | null>(null);
   // Espejo de `selButton` para el handler de scroll (no re-suscribe).
   useEffect(() => {
     selButtonVisibleRef.current = selButton !== null;
@@ -1060,6 +1067,7 @@ export default function Reader({
     saveNote,
     savePassageSelection,
     savePassageRange,
+    updatePassage,
     openQuoteCardFromSelection,
     askCatAboutSelection,
     savePassageDirectly,
@@ -3176,9 +3184,67 @@ export default function Reader({
     );
   }, [applyKnowledgeRow, language, bookHash, trackEvent, sectionIndexRef]);
 
+  // Subrayados de la sección: tocar uno abre su barra sin salir de la página.
+  const sectionPassages = useMemo(
+    () => passages.filter((p) => p.sectionIndex === sectionIndex && !p.deleted),
+    [passages, sectionIndex],
+  );
+  const closePassageBar = useCallback(() => setPassageBar(null), []);
+  const openPassageBar = useCallback(
+    (passage: SavedAnnotation, rect: Pick<DOMRect, "top" | "bottom" | "left" | "width">, noteOpen?: boolean) => {
+      setPassageBar({
+        passage,
+        ...passageBarPosition(rect, { width: window.innerWidth, height: window.innerHeight }),
+        noteOpen,
+      });
+    },
+    [],
+  );
+  const handlePassageTap = useCallback(
+    (clientX: number, clientY: number) => {
+      const container = containerRef.current;
+      if (!container || sectionPassages.length === 0) return false;
+      const hit = passageAtPoint(container, sectionPassages, clientX, clientY);
+      if (!hit) return false;
+      const line =
+        [...hit.range.getClientRects()].find((r) => clientY >= r.top && clientY <= r.bottom) ??
+        hit.range.getBoundingClientRect();
+      triggerHaptic("selection");
+      openPassageBar(hit.passage, line);
+      return true;
+    },
+    [containerRef, sectionPassages, openPassageBar],
+  );
+  const notePassageFromSelection = useCallback(async () => {
+    const sel = window.getSelection();
+    const rect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    const saved = await savePassageSelection("amber");
+    if (saved && rect) openPassageBar(saved, rect, true);
+  }, [savePassageSelection, openPassageBar]);
+  const passageOfSelection = useMemo(() => {
+    // El contenedor sale del nodo de la palabra: leer la ref en render no vale.
+    const node = selection?.range?.startContainer;
+    const element = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
+    const container = element?.closest<HTMLElement>(".book-content");
+    if (!selection?.range || !container) return null;
+    return passageAtNode(
+      container,
+      sectionPassages,
+      selection.range.startContainer,
+      selection.range.startOffset,
+    );
+  }, [selection, sectionPassages]);
+
   const wordPassageActions = useMemo(() => {
     if (!selection) return undefined;
     return {
+      onEditPassage: passageOfSelection
+        ? () => {
+            const { passage, range } = passageOfSelection;
+            closeSelection();
+            openPassageBar(passage, range.getBoundingClientRect());
+          }
+        : undefined,
       onHighlight: selection.range
         ? (tone: "amber" | "salvia" | "dario") => {
             // La tinta de la ficha subraya la oración entera, no solo la
@@ -3204,7 +3270,7 @@ export default function Reader({
         setDeepModal(true);
       },
     };
-  }, [selection, language, closeSelection, savePassageRange, openQuoteCardFromSelection, askCatAboutSelection, setDeepModal]);
+  }, [selection, language, closeSelection, savePassageRange, openQuoteCardFromSelection, askCatAboutSelection, setDeepModal, passageOfSelection, openPassageBar]);
 
   return (
     <div
@@ -3281,6 +3347,7 @@ export default function Reader({
         navNextSection={navNextSection}
         navPrevSection={navPrevSection}
         openSelection={openSelection}
+        onPassageTap={handlePassageTap}
         selButton={selButton}
         setSelButton={setSelButton}
         extractWordAtPoint={extractWordAtPoint}
@@ -3561,6 +3628,23 @@ export default function Reader({
         setDeepModal={setDeepModal}
         onDefine={openSelection}
         containerRef={containerRef}
+        onNotePassage={() => void notePassageFromSelection()}
+      />
+
+      <ReaderPassageBar
+        key={passageBar?.passage.key ?? "none"}
+        state={passageBar?.passage.sectionIndex === sectionIndex ? passageBar : null}
+        onClose={closePassageBar}
+        onTone={(passage, tone) => {
+          void updatePassage(passage, { color: tone, note: passage.note }).then((updated) =>
+            setPassageBar((prev) =>
+              prev && prev.passage.key === updated.key ? { ...prev, passage: updated } : prev,
+            ),
+          );
+        }}
+        onSaveNote={(passage, note) => updatePassage(passage, { color: passage.color, note: note.trim() || undefined })}
+        onQuoteCard={(passage) => openQuoteCardFromSelection(passage.text)}
+        onRemove={(passage) => void removeMark(passage.key, "Subrayado quitado.")}
       />
 
       <ReaderFloatingLane>

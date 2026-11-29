@@ -1,6 +1,6 @@
 import type { SavedAnnotation } from "./idb";
 import { foldWithMap } from "./book-search";
-import { textBlockOf } from "./words";
+import { caretAtPoint, textBlockOf } from "./words";
 
 // Marca los pasajes guardados dentro del texto del libro. Preferida:
 // CSS Custom Highlight API (no toca el DOM, así no rompe las marcas
@@ -118,6 +118,10 @@ export function applyPassageMarks(
     CSS.highlights.delete("lecta-passage-dario");
   }
   unwrapPassageMarks(container);
+  container
+    .querySelectorAll("[data-passage-note]")
+    .forEach((node) => node.removeAttribute("data-passage-note"));
+  markNotedPassages(container, passages);
 
   if (
     typeof CSS !== "undefined" &&
@@ -178,4 +182,50 @@ export function applyPassageMarks(
       mark.appendChild(mid);
     }
   }
+}
+
+// Pasaje con nota propia: un filete en el margen de su primer bloque, como
+// el lápiz al margen de un libro de papel.
+function markNotedPassages(container: HTMLElement, passages: SavedAnnotation[]) {
+  for (const passage of passages) {
+    if (!passage.note?.trim()) continue;
+    const range = findPassageRange(container, passage);
+    const block = range ? textBlockOf(range.startContainer) : null;
+    if (block && container.contains(block)) block.setAttribute("data-passage-note", "");
+  }
+}
+
+function rangeHasPoint(range: Range, node: Node, offset: number): boolean {
+  try {
+    return range.isPointInRange(node, offset);
+  } catch {
+    return false;
+  }
+}
+
+/** Pasaje guardado bajo el punto (toque) o null. */
+export function passageAtPoint(
+  container: HTMLElement,
+  passages: SavedAnnotation[],
+  clientX: number,
+  clientY: number,
+): { passage: SavedAnnotation; range: Range } | null {
+  const caret = caretAtPoint(clientX, clientY);
+  if (!caret || !container.contains(caret.startContainer)) return null;
+  return passageAtNode(container, passages, caret.startContainer, caret.startOffset);
+}
+
+/** Pasaje guardado que contiene ese punto del texto (p. ej. la palabra de la ficha). */
+export function passageAtNode(
+  container: HTMLElement,
+  passages: SavedAnnotation[],
+  node: Node,
+  offset: number,
+): { passage: SavedAnnotation; range: Range } | null {
+  for (const passage of passages) {
+    if (passage.kind !== "passage" || passage.deleted) continue;
+    const range = findPassageRange(container, passage);
+    if (range && rangeHasPoint(range, node, offset)) return { passage, range };
+  }
+  return null;
 }

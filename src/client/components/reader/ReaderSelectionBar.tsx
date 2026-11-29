@@ -151,6 +151,8 @@ export interface ReaderSelectionBarProps {
   onDefine?: (hit: WordHit) => void;
   /** Contenedor del texto: los tiradores propios no salen de él. */
   containerRef?: RefObject<HTMLElement | null>;
+  /** Subraya la selección y abre el campo de la nota al margen. */
+  onNotePassage?: () => void;
 }
 
 export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: ReaderSelectionBarProps) {
@@ -163,6 +165,7 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
     setDeepModal,
     onDefine,
     containerRef,
+    onNotePassage,
   } = props;
 
   // Auto-dismiss sin fricción: si el usuario hace scroll o toca fuera de la barra
@@ -311,6 +314,20 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
           />
         </div>
       </div>
+
+      {onNotePassage ? (
+        <button
+          type="button"
+          className="selection-menu-btn selection-note"
+          title="Subrayar y anotar al margen"
+          aria-label="Subrayar y anotar al margen"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => onNotePassage()}
+        >
+          <Icon name="edit" size={14} />
+          <span>Nota</span>
+        </button>
+      ) : null}
 
       {/* 2. Reflexión Profunda */}
       <button

@@ -63,6 +63,8 @@ export interface ReaderContentProps {
   navNextSection: (index: number, fragment?: string) => void;
   navPrevSection: (index: number, fragment?: string) => void;
   openSelection: (hit: WordHit) => void;
+  /** Toque táctil: abre la barra del subrayado bajo el punto; true si había uno. */
+  onPassageTap?: (clientX: number, clientY: number) => boolean;
   selButton?: ReaderSelectionButton | null;
   setSelButton?: (value: ReaderSelectionButton | null) => void;
   extractWordAtPoint: (
@@ -176,6 +178,7 @@ export function ReaderContent(props: ReaderContentProps) {
   navNextSection,
   navPrevSection,
   openSelection,
+  onPassageTap,
   selButton,
   extractWordAtPoint,
   handleContainerDoubleClick,
@@ -370,7 +373,17 @@ export function ReaderContent(props: ReaderContentProps) {
           return;
         }
 
-        // 2. El toque no consulta palabras: la consulta es por presión
+        // 2. Tocar un subrayado abre su barra (tinta, nota, postal,
+        //    quitar). En páginas, los bordes siguen pasando página.
+        const tapRect = (viewportRef.current ?? container).getBoundingClientRect();
+        if (
+          (settings.layout !== "pages" || tapZone(event.clientX, tapRect) === "center") &&
+          onPassageTap?.(event.clientX, event.clientY)
+        ) {
+          return;
+        }
+
+        // 3. El toque no consulta palabras: la consulta es por presión
         //    sostenida (ver onPointerDown). En páginas, los bordes pasan
         //    página y el centro alterna barras; en scroll, todo toque
         //    alterna barras.

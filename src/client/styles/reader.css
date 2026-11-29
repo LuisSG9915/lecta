@@ -7471,6 +7471,52 @@ b.lecta-anchor {
   border-radius: 0 0 0.2rem 0.2rem;
   pointer-events: none;
 }
+/* Pasaje con nota propia: filete fino en el margen, como el lápiz al
+   margen. Va al lado opuesto de la cinta para no taparla. */
+[data-passage-note] {
+  position: relative;
+}
+[data-passage-note]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.35em;
+  inset-inline-end: -0.75rem;
+  width: 2px;
+  background: var(--vermilion);
+  border-radius: 1px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Barra de un subrayado: la tinta actual lleva anillo. */
+.reader-passage-bar .tone-dot[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.reader-passage-bar--note {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-2);
+  width: min(22rem, calc(100vw - 24px));
+  padding: var(--s-2);
+  border-radius: var(--r-2);
+}
+.reader-passage-bar--note textarea {
+  width: 100%;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--paper-sunken);
+  border: var(--border);
+  border-radius: var(--r-1);
+  padding: var(--s-2) var(--s-3);
+  resize: vertical;
+}
+.reader-passage-bar-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-1);
+}
+
 .toc-ribbon {
   display: flex;
   align-items: center;

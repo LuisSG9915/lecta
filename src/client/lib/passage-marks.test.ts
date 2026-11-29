@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { findPassageRange } from "./passage-marks";
+import { applyPassageMarks, findPassageRange, passageAtNode } from "./passage-marks";
+import type { SavedAnnotation } from "./idb";
 
 const container = (html: string) => {
   const div = document.createElement("div");
@@ -55,5 +56,42 @@ describe("findPassageRange", () => {
   it("devuelve null cuando el texto no está", () => {
     const c = container("<p>otro contenido</p>");
     expect(findPassageRange(c, { text: "no existe" })).toBeNull();
+  });
+});
+
+const passage = (over: Partial<SavedAnnotation>): SavedAnnotation => ({
+  key: `b:${over.id ?? "p1"}`,
+  id: "p1",
+  bookHash: "b",
+  kind: "passage",
+  sectionIndex: 0,
+  createdAt: 0,
+  updatedAt: 0,
+  ...over,
+});
+
+describe("passageAtNode", () => {
+  it("devuelve el subrayado que contiene el punto y null fuera de él", () => {
+    const c = container("<p>Antes. La casa de los espíritus estaba quieta. Después.</p>");
+    document.body.appendChild(c);
+    const list = [passage({ text: "de los espíritus" })];
+    const text = c.querySelector("p")!.firstChild!;
+    const inside = (text.nodeValue ?? "").indexOf("espíritus");
+    expect(passageAtNode(c, list, text, inside)?.passage.id).toBe("p1");
+    expect(passageAtNode(c, list, text, 2)).toBeNull();
+    expect(passageAtNode(c, [passage({ text: "de los espíritus", deleted: true })], text, inside)).toBeNull();
+    c.remove();
+  });
+});
+
+describe("applyPassageMarks con nota", () => {
+  it("marca el margen del bloque de un pasaje con nota y lo limpia al quitarla", () => {
+    const c = container("<p>Uno con nota aquí.</p><p>Dos sin nota.</p>");
+    applyPassageMarks(c, [passage({ text: "con nota", note: "Releer" })]);
+    const [first, second] = c.querySelectorAll("p");
+    expect(first.hasAttribute("data-passage-note")).toBe(true);
+    expect(second.hasAttribute("data-passage-note")).toBe(false);
+    applyPassageMarks(c, [passage({ text: "con nota" })]);
+    expect(first.hasAttribute("data-passage-note")).toBe(false);
   });
 });
