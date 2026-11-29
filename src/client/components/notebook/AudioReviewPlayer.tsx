@@ -11,6 +11,7 @@ import {
 } from "../../lib/audio-review";
 import { isReviewDueWord } from "../../lib/fsrs-light";
 import { loadNativeLanguage } from "../../lib/settings";
+import { holdServiceWorkerReload } from "../../lib/sw-register";
 import {
   mediaSessionReset,
   startSilentKeepAlive,
@@ -110,6 +111,8 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
     startSilentKeepAlive();
     return () => mediaSessionReset();
   }, []);
+  // Un deploy durante el repaso no lo corta: la recarga espera al cierre.
+  useEffect(() => holdServiceWorkerReload(), []);
   useEffect(() => {
     if (snap.status === "done") {
       mediaSessionReset();

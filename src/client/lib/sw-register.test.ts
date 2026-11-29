@@ -7,7 +7,9 @@ const habit = vi.hoisted(() => ({
 }));
 vi.mock("./localNotificationScheduler", () => habit);
 import {
+  holdServiceWorkerReload,
   registerServiceWorker,
+  resetReloadHolds,
   shouldAllowReload,
   PERSISTENT_DLC_CACHE_NAMES,
   isPersistentDlcCache,
@@ -39,6 +41,7 @@ describe("registerServiceWorker", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
+    resetReloadHolds();
     mockContainer = new MockServiceWorkerContainer();
     mockRegistration = new MockServiceWorkerRegistration();
     mockContainer.register.mockResolvedValue(mockRegistration);
@@ -153,6 +156,42 @@ describe("registerServiceWorker", () => {
     mockContainer.dispatchEvent(new Event("controllerchange"));
 
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("con el repaso en audio abierto, la recarga del SW nuevo espera a que se cierre", async () => {
+    const onReload = vi.fn();
+    mockContainer.controller = new MockServiceWorker();
+    await registerServiceWorker({ onReload });
+    const release = holdServiceWorkerReload();
+
+    mockContainer.dispatchEvent(new Event("controllerchange"));
+    expect(onReload).not.toHaveBeenCalled();
+
+    release();
+    expect(onReload).toHaveBeenCalledTimes(1);
+    release();
+    expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("con dos retenes, la recarga espera al último y sale una sola vez", async () => {
+    const onReload = vi.fn();
+    await registerServiceWorker({ onReload });
+    const first = holdServiceWorkerReload();
+    const second = holdServiceWorkerReload();
+
+    mockContainer.dispatchEvent(new MessageEvent("message", { data: { type: "LECTA_NAV_STALE" } }));
+    mockContainer.dispatchEvent(new MessageEvent("message", { data: { type: "ASSET_MISMATCH_RELOAD" } }));
+    first();
+    expect(onReload).not.toHaveBeenCalled();
+    second();
+    expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("soltar el retén sin recarga pendiente no recarga", async () => {
+    const onReload = vi.fn();
+    await registerServiceWorker({ onReload });
+    holdServiceWorkerReload()();
+    expect(onReload).not.toHaveBeenCalled();
   });
 
   it("invoca el callback de recarga ante mensaje ASSET_MISMATCH_RELOAD del Service Worker", async () => {

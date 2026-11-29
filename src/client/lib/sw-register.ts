@@ -80,6 +80,41 @@ export function shouldAllowReload(key: string, storage?: Storage): boolean {
   }
 }
 
+// Recargas aplazadas. Tras un deploy el SW nuevo toma el control y la página
+// se recarga; durante el repaso en audio eso cortaba la sesión a medias (visto
+// en un Z Flip5). Quien no debe interrumpirse pide un retén; la recarga
+// pedida mientras tanto espera a que se suelte el último y entonces se hace.
+let reloadHolds = 0;
+let pendingReload: (() => void) | null = null;
+
+export function holdServiceWorkerReload(): () => void {
+  reloadHolds += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    reloadHolds -= 1;
+    if (reloadHolds > 0 || !pendingReload) return;
+    const run = pendingReload;
+    pendingReload = null;
+    run();
+  };
+}
+
+function requestReload(reload: () => void): void {
+  if (reloadHolds > 0) {
+    pendingReload = reload;
+    return;
+  }
+  reload();
+}
+
+/** Solo pruebas. */
+export function resetReloadHolds(): void {
+  reloadHolds = 0;
+  pendingReload = null;
+}
+
 export async function registerServiceWorker(
   options: SwRegisterOptions = {},
 ): Promise<ServiceWorkerRegistration | undefined> {
@@ -104,7 +139,7 @@ export async function registerServiceWorker(
     if (!hadController) return;
     if (!shouldAllowReload(CONTROLLER_RELOAD_KEY, storage)) return;
     refreshing = true;
-    reload();
+    requestReload(reload);
   });
 
   // 2. Escuchar mensajes del SW:
@@ -117,7 +152,7 @@ export async function registerServiceWorker(
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type === "ASSET_MISMATCH_RELOAD") {
       if (!shouldAllowReload(MISMATCH_RELOAD_KEY, storage)) return;
-      reload();
+      requestReload(reload);
       return;
     }
     // - CHECK_HABIT_NOTIFICATION: el periodicsync del SW pide evaluar el
@@ -143,7 +178,7 @@ export async function registerServiceWorker(
         return;
       }
       if (!shouldAllowReload(NAV_STALE_RELOAD_KEY, storage)) return;
-      reload();
+      requestReload(reload);
     }
   });
 
