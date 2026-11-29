@@ -1,8 +1,8 @@
 {
   "tool": "audit-cuaderno",
   "version": 1,
-  "generado": "2026-11-29T00:09:12.148Z",
-  "commit": "53ad18b7e4b4",
+  "generado": "2026-11-29T00:19:57.405Z",
+  "commit": "9e19630ddc24",
   "queja": "no recuerdo para nada las palabras al dar iniciar sesión fluida… primero tengo que aprenderme las palabras, de ahí sí puedo practicar",
   "resumen": {
     "total": 27,
@@ -154,10 +154,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:406 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
+          "detalle": "src/client/hooks/useReviewSession.ts:405 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 406,
+            "line": 405,
             "text": "if (!isEligible(ch.word, mode)) {"
           }
         },
@@ -326,10 +326,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:747 ~ /challenge\\.level <= 1/",
+          "detalle": "src/client/hooks/useReviewSession.ts:750 ~ /challenge\\.level <= 1/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 747,
+            "line": 750,
             "text": "if (!challenge || challenge.level <= 1) return false;"
           }
         }
@@ -412,20 +412,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/notebook-model.ts:234 ~ /const isEligible = \\(word: SavedWord, mode: PracticeMode\\) => \\{/",
+          "detalle": "src/client/lib/notebook-model.ts:236 ~ /const isEligible = \\(word: SavedWord, mode: PracticeMode\\) => \\{/",
           "evidencia": {
             "file": "src/client/lib/notebook-model.ts",
-            "line": 234,
+            "line": 236,
             "text": "export const isEligible = (word: SavedWord, mode: PracticeMode) => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:406 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
+          "detalle": "src/client/hooks/useReviewSession.ts:405 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 406,
+            "line": 405,
             "text": "if (!isEligible(ch.word, mode)) {"
           }
         }
@@ -562,20 +562,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:521 ~ /hints: hintsUsedRef\\.current,/",
+          "detalle": "src/client/hooks/useReviewSession.ts:527 ~ /hints: hintsUsedRef\\.current,/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 521,
+            "line": 527,
             "text": "hints: hintsUsedRef.current,"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:781 ~ /const stillHere = \\(\\) => hintForRef\\.current === forKey;/",
+          "detalle": "src/client/hooks/useReviewSession.ts:784 ~ /const stillHere = \\(\\) => hintForRef\\.current === forKey;/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 781,
+            "line": 784,
             "text": "const stillHere = () => hintForRef.current === forKey;"
           }
         }
@@ -592,20 +592,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:744 ~ /const tryRescue = \\(item: QueueItem, speech: string\\): boolean =>/",
+          "detalle": "src/client/hooks/useReviewSession.ts:747 ~ /const tryRescue = \\(item: QueueItem, speech: string\\): boolean =>/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 744,
+            "line": 747,
             "text": "const tryRescue = (item: QueueItem, speech: string): boolean => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:748 ~ /const rescueMode: PracticeMode \\| null = isEligible\\(item\\.word, \"choose\"\\)/",
+          "detalle": "src/client/hooks/useReviewSession.ts:751 ~ /const rescueMode: PracticeMode \\| null = isEligible\\(item\\.word, \"choose\"\\)/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 748,
+            "line": 751,
             "text": "const rescueMode: PracticeMode | null = isEligible(item.word, \"choose\")"
           }
         }
@@ -622,10 +622,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:509 ~ /wordsRef\\.current\\?\\.find\\(\\(w\\) => w\\.key === queued\\.key/",
+          "detalle": "src/client/hooks/useReviewSession.ts:508 ~ /wordsRef\\.current\\?\\.find\\(\\(w\\) => w\\.key === queued\\.key/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 509,
+            "line": 508,
             "text": "wordsRef.current?.find((w) => w.key === queued.key && !w.deleted) ?? queued;"
           }
         },
@@ -652,30 +652,30 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:432 ~ /Esta palabra necesita un significado o una oración para repasarse\\./",
+          "detalle": "src/client/hooks/useReviewSession.ts:431 ~ /Esta palabra necesita un significado o una oración para repasarse\\./",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 432,
+            "line": 431,
             "text": "setSaveError(\"Esta palabra necesita un significado o una oración para repasarse.\");"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:352 ~ /Parejas necesita al menos dos palabras con significado\\./",
+          "detalle": "src/client/hooks/useReviewSession.ts:351 ~ /Parejas necesita al menos dos palabras con significado\\./",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 352,
+            "line": 351,
             "text": "setPracticeNote(\"Parejas necesita al menos dos palabras con significado.\");"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:357 ~ /items\\.length % MATCH_TANDA === 1/",
+          "detalle": "src/client/hooks/useReviewSession.ts:356 ~ /items\\.length % MATCH_TANDA === 1/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 357,
+            "line": 356,
             "text": "if (items.length % MATCH_TANDA === 1) queueItems = items.slice(0, -1);"
           }
         }
@@ -826,10 +826,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/notebook-model.ts:177 ~ /type WordLifecycle = \\{ pending: boolean; known: boolean \\};/",
+          "detalle": "src/client/lib/notebook-model.ts:179 ~ /type WordLifecycle = \\{ pending: boolean; known: boolean \\};/",
           "evidencia": {
             "file": "src/client/lib/notebook-model.ts",
-            "line": 177,
+            "line": 179,
             "text": "export type WordLifecycle = { pending: boolean; known: boolean };"
           }
         },

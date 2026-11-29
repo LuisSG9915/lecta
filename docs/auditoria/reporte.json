@@ -1,9 +1,9 @@
 {
   "tool": "audit-investigacion",
   "version": 1,
-  "generatedAt": "2026-11-29T00:13:12.259Z",
+  "generatedAt": "2026-11-29T00:19:56.769Z",
   "root": "/Users/luis/Desarrollos Devin/lecta",
-  "commit": "856ab65e3ebd5cc679c41112f8f71ae16bfbf09e",
+  "commit": "9e19630ddc247fb6754d59cc88aebe254e8c6a0b",
   "doc": "docs/estrategia-aprendizaje-2026-10-24.md",
   "registry": "docs/auditoria/claims.json",
   "online": false,
@@ -88,7 +88,7 @@
               },
               {
                 "file": "src/client/components/Shelf.tsx",
-                "line": 535,
+                "line": 541,
                 "text": "{ createCoverageInputsLoader, coverageOfBook },"
               }
             ]

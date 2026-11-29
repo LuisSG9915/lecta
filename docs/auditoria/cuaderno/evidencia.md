@@ -1,6 +1,6 @@
 # Auditoría del Cuaderno — estudio antes que prueba
 
-Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:09:12.148Z. Commit: `53ad18b7e4b4`.
+Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T00:19:57.405Z. Commit: `9e19630ddc24`.
 
 ## La queja, en palabras del usuario
 
@@ -90,7 +90,7 @@ _Por qué:_ Una palabra sin oración ya no cae en choose (adivinar al 25 %): pas
 
 - ✔ src/client/lib/practice.ts:424 ~ /if \(isNew \|\| stability < 2\.5\) \{/
   - `if (isNew || stability < 2.5) {`
-- ✔ src/client/hooks/useReviewSession.ts:406 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
+- ✔ src/client/hooks/useReviewSession.ts:405 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
   - `if (!isEligible(ch.word, mode)) {`
 - ✔ src/client/components/notebook/PracticeCard.tsx:411 ~ /Toca la palabra que falta\./
   - `<p className="meta">Toca la palabra que falta.</p>`
@@ -149,7 +149,7 @@ _Por qué:_ rescueChallenge solo actúa si el fallo fue en Nivel 2 o 3. Para la 
 
 - ✔ src/client/lib/practice.ts:468 ~ /export function rescueChallenge\(/
   - `export function rescueChallenge(`
-- ✔ src/client/hooks/useReviewSession.ts:747 ~ /challenge\.level <= 1/
+- ✔ src/client/hooks/useReviewSession.ts:750 ~ /challenge\.level <= 1/
   - `if (!challenge || challenge.level <= 1) return false;`
 
 ### ✔ `C10-dos-puertas-a-la-misma-sesion`
@@ -181,9 +181,9 @@ _Por qué:_ isLearnPending + withExposure arbitran estudio vs repaso y migran de
 
 _Por qué:_ isEligible define qué pide cada modo; startAdaptiveFlow ahora lo consulta antes de armar el ítem.
 
-- ✔ src/client/lib/notebook-model.ts:234 ~ /const isEligible = \(word: SavedWord, mode: PracticeMode\) => \{/
+- ✔ src/client/lib/notebook-model.ts:236 ~ /const isEligible = \(word: SavedWord, mode: PracticeMode\) => \{/
   - `export const isEligible = (word: SavedWord, mode: PracticeMode) => {`
-- ✔ src/client/hooks/useReviewSession.ts:406 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
+- ✔ src/client/hooks/useReviewSession.ts:405 ~ /if \(!isEligible\(ch\.word, mode\)\) \{/
   - `if (!isEligible(ch.word, mode)) {`
 
 ### ✔ `X3-el-primer-paso-del-lector-ya-es-una-ficha`
@@ -231,9 +231,9 @@ _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints:
 
 - ✔ src/client/components/Vocabulary.tsx:254 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
   - `const canHint = hasSession && useAi && userPlan?.plan !== "free";`
-- ✔ src/client/hooks/useReviewSession.ts:521 ~ /hints: hintsUsedRef\.current,/
+- ✔ src/client/hooks/useReviewSession.ts:527 ~ /hints: hintsUsedRef\.current,/
   - `hints: hintsUsedRef.current,`
-- ✔ src/client/hooks/useReviewSession.ts:781 ~ /const stillHere = \(\) => hintForRef\.current === forKey;/
+- ✔ src/client/hooks/useReviewSession.ts:784 ~ /const stillHere = \(\) => hintForRef\.current === forKey;/
   - `const stillHere = () => hintForRef.current === forKey;`
 
 ### ✔ `C17-rescate-exige-datos-del-modo`
@@ -242,9 +242,9 @@ _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints:
 
 _Por qué:_ El rescate mandaba siempre a choose: sin oración era adivinar entre cuatro, lo que la regla del Cuaderno prohíbe.
 
-- ✔ src/client/hooks/useReviewSession.ts:744 ~ /const tryRescue = \(item: QueueItem, speech: string\): boolean =>/
+- ✔ src/client/hooks/useReviewSession.ts:747 ~ /const tryRescue = \(item: QueueItem, speech: string\): boolean =>/
   - `const tryRescue = (item: QueueItem, speech: string): boolean => {`
-- ✔ src/client/hooks/useReviewSession.ts:748 ~ /const rescueMode: PracticeMode \| null = isEligible\(item\.word, "choose"\)/
+- ✔ src/client/hooks/useReviewSession.ts:751 ~ /const rescueMode: PracticeMode \| null = isEligible\(item\.word, "choose"\)/
   - `const rescueMode: PracticeMode | null = isEligible(item.word, "choose")`
 
 ### ✔ `C18-calificar-sobre-la-version-vigente`
@@ -253,7 +253,7 @@ _Por qué:_ El rescate mandaba siempre a choose: sin oración era adivinar entre
 
 _Por qué:_ grade escribía {...copiaDeLaCola, card}: un significado rellenado después (o un repaso del taller) se perdía.
 
-- ✔ src/client/hooks/useReviewSession.ts:509 ~ /wordsRef\.current\?\.find\(\(w\) => w\.key === queued\.key/
+- ✔ src/client/hooks/useReviewSession.ts:508 ~ /wordsRef\.current\?\.find\(\(w\) => w\.key === queued\.key/
   - `wordsRef.current?.find((w) => w.key === queued.key && !w.deleted) ?? queued;`
 - ✔ src/client/hooks/useNotebookData.ts:88 ~ /return m && \(m\.updatedAt \?\? 0\) >= \(w\.updatedAt \?\? 0\) \? m : w;/
   - `return m && (m.updatedAt ?? 0) >= (w.updatedAt ?? 0) ? m : w;`
@@ -264,11 +264,11 @@ _Por qué:_ grade escribía {...copiaDeLaCola, card}: un significado rellenado d
 
 _Por qué:_ El modo «Palabra» de reserva pintaba una tarjeta en blanco sin significado, y una tanda de una sola pareja se resolvía sola como acierto.
 
-- ✔ src/client/hooks/useReviewSession.ts:432 ~ /Esta palabra necesita un significado o una oración para repasarse\./
+- ✔ src/client/hooks/useReviewSession.ts:431 ~ /Esta palabra necesita un significado o una oración para repasarse\./
   - `setSaveError("Esta palabra necesita un significado o una oración para repasarse.");`
-- ✔ src/client/hooks/useReviewSession.ts:352 ~ /Parejas necesita al menos dos palabras con significado\./
+- ✔ src/client/hooks/useReviewSession.ts:351 ~ /Parejas necesita al menos dos palabras con significado\./
   - `setPracticeNote("Parejas necesita al menos dos palabras con significado.");`
-- ✔ src/client/hooks/useReviewSession.ts:357 ~ /items\.length % MATCH_TANDA === 1/
+- ✔ src/client/hooks/useReviewSession.ts:356 ~ /items\.length % MATCH_TANDA === 1/
   - `if (items.length % MATCH_TANDA === 1) queueItems = items.slice(0, -1);`
 
 ### ✔ `C20-pasar-no-vuelve-al-frente`
@@ -323,7 +323,7 @@ _Por qué:_ El plan v1 (Fase 3) describía un cierre único. Vaciar la cola y sa
 
 _Por qué:_ wordStage contaba como «nueva» también a las ya repasadas con S < 2 días y a las conocidas, así que la píldora no cuadraba con el encabezado. Ahora hay un solo WordLifecycle (pending/known) para píldoras, filtros, filas y orden.
 
-- ✔ src/client/lib/notebook-model.ts:177 ~ /type WordLifecycle = \{ pending: boolean; known: boolean \};/
+- ✔ src/client/lib/notebook-model.ts:179 ~ /type WordLifecycle = \{ pending: boolean; known: boolean \};/
   - `export type WordLifecycle = { pending: boolean; known: boolean };`
 - ✔ src/client/hooks/useHerbarioView.ts:144 ~ /const lifecycle = useCallback\(/
   - `const lifecycle = useCallback(`
