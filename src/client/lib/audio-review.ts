@@ -203,39 +203,75 @@ export function createAudioReviewRunner(
   };
 }
 
+// Respaldo por velocidad del repaso, por motor y para esta pestaña. El del
+// lector (getSynthRtf) no sirve aquí: el repaso alterna Kitten y Piper, y cada
+// cambio de motor reinicia sus muestras. Medido en un Z Flip5: Kitten tardaba
+// más de 12 s en frases inglesas largas (vencía, se reintentaba y caía a la voz
+// del sistema), unos 24 s de silencio por palabra.
+export const NEURAL_SLOW_WAIT_MS = 4000;
+const NEURAL_SLOW_STRIKES = 2;
+const neuralStrikes = { kitten: 0, piper: 0 };
+
+// Sube con cada parada: una habla en curso que ya no toca no debe sonar
+// (sin esto, la frase de la palabra anterior caía a la voz del sistema
+// encima de la siguiente).
+let speakGeneration = 0;
+
+/** Solo pruebas. */
+export function resetBestVoiceState(): void {
+  neuralStrikes.kitten = 0;
+  neuralStrikes.piper = 0;
+  speakGeneration = 0;
+}
+
 // Voz del repaso: la neural (Piper en español, Kitten en inglés) solo si su
-// modelo ya está en este dispositivo y el lector no eligió la del sistema;
-// nunca descarga nada. Si falla o no está, la voz del sistema.
+// modelo ya está en este dispositivo, el lector no eligió la del sistema y no
+// ha ido lenta; nunca descarga nada. Si falla o no está, la voz del sistema.
 export async function speakWithBestVoice(
   text: string,
   language = "es",
   rate = 1,
+  now: () => number = () => performance.now(),
 ): Promise<void> {
+  const generation = speakGeneration;
+  const stale = () => generation !== speakGeneration;
   const lang = language.slice(0, 2).toLowerCase();
   const kind = lang === "es" ? "piper" : lang === "en" ? "kitten" : null;
   const settings = loadTtsSettings();
-  if (kind && settings.engine !== "browser") {
+  if (kind && settings.engine !== "browser" && neuralStrikes[kind] < NEURAL_SLOW_STRIKES) {
     try {
       const { kittenTtsEngine } = await import("./kittenTtsEngine");
+      if (stale()) return;
       if (await kittenTtsEngine.isEngineModelDownloaded(kind)) {
         const { PIPER_VOICE_ID } = await import("./piperModel");
+        if (stale()) return;
+        const started = now();
+        let waited: number | null = null;
         await kittenTtsEngine.speakSentenceWithLookahead({
           sentences: [text],
           currentIndex: 0,
           voiceId: kind === "piper" ? PIPER_VOICE_ID : settings.kittenVoice,
           speed: rate,
           engine: kind,
+          onSentenceAudioStart: () => {
+            waited = now() - started;
+          },
         });
+        if (waited !== null && waited > NEURAL_SLOW_WAIT_MS) neuralStrikes[kind] += 1;
         return;
       }
     } catch {
-      // cae a la voz del sistema
+      if (stale()) return;
+      // No llegó a tiempo o falló: no se vuelve a intentar en esta pestaña.
+      neuralStrikes[kind] = NEURAL_SLOW_STRIKES;
     }
   }
+  if (stale()) return;
   await speakWord(text, language, rate);
 }
 
 export function stopBestVoice(): void {
+  speakGeneration += 1;
   stopSpeaking();
   void import("./kittenTtsEngine")
     .then(({ kittenTtsEngine }) => kittenTtsEngine.stop())
