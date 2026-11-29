@@ -168,7 +168,9 @@ export function Vocabulary({
   const [clipStatus, setClipStatus] = useState("");
   const quoteUndoTimer = useRef<number | undefined>(undefined);
   const [workshopOpen, setWorkshopOpen] = useState(false);
-  const [audioReviewOpen, setAudioReviewOpen] = useState(false);
+  // Lista congelada al abrir: calificar cambia `words` y el reproductor no
+  // debe volver a empezar.
+  const [audioReviewList, setAudioReviewList] = useState<SavedWord[] | null>(null);
   const [retentionHorizon, setRetentionHorizon] = useState<RetentionHorizon>(() =>
     loadRetentionHorizon(),
   );
@@ -408,6 +410,34 @@ export function Vocabulary({
         /* el taller no bloquea por un fallo de guardado */
       }
     })();
+  };
+
+  // «Repaso activo» en audio: recordar la palabra al oírla es recuerdo real
+  // (autocalificación, como la tarjeta): Good o Again. Solo si tocaba.
+  const gradeFromAudio = async (wordKey: string, recalled: boolean) => {
+    const target = wordsRef.current?.find((w) => w.key === wordKey && !w.deleted);
+    if (!target || !isReviewDueWord(target)) return;
+    const rating = recalled ? Rating.Good : Rating.Again;
+    const scope = captureDbScope();
+    const stored = await updateSavedWord(
+      { ...target, card: scheduleReview(target.card, rating) },
+      scope,
+    );
+    void pushWordsToServer([stored], scope);
+    void recordReview(
+      {
+        language: target.language,
+        form: target.form,
+        kind: "meaning",
+        rating: ratingString(rating),
+        hints: 0,
+      },
+      scope,
+    ).catch(() => {
+      /* el historial es auxiliar; no deshace la calificación */
+    });
+    setWords((list) => list?.map((w) => (w.key === stored.key ? stored : w)) ?? list);
+    notifyVocabChange();
   };
 
   const changeRetentionHorizon = (next: RetentionHorizon) => {
@@ -763,7 +793,7 @@ export function Vocabulary({
               startAdaptiveFlow={() => startAdaptiveFlow()}
               onStartAudioReview={
                 audioReviewWords.length > 0 && isSpeechAvailable()
-                  ? () => setAudioReviewOpen(true)
+                  ? () => setAudioReviewList(audioReviewWords)
                   : undefined
               }
               onClose={onClose}
@@ -1019,10 +1049,11 @@ export function Vocabulary({
           }}
         />
       ) : null}
-      {audioReviewOpen && audioReviewWords.length > 0 ? (
+      {audioReviewList && audioReviewList.length > 0 ? (
         <AudioReviewPlayer
-          words={audioReviewWords}
-          onClose={() => setAudioReviewOpen(false)}
+          words={audioReviewList}
+          onClose={() => setAudioReviewList(null)}
+          onGrade={gradeFromAudio}
         />
       ) : null}
     </div>

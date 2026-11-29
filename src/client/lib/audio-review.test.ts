@@ -105,3 +105,34 @@ describe("M3 — createAudioReviewRunner (repaso manos libres)", () => {
     expect(runner.getSnapshot()).toMatchObject({ status: "idle", index: 0 });
   });
 });
+
+describe("repaso en audio activo", () => {
+  it("dice el significado en la lengua materna y espera la calificación antes de seguir", async () => {
+    const spoken: Array<{ text: string; lang?: string }> = [];
+    let release: (() => void) | null = null;
+    const runner = createAudioReviewRunner(WORDS, {
+      pauseMs: 0,
+      revealPauseMs: 0,
+      glossLanguage: "pt",
+      speak: async (text, lang) => {
+        spoken.push({ text, lang });
+      },
+      stop: () => undefined,
+      wait: async () => undefined,
+      awaitGrade: (word) =>
+        word.key === "en:lantern"
+          ? new Promise<void>((resolve) => {
+              release = resolve;
+            })
+          : null,
+    });
+    const done = runner.start(0);
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    expect(spoken.at(-1)).toEqual({ text: "farol o linterna", lang: "pt" });
+    expect(spoken.some((s) => s.text === "harbor")).toBe(false);
+    release!();
+    await done;
+    expect(spoken.some((s) => s.text === "harbor")).toBe(true);
+    expect(runner.getSnapshot().status).toBe("done");
+  });
+});

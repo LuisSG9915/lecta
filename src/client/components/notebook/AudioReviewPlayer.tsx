@@ -1,17 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
 import { trackPlanEvent } from "../../lib/plan-events";
 import {
   createAudioReviewRunner,
+  speakWithBestVoice,
+  stopBestVoice,
   type AudioReviewSnapshot,
   type AudioReviewWord,
 } from "../../lib/audio-review";
+import { isReviewDueWord } from "../../lib/fsrs-light";
+import { loadNativeLanguage } from "../../lib/settings";
+import {
+  mediaSessionReset,
+  startSilentKeepAlive,
+  syncMediaSession,
+} from "../../lib/ttsMediaSession";
+import type { TtsSnapshot } from "../../lib/ttsTypes";
 
 export interface AudioReviewPlayerProps {
   words: AudioReviewWord[];
   onClose: () => void;
+  /**
+   * «Repaso activo»: califica una palabra vencida (true = la recordé → Good,
+   * false = otra vez → Again). Sin él solo se escucha.
+   */
+  onGrade?: (key: string, recalled: boolean) => Promise<void>;
 }
+
+type Mode = "active" | "listen";
 
 const PHASE_LABELS = {
   prompt: "Escucha la palabra…",
@@ -19,7 +36,15 @@ const PHASE_LABELS = {
   reveal: "Significado",
 } as const;
 
-export default function AudioReviewPlayer({ words, onClose }: AudioReviewPlayerProps) {
+export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioReviewPlayerProps) {
+  // Activo por defecto si hay algo vencido que calificar; si no, solo escuchar.
+  const canGrade = Boolean(onGrade) && words.some((w) => isReviewDueWord(w));
+  const [mode, setMode] = useState<Mode>(canGrade ? "active" : "listen");
+  const modeRef = useRef(mode);
+  // Palabra que espera calificación (la promesa la resuelve el botón o el auricular).
+  const [awaiting, setAwaiting] = useState<AudioReviewWord | null>(null);
+  const resolveGradeRef = useRef<(() => void) | null>(null);
+  const [graded, setGraded] = useState(0);
   const [snap, setSnap] = useState<AudioReviewSnapshot>({
     status: words.length > 0 ? "playing" : "done",
     index: 0,
@@ -33,10 +58,27 @@ export default function AudioReviewPlayer({ words, onClose }: AudioReviewPlayerP
 
   useEffect(() => {
     const runner = createAudioReviewRunner(words, {
+      speak: speakWithBestVoice,
+      stop: stopBestVoice,
+      glossLanguage: loadNativeLanguage(),
+      awaitGrade: (word) => {
+        if (modeRef.current !== "active" || !isReviewDueWord(word)) return null;
+        return new Promise<void>((resolve) => {
+          resolveGradeRef.current = () => {
+            resolveGradeRef.current = null;
+            setAwaiting(null);
+            resolve();
+          };
+          setAwaiting(word);
+        });
+      },
       onChange: (next) => {
         setSnap(next);
         if (next.phase === "prompt") {
           setRevealedManually(false);
+          // Saltar, retroceder o reanudar empieza otra palabra: la espera
+          // anterior se suelta sin calificar.
+          resolveGradeRef.current?.();
         }
       },
     });
@@ -45,12 +87,60 @@ export default function AudioReviewPlayer({ words, onClose }: AudioReviewPlayerP
     void runner.start(0).catch(() => undefined);
     return () => {
       runner.stop();
+      resolveGradeRef.current?.();
       runnerRef.current = null;
     };
   }, [words]);
 
+  const grade = useCallback(
+    async (recalled: boolean) => {
+      const word = awaiting;
+      if (!word || !onGrade) return;
+      await onGrade(word.key, recalled).catch(() => undefined);
+      setGraded((n) => n + 1);
+      resolveGradeRef.current?.();
+    },
+    [awaiting, onGrade],
+  );
+
+  // Pantalla bloqueada y auriculares: siguiente = «La recordé», anterior =
+  // «Otra vez» mientras espera calificación; si no, pasan de palabra.
+  // Chrome Android solo muestra los controles con un medio sonando.
+  useEffect(() => {
+    startSilentKeepAlive();
+    return () => mediaSessionReset();
+  }, []);
+  useEffect(() => {
+    if (snap.status === "done") {
+      mediaSessionReset();
+      return;
+    }
+    syncMediaSession(
+      { status: snap.status === "paused" ? "paused" : "speaking" } as TtsSnapshot,
+      { title: "Repaso en audio", chapter: snap.currentWord?.form ?? null, artwork: "/icons/icon-512.png" },
+      {
+        play: () => void runnerRef.current?.resume(),
+        pause: () => runnerRef.current?.pause(),
+        next: () => (awaiting ? void grade(true) : void runnerRef.current?.next()),
+        prev: () => (awaiting ? void grade(false) : void runnerRef.current?.prev()),
+        stop: () => {
+          runnerRef.current?.stop();
+          onClose();
+        },
+      },
+    );
+  }, [snap, awaiting, grade, onClose]);
+
+  const changeMode = (next: Mode) => {
+    modeRef.current = next;
+    setMode(next);
+    // Al pasar a «Solo escuchar» la palabra que esperaba sigue sin calificar.
+    if (next === "listen") resolveGradeRef.current?.();
+  };
+
   const handleClose = () => {
     runnerRef.current?.stop();
+    resolveGradeRef.current?.();
     onClose();
   };
 
@@ -72,9 +162,33 @@ export default function AudioReviewPlayer({ words, onClose }: AudioReviewPlayerP
         </button>
       </div>
 
+      {canGrade ? (
+        <div className="segmented" role="group" aria-label="Modo del repaso en audio">
+          {(
+            [
+              ["active", "Repaso activo"],
+              ["listen", "Solo escuchar"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-active={mode === id || undefined}
+              aria-pressed={mode === id}
+              onClick={() => changeMode(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {snap.status === "done" || !word ? (
         <div className="shelf-options-section">
-          <p className="meta">Repaso en audio terminado.</p>
+          <p className="meta">
+            Repaso en audio terminado.
+            {graded > 0 ? ` Calificaste ${graded} ${graded === 1 ? "palabra" : "palabras"}.` : ""}
+          </p>
           <div style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-3)" }}>
             <button
               type="button"
@@ -128,6 +242,17 @@ export default function AudioReviewPlayer({ words, onClose }: AudioReviewPlayerP
                 onClick={() => setRevealedManually(true)}
               >
                 Mostrar significado
+              </button>
+            </div>
+          ) : null}
+
+          {awaiting && awaiting.key === word.key ? (
+            <div className="audio-review-grade" role="group" aria-label="¿La recordaste?">
+              <button type="button" className="btn btn--primary" onClick={() => void grade(true)}>
+                La recordé
+              </button>
+              <button type="button" className="btn" onClick={() => void grade(false)}>
+                Otra vez
               </button>
             </div>
           ) : null}

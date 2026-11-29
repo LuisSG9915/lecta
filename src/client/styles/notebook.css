@@ -3432,3 +3432,14 @@
   border: var(--border);
   border-radius: var(--r-2);
 }
+
+/* Repaso en audio activo: dos objetivos grandes para calificar sin mirar. */
+.audio-review-grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  margin-block-end: var(--s-3);
+}
+.audio-review-grade .btn {
+  min-height: 56px;
+}

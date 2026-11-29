@@ -1,6 +1,6 @@
 # Auditoría del Cuaderno — estudio antes que prueba
 
-Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T10:23:14.514Z. Commit: `1c3bea6c4800`.
+Generado por `scripts/audit-cuaderno.mjs` v1 el 2026-11-29T10:34:22.352Z. Commit: `db556adcb0a1`.
 
 ## La queja, en palabras del usuario
 
@@ -63,7 +63,7 @@ _Por qué:_ «no recuerdo para nada las palabras al dar iniciar sesión fluida�
 
 _Por qué:_ Se fue la rama scopedWords.slice(0,5), que servía palabras no vencidas, «Ya la conozco» y adelantaba repasos.
 
-- ✔ src/client/components/Vocabulary.tsx:284 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
+- ✔ src/client/components/Vocabulary.tsx:286 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
   - `() => reviewQueue(scopedWords, knownKeys, exposure),`
 - ✔ src/client/lib/learn.ts:151 ~ /!isLearnPending\(word, knownKeys, exposure\) &&/
   - `!isLearnPending(word, knownKeys, exposure) &&`
@@ -124,7 +124,7 @@ _Por qué:_ Buscar «deleted» dentro de dueWords era una ausencia usada como pr
 
 _Por qué:_ «~2 min» y «1 min» describían la misma sesión, y «Aprender 43 palabras nuevas» abría una tanda de 5. Ahora el botón lleva la cifra de la tanda (`Aprender 5 de 43`) y desaparece la promesa de duración.
 
-- ✔ src/client/components/Vocabulary.tsx:310 ~ /Aprender \$\{learnBatch\} de \$\{learnable\.length\}/
+- ✔ src/client/components/Vocabulary.tsx:312 ~ /Aprender \$\{learnBatch\} de \$\{learnable\.length\}/
   - `? `Aprender ${learnBatch} de ${learnable.length} ${learnNoun}``
 - ✔ src/client/components/notebook/NotebookHero.tsx:229 ~ /Repasar \{Math\.min\(REVIEW_SESSION_SIZE, reviewWordCount\)\}/
   - `Repasar {Math.min(REVIEW_SESSION_SIZE, reviewWordCount)}{" "}`
@@ -136,9 +136,9 @@ _Por qué:_ «~2 min» y «1 min» describían la misma sesión, y «Aprender 43
 
 _Por qué:_ Dos trabajos distintos ya no comparten una sola cifra: la de aprender solo cuenta palabras que pueden entrar a la ficha.
 
-- ✔ src/client/components/Vocabulary.tsx:738 ~ /por aprender/
+- ✔ src/client/components/Vocabulary.tsx:768 ~ /por aprender/
   - `learnable.length > 0 ? ` · ${learnable.length} por aprender` : ""`
-- ✔ src/client/components/Vocabulary.tsx:739 ~ /para repasar/
+- ✔ src/client/components/Vocabulary.tsx:769 ~ /para repasar/
   - `} · ${reviewWords.length} para repasar``
 
 ### ✔ `C9-el-rescate-llega-despues-de-fallar`
@@ -158,7 +158,7 @@ _Por qué:_ rescueChallenge solo actúa si el fallo fue en Nivel 2 o 3. Para la 
 
 _Por qué:_ Se quitó «Repaso rápido», que caía a startAdaptiveFlow con otro texto. El CTA adaptive_flow de GamePanel nunca se pinta: el único montaje usa dashboard o ai_workshop.
 
-- ✔ src/client/components/Vocabulary.tsx:826 ~ /mode=\{workshopOpen \? "ai_workshop" : "dashboard"\}/
+- ✔ src/client/components/Vocabulary.tsx:856 ~ /mode=\{workshopOpen \? "ai_workshop" : "dashboard"\}/
   - `mode={workshopOpen ? "ai_workshop" : "dashboard"}`
 - ✔ ningún archivo del Cuaderno contiene /notebook-quick-review-cta/
 
@@ -216,7 +216,7 @@ _Por qué:_ isLearnPending sigue excluyendo reps > 0, pero ahora reviewQueue exi
 
 _Por qué:_ startPractice usaba dueWords y podía preguntar por palabras nunca presentadas, además de adelantar repasos. Ahora comparte la regla de la sesión y explica por qué los botones están apagados.
 
-- ✔ src/client/components/Vocabulary.tsx:283 ~ /reviewWords/
+- ✔ src/client/components/Vocabulary.tsx:285 ~ /reviewWords/
   - `const reviewWords = useMemo(`
 - ✔ src/client/components/notebook/FreeModes.tsx:46 ~ /disabled=.*eligibleCount\.cloze === 0/
   - `disabled={eligibleCount.cloze === 0}`
@@ -229,7 +229,7 @@ _Por qué:_ startPractice usaba dueWords y podía preguntar por palabras nunca p
 
 _Por qué:_ askCatHint solo pedía sesión, el historial siempre guardaba hints: 0 y una respuesta tardía se pintaba sobre la tarjeta siguiente.
 
-- ✔ src/client/components/Vocabulary.tsx:272 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
+- ✔ src/client/components/Vocabulary.tsx:274 ~ /const canHint = hasSession && useAi && userPlan\?\.plan !== "free";/
   - `const canHint = hasSession && useAi && userPlan?.plan !== "free";`
 - ✔ src/client/hooks/useReviewSession.ts:543 ~ /hints: hintsUsedRef\.current,/
   - `hints: hintsUsedRef.current,`
@@ -314,7 +314,7 @@ _Por qué:_ El plan v1 (Fase 3) describía un cierre único. Vaciar la cola y sa
 - ✔ src/client/components/notebook/ReviewDone.tsx:65 ~ /Terminado por hoy\.</p>/
   - `<p className="nb-done-title">Terminado por hoy.</p>`
 - ✔ ningún archivo del Cuaderno contiene /Repaso terminado\.</p>/
-- ✔ src/client/components/Vocabulary.tsx:723 ~ /\(\) => void review\.exitSession\(\)/
+- ✔ src/client/components/Vocabulary.tsx:753 ~ /\(\) => void review\.exitSession\(\)/
   - `onClick={sessionKind === "queue" ? () => void review.exitSession() : exitLearn}`
 
 ### ✔ `C21-una-sola-cuenta-del-ciclo-de-vida`
@@ -336,9 +336,9 @@ _Por qué:_ wordStage contaba como «nueva» también a las ya repasadas con S <
 _Por qué:_ El aviso de «se quitó del cuaderno» se pintaba dos veces, y removeQuote tragaba el error y no ofrecía recuperar la cita.
 
 - ✔ ningún archivo del Cuaderno contiene /className="nb-undo"/
-- ✔ src/client/components/Vocabulary.tsx:512 ~ /const restoreQuote = async \(\) =>/
+- ✔ src/client/components/Vocabulary.tsx:542 ~ /const restoreQuote = async \(\) =>/
   - `const restoreQuote = async () => {`
-- ✔ src/client/components/Vocabulary.tsx:502 ~ /No se pudo quitar la cita\. Intenta de nuevo\./
+- ✔ src/client/components/Vocabulary.tsx:532 ~ /No se pudo quitar la cita\. Intenta de nuevo\./
   - `setSaveError("No se pudo quitar la cita. Intenta de nuevo.");`
 
 ### ✔ `C23-chips-gato-y-glifos-accesibles`
@@ -347,12 +347,12 @@ _Por qué:_ El aviso de «se quitó del cuaderno» se pintaba dos veces, y remov
 
 _Por qué:_ Los chips eran botones con role=listitem, tocarlos no hacía nada visible bajo un filtro, el gato se pintaba con el compañero apagado y su teclado no hacía lo mismo que el clic.
 
-- ✔ src/client/components/Vocabulary.tsx:799 ~ /<ul className="nb-recent-track">/
+- ✔ src/client/components/Vocabulary.tsx:829 ~ /<ul className="nb-recent-track">/
   - `<ul className="nb-recent-track">`
 - ✔ ningún archivo del Cuaderno contiene /role="listitem"|aria-hidden="true">★|"▸ "|"▾ "/
-- ✔ src/client/components/Vocabulary.tsx:242 ~ /setFilter\("all"\);/
+- ✔ src/client/components/Vocabulary.tsx:244 ~ /setFilter\("all"\);/
   - `setFilter("all");`
-- ✔ src/client/components/Vocabulary.tsx:337 ~ /const heroCompanion = companion\?\.enabled && companion\.state \? companion : null;/
+- ✔ src/client/components/Vocabulary.tsx:339 ~ /const heroCompanion = companion\?\.enabled && companion\.state \? companion : null;/
   - `const heroCompanion = companion?.enabled && companion.state ? companion : null;`
 
 ### ✔ `C24-sin-codigo-muerto-y-calculos-memoizados`
@@ -362,11 +362,11 @@ _Por qué:_ Los chips eran botones con role=listitem, tocarlos no hacía nada vi
 _Por qué:_ UnifiedNotebookView no se usaba (App nunca pasa words) y cada render recalculaba reviewQueue, ~14 filtros con regex y la lista filtrada, también en cada tecla del buscador. Medido con 400 palabras en jsdom: mediana por tecla 21 ms → 15 ms.
 
 - ✔ ningún archivo del Cuaderno contiene /UnifiedNotebookView|tab === "today"|needs: "/
-- ✔ src/client/components/Vocabulary.tsx:284 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
+- ✔ src/client/components/Vocabulary.tsx:286 ~ /\(\) => reviewQueue\(scopedWords, knownKeys, exposure\),/
   - `() => reviewQueue(scopedWords, knownKeys, exposure),`
 - ✔ src/client/hooks/useHerbarioView.ts:200 ~ /const deferredQuery = useDeferredValue\(query\);/
   - `const deferredQuery = useDeferredValue(query);`
-- ✔ src/client/components/Vocabulary.tsx:290 ~ /const eligibleCount = useMemo\(/
+- ✔ src/client/components/Vocabulary.tsx:292 ~ /const eligibleCount = useMemo\(/
   - `const eligibleCount = useMemo(() => {`
 
 ## Preguntas de investigación

@@ -1,5 +1,6 @@
 import type { SavedWord } from "./idb";
 import { speakWord, stopSpeaking } from "./speech";
+import { loadTtsSettings } from "./ttsSettings";
 
 export type AudioReviewPhase = "prompt" | "pause" | "reveal";
 export type AudioReviewStatus = "idle" | "playing" | "paused" | "done";
@@ -7,7 +8,8 @@ export type AudioReviewStatus = "idle" | "playing" | "paused" | "done";
 export type AudioReviewWord = Pick<
   SavedWord,
   "key" | "form" | "lemma" | "meaning" | "language" | "context"
->;
+> &
+  Partial<Pick<SavedWord, "card" | "presentedAt">>;
 
 export interface AudioReviewSnapshot {
   status: AudioReviewStatus;
@@ -18,6 +20,13 @@ export interface AudioReviewSnapshot {
 }
 
 export interface AudioReviewOptions {
+  /** Idioma en que se dice el significado (la lengua materna). */
+  glossLanguage?: string;
+  /**
+   * «Repaso activo»: tras revelar, el runner espera a que el lector califique
+   * (la promesa se resuelve con el botón o el auricular). null = no espera.
+   */
+  awaitGrade?: (word: AudioReviewWord) => Promise<void> | null;
   pauseMs?: number;
   revealPauseMs?: number;
   includeContext?: boolean;
@@ -50,6 +59,8 @@ export function createAudioReviewRunner(
   const stopAudio = options.stop ?? stopSpeaking;
   const wait = options.wait ?? defaultWait;
   const onChange = options.onChange;
+  const glossLanguage = options.glossLanguage ?? "es";
+  const awaitGrade = options.awaitGrade;
 
   let status: AudioReviewStatus = "idle";
   let index = 0;
@@ -103,7 +114,12 @@ export function createAudioReviewRunner(
       emit();
       const gloss = item.meaning?.trim();
       if (gloss) {
-        await speak(gloss, "es", 0.95);
+        await speak(gloss, glossLanguage, 0.95);
+        if (gen !== runGen) return;
+      }
+      const grading = awaitGrade?.(item);
+      if (grading) {
+        await grading;
         if (gen !== runGen) return;
       }
       if (revealPauseMs > 0) {
@@ -185,4 +201,43 @@ export function createAudioReviewRunner(
       emit();
     },
   };
+}
+
+// Voz del repaso: la neural (Piper en español, Kitten en inglés) solo si su
+// modelo ya está en este dispositivo y el lector no eligió la del sistema;
+// nunca descarga nada. Si falla o no está, la voz del sistema.
+export async function speakWithBestVoice(
+  text: string,
+  language = "es",
+  rate = 1,
+): Promise<void> {
+  const lang = language.slice(0, 2).toLowerCase();
+  const kind = lang === "es" ? "piper" : lang === "en" ? "kitten" : null;
+  const settings = loadTtsSettings();
+  if (kind && settings.engine !== "browser") {
+    try {
+      const { kittenTtsEngine } = await import("./kittenTtsEngine");
+      if (await kittenTtsEngine.isEngineModelDownloaded(kind)) {
+        const { PIPER_VOICE_ID } = await import("./piperModel");
+        await kittenTtsEngine.speakSentenceWithLookahead({
+          sentences: [text],
+          currentIndex: 0,
+          voiceId: kind === "piper" ? PIPER_VOICE_ID : settings.kittenVoice,
+          speed: rate,
+          engine: kind,
+        });
+        return;
+      }
+    } catch {
+      // cae a la voz del sistema
+    }
+  }
+  await speakWord(text, language, rate);
+}
+
+export function stopBestVoice(): void {
+  stopSpeaking();
+  void import("./kittenTtsEngine")
+    .then(({ kittenTtsEngine }) => kittenTtsEngine.stop())
+    .catch(() => undefined);
 }
