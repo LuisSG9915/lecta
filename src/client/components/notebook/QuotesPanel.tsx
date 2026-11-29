@@ -2,13 +2,14 @@
 // cita, copiar, exportar y eliminar. Se puede buscar, filtrar por libro y
 // tinta, anotar al margen y volver al pasaje en el libro.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { triggerHaptic } from "../../lib/haptics";
 import { normalizeSearchText } from "../../lib/search-text";
 
 import type { PassageTone } from "../../lib/annotations";
 import type { SavedAnnotation } from "../../lib/idb";
+import type { ClippingImportPlan } from "../../lib/kindle-clippings";
 
 export type QuoteCardRequest = {
   text: string;
@@ -65,7 +66,24 @@ type QuotesPanelProps = {
   /** Sin él (o si devuelve false) no se ofrece volver al libro. */
   canOpen?: (item: SavedAnnotation) => boolean;
   onOpen?: (item: SavedAnnotation) => void;
+  /** Importación de My Clippings.txt: vista previa pendiente de confirmar. */
+  clipPlan?: ClippingImportPlan | null;
+  clipStatus?: string;
+  onPickClippings?: (file: File) => void;
+  onConfirmClippings?: () => void;
+  onCancelClippings?: () => void;
 };
+
+export function clippingPlanSummary(plan: ClippingImportPlan): string {
+  const parts = [
+    `${plan.passages.length} cita(s) nueva(s) de ${plan.matchedBooks} libro(s) de tu Biblioteca`,
+  ];
+  if (plan.unmatched > 0) {
+    parts.push(`${plan.unmatched} de ${plan.unmatchedBooks} libro(s) que no tienes aquí se quedan fuera`);
+  }
+  if (plan.duplicates > 0) parts.push(`${plan.duplicates} ya estaban`);
+  return `${parts.join(" · ")}.`;
+}
 
 export function QuotesPanel({
   quotes,
@@ -78,7 +96,13 @@ export function QuotesPanel({
   onSaveNote,
   canOpen,
   onOpen,
+  clipPlan,
+  clipStatus,
+  onPickClippings,
+  onConfirmClippings,
+  onCancelClippings,
 }: QuotesPanelProps) {
+  const clipInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<QuoteFilter>({ query: "", book: "all", tone: "all" });
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -136,6 +160,50 @@ export function QuotesPanel({
           </span>
         ) : null}
       </div>
+
+      {onPickClippings ? (
+        <div className="nb-clippings">
+          <input
+            ref={clipInputRef}
+            type="file"
+            accept=".txt,text/plain"
+            className="visually-hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) onPickClippings(file);
+            }}
+          />
+          {clipPlan ? (
+            <div className="nb-clippings-preview" role="status">
+              <p className="meta">{clippingPlanSummary(clipPlan)}</p>
+              <div className="nb-quote-actions">
+                <button type="button" className="btn btn--primary" onClick={() => onConfirmClippings?.()}>
+                  Importar {clipPlan.passages.length} cita(s)
+                </button>
+                <button type="button" className="btn--quiet" onClick={() => onCancelClippings?.()}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn--quiet"
+              onClick={() => clipInputRef.current?.click()}
+            >
+              Importar subrayados de Kindle (My Clippings.txt)
+            </button>
+          )}
+          {clipStatus && !clipPlan ? (
+            <p className="meta" role="status">
+              {clipStatus}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {quotes && quotes.length > 0 ? (
         <div className="nb-tools">

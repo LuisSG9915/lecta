@@ -3421,3 +3421,14 @@
   font-size: 0.72rem;
   opacity: 0.7;
 }
+
+.nb-clippings {
+  margin-block-end: var(--s-3);
+}
+
+.nb-clippings-preview {
+  padding: var(--s-3) var(--s-4);
+  background: var(--paper-raised);
+  border: var(--border);
+  border-radius: var(--r-2);
+}

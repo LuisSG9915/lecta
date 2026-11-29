@@ -7,6 +7,8 @@ import {
   buildArticleEpubFile,
   estimateArticleReadingMinutes,
   fetchExtractedArticle,
+  PASTED_TEXT_MAX_CHARS,
+  pastedTextToArticle,
 } from "../lib/article-import";
 
 export interface ArticleImportMeta {
@@ -32,7 +34,14 @@ export default function ArticleImportSheet({
   onImported,
   onClose,
 }: ArticleImportSheetProps) {
+  // «Pegar texto» no toca el servidor: está abierto también en Gratis, igual
+  // que subir un EPUB propio. «Por enlace» extrae en el servidor (Lecta+).
+  const [mode, setMode] = useState<"url" | "paste">(
+    initialUrl || isPlus ? "url" : "paste",
+  );
   const [url, setUrl] = useState(initialUrl ?? "");
+  const [pasteTitle, setPasteTitle] = useState("");
+  const [pasteText, setPasteText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,10 +74,40 @@ export default function ArticleImportSheet({
     }
   };
 
+  const handlePaste = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pasteText.trim() || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const article = pastedTextToArticle(pasteText, pasteTitle);
+      const epubFile = await buildArticleEpubFile(article);
+      onImported(epubFile, {
+        title: article.title,
+        language: article.language,
+        estimatedMinutes: estimateArticleReadingMinutes(article.paragraphs),
+        localOnly: true,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo preparar ese texto.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const errorLine = error ? (
+    <p className="meta" role="alert" style={{ color: "var(--vermilion)", marginTop: "var(--s-2)" }}>
+      {error}
+    </p>
+  ) : null;
+
   return (
     <Dialog label="Leer artículo por enlace" onClose={onClose}>
       <div className="sheet-head">
-        <strong className="sheet-title">Leer artículo por enlace</strong>
+        <strong className="sheet-title">
+          {mode === "url" ? "Leer artículo por enlace" : "Leer texto pegado"}
+        </strong>
         <button
           type="button"
           className="btn--quiet"
@@ -80,7 +119,79 @@ export default function ArticleImportSheet({
         </button>
       </div>
 
-      {planLoading && !isPlus ? (
+      <div className="segmented" role="group" aria-label="Cómo traer el texto">
+        {(
+          [
+            ["url", "Por enlace"],
+            ["paste", "Pegar texto"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            data-active={mode === id || undefined}
+            aria-pressed={mode === id}
+            disabled={loading}
+            onClick={() => {
+              setMode(id);
+              setError(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "paste" ? (
+        <form onSubmit={(e) => void handlePaste(e)}>
+          <div className="shelf-options-section">
+            <label htmlFor="article-paste-title" className="shelf-options-label">
+              Título (opcional)
+            </label>
+            <input
+              id="article-paste-title"
+              type="text"
+              className="shelf-community-search"
+              style={{ width: "100%", marginTop: "var(--s-1)" }}
+              placeholder="Si lo dejas vacío, se usa la primera línea"
+              value={pasteTitle}
+              onChange={(e) => setPasteTitle(e.target.value)}
+              disabled={loading}
+              maxLength={160}
+            />
+            <label
+              htmlFor="article-paste-text"
+              className="shelf-options-label"
+              style={{ display: "block", marginTop: "var(--s-3)" }}
+            >
+              Texto
+            </label>
+            <textarea
+              id="article-paste-text"
+              className="shelf-community-search"
+              style={{ width: "100%", minHeight: "10rem", marginTop: "var(--s-1)", resize: "vertical" }}
+              placeholder="Pega aquí un ensayo, una newsletter o tus propias notas…"
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              disabled={loading}
+              maxLength={PASTED_TEXT_MAX_CHARS}
+              required
+            />
+            <p className="meta shelf-options-hint">
+              Se lee como un artículo y solo se guarda en este dispositivo; nunca se sube a la nube ni a la comunidad.
+            </p>
+            {errorLine}
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--s-2)", marginTop: "var(--s-3)" }}>
+            <button type="button" className="btn--quiet" onClick={onClose} disabled={loading}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn--primary" disabled={loading || !pasteText.trim()}>
+              {loading ? "Preparando…" : "Leer ahora"}
+            </button>
+          </div>
+        </form>
+      ) : planLoading && !isPlus ? (
         <div className="shelf-options-section">
           <p className="meta">Comprobando tu plan…</p>
         </div>
@@ -126,11 +237,7 @@ export default function ArticleImportSheet({
             <p className="meta shelf-options-hint">
               Solo se guarda en este dispositivo; nunca se sube a la nube ni a la comunidad.
             </p>
-            {error ? (
-              <p className="meta" role="alert" style={{ color: "var(--vermilion)", marginTop: "var(--s-2)" }}>
-                {error}
-              </p>
-            ) : null}
+            {errorLine}
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--s-2)", marginTop: "var(--s-3)" }}>
             <button type="button" className="btn--quiet" onClick={onClose} disabled={loading}>

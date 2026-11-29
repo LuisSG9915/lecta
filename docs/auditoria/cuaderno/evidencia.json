@@ -1,8 +1,8 @@
 {
   "tool": "audit-cuaderno",
   "version": 1,
-  "generado": "2026-11-29T08:56:25.891Z",
-  "commit": "1f3adb0f26a7",
+  "generado": "2026-11-29T09:06:58.323Z",
+  "commit": "4ca5782a2717",
   "queja": "no recuerdo para nada las palabras al dar iniciar sesión fluida… primero tengo que aprenderme las palabras, de ahí sí puedo practicar",
   "resumen": {
     "total": 27,
@@ -68,10 +68,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:275 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
+          "detalle": "src/client/components/Vocabulary.tsx:284 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 275,
+            "line": 284,
             "text": "() => reviewQueue(scopedWords, knownKeys, exposure),"
           }
         },
@@ -250,10 +250,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:301 ~ /Aprender \\$\\{learnBatch\\} de \\$\\{learnable\\.length\\}/",
+          "detalle": "src/client/components/Vocabulary.tsx:310 ~ /Aprender \\$\\{learnBatch\\} de \\$\\{learnable\\.length\\}/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 301,
+            "line": 310,
             "text": "? `Aprender ${learnBatch} de ${learnable.length} ${learnNoun}`"
           }
         },
@@ -286,20 +286,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:685 ~ /por aprender/",
+          "detalle": "src/client/components/Vocabulary.tsx:738 ~ /por aprender/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 685,
+            "line": 738,
             "text": "learnable.length > 0 ? ` · ${learnable.length} por aprender` : \"\""
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:686 ~ /para repasar/",
+          "detalle": "src/client/components/Vocabulary.tsx:739 ~ /para repasar/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 686,
+            "line": 739,
             "text": "} · ${reviewWords.length} para repasar`"
           }
         }
@@ -346,10 +346,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:773 ~ /mode=\\{workshopOpen \\? \"ai_workshop\" : \"dashboard\"\\}/",
+          "detalle": "src/client/components/Vocabulary.tsx:826 ~ /mode=\\{workshopOpen \\? \"ai_workshop\" : \"dashboard\"\\}/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 773,
+            "line": 826,
             "text": "mode={workshopOpen ? \"ai_workshop\" : \"dashboard\"}"
           }
         },
@@ -512,10 +512,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:274 ~ /reviewWords/",
+          "detalle": "src/client/components/Vocabulary.tsx:283 ~ /reviewWords/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 274,
+            "line": 283,
             "text": "const reviewWords = useMemo("
           }
         },
@@ -552,10 +552,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:263 ~ /const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";/",
+          "detalle": "src/client/components/Vocabulary.tsx:272 ~ /const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 263,
+            "line": 272,
             "text": "const canHint = hasSession && useAi && userPlan?.plan !== \"free\";"
           }
         },
@@ -806,10 +806,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:670 ~ /\\(\\) => void review\\.exitSession\\(\\)/",
+          "detalle": "src/client/components/Vocabulary.tsx:723 ~ /\\(\\) => void review\\.exitSession\\(\\)/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 670,
+            "line": 723,
             "text": "onClick={sessionKind === \"queue\" ? () => void review.exitSession() : exitLearn}"
           }
         }
@@ -868,20 +868,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:503 ~ /const restoreQuote = async \\(\\) =>/",
+          "detalle": "src/client/components/Vocabulary.tsx:512 ~ /const restoreQuote = async \\(\\) =>/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 503,
+            "line": 512,
             "text": "const restoreQuote = async () => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:493 ~ /No se pudo quitar la cita\\. Intenta de nuevo\\./",
+          "detalle": "src/client/components/Vocabulary.tsx:502 ~ /No se pudo quitar la cita\\. Intenta de nuevo\\./",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 493,
+            "line": 502,
             "text": "setSaveError(\"No se pudo quitar la cita. Intenta de nuevo.\");"
           }
         }
@@ -898,10 +898,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:746 ~ /<ul className=\"nb-recent-track\">/",
+          "detalle": "src/client/components/Vocabulary.tsx:799 ~ /<ul className=\"nb-recent-track\">/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 746,
+            "line": 799,
             "text": "<ul className=\"nb-recent-track\">"
           }
         },
@@ -914,20 +914,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:233 ~ /setFilter\\(\"all\"\\);/",
+          "detalle": "src/client/components/Vocabulary.tsx:242 ~ /setFilter\\(\"all\"\\);/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 233,
+            "line": 242,
             "text": "setFilter(\"all\");"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:328 ~ /const heroCompanion = companion\\?\\.enabled && companion\\.state \\? companion : null;/",
+          "detalle": "src/client/components/Vocabulary.tsx:337 ~ /const heroCompanion = companion\\?\\.enabled && companion\\.state \\? companion : null;/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 328,
+            "line": 337,
             "text": "const heroCompanion = companion?.enabled && companion.state ? companion : null;"
           }
         }
@@ -950,10 +950,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:275 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
+          "detalle": "src/client/components/Vocabulary.tsx:284 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 275,
+            "line": 284,
             "text": "() => reviewQueue(scopedWords, knownKeys, exposure),"
           }
         },
@@ -970,10 +970,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:281 ~ /const eligibleCount = useMemo\\(/",
+          "detalle": "src/client/components/Vocabulary.tsx:290 ~ /const eligibleCount = useMemo\\(/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 281,
+            "line": 290,
             "text": "const eligibleCount = useMemo(() => {"
           }
         }

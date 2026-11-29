@@ -18,8 +18,10 @@ import {
 import {
   captureDbScope,
   getActiveUserId,
+  listAllAnnotations,
   listAnnotations,
   putSavedWord,
+  saveAnnotation,
   updateAnnotation,
   updateSavedWord,
   type SavedAnnotation,
@@ -59,6 +61,11 @@ import { QuotesPanel, type QuoteCardRequest } from "./notebook/QuotesPanel";
 import { ReviewDone } from "./notebook/ReviewDone";
 import { isSpeechAvailable } from "../lib/speech";
 import { pushAnnotationsToServer } from "../lib/reading-sync";
+import {
+  parseKindleClippings,
+  planClippingImport,
+  type ClippingImportPlan,
+} from "../lib/kindle-clippings";
 
 
 // Reexportados desde lib/word-highlight: los tests y el herbario los
@@ -157,6 +164,8 @@ export function Vocabulary({
   const [undo, setUndo] = useState<{ word: SavedWord } | null>(null);
   // Cita recién quitada: se puede recuperar unos segundos, igual que una palabra.
   const [quoteUndo, setQuoteUndo] = useState<SavedAnnotation | null>(null);
+  const [clipPlan, setClipPlan] = useState<ClippingImportPlan | null>(null);
+  const [clipStatus, setClipStatus] = useState("");
   const quoteUndoTimer = useRef<number | undefined>(undefined);
   const [workshopOpen, setWorkshopOpen] = useState(false);
   const [audioReviewOpen, setAudioReviewOpen] = useState(false);
@@ -556,6 +565,50 @@ export function Vocabulary({
       "text/csv;charset=utf-8",
     );
   };
+  // My Clippings.txt del Kindle: se lee aquí, se coteja con la Biblioteca y
+  // espera la confirmación antes de guardar nada.
+  const previewClippings = async (file: File) => {
+    setClipStatus("");
+    setClipPlan(null);
+    try {
+      const clippings = parseKindleClippings(await file.text());
+      if (clippings.length === 0) {
+        setClipStatus("No encontramos subrayados en ese archivo. Busca My Clippings.txt en la carpeta documents del Kindle.");
+        return;
+      }
+      const existing = await listAllAnnotations(undefined, captureDbScope());
+      const plan = planClippingImport(
+        clippings,
+        books.filter((b) => !b.mediaKind),
+        new Set(existing.map((item) => item.id)),
+      );
+      if (plan.passages.length === 0) {
+        setClipStatus(
+          plan.duplicates > 0 && plan.unmatched === 0
+            ? "Esos subrayados ya están en tu Cuaderno."
+            : "Ninguno de esos libros está en tu Biblioteca. Añádelos y vuelve a importar.",
+        );
+        return;
+      }
+      setClipPlan(plan);
+    } catch {
+      setClipStatus("No se pudo leer ese archivo.");
+    }
+  };
+  const confirmClippings = async () => {
+    if (!clipPlan) return;
+    const scope = captureDbScope();
+    try {
+      const saved: SavedAnnotation[] = [];
+      for (const passage of clipPlan.passages) saved.push(await saveAnnotation(passage, scope));
+      void pushAnnotationsToServer(saved, scope);
+      setClipStatus(`Importaste ${saved.length} cita(s) de tu Kindle.`);
+      setClipPlan(null);
+      setQuotes(null);
+    } catch {
+      setClipStatus("No se pudieron guardar las citas. Intenta de nuevo.");
+    }
+  };
   const saveQuoteNote = async (item: SavedAnnotation, note: string) => {
     const scope = captureDbScope();
     try {
@@ -846,6 +899,11 @@ export function Vocabulary({
             onExport={exportPassages}
             onSaveNote={saveQuoteNote}
             onOpen={onOpenQuote}
+            clipPlan={clipPlan}
+            clipStatus={clipStatus}
+            onPickClippings={(file) => void previewClippings(file)}
+            onConfirmClippings={() => void confirmClippings()}
+            onCancelClippings={() => setClipPlan(null)}
             canOpen={canOpenQuote}
             onCopy={(text) => void copyQuoteText(text)}
             onRemove={(item) => void removeQuote(item)}

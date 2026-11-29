@@ -1,6 +1,7 @@
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { accountFetch } from "./account-fetch";
 import type { DbScope } from "./idb";
+import { detectLanguageFromText } from "./epub";
 
 export interface ExtractedArticle {
   title: string;
@@ -185,4 +186,34 @@ export async function buildArticleEpubFile(article: ExtractedArticle): Promise<F
   const blob = await writer.close();
   const filename = `${articleSlug(article.title) || "articulo"}.epub`;
   return new File([blob], filename, { type: "application/epub+zip" });
+}
+
+// Tope del texto pegado: un ensayo largo cabe de sobra y evita que un
+// pegado accidental de megas congele la construcción del EPUB.
+export const PASTED_TEXT_MAX_CHARS = 300_000;
+
+/**
+ * Convierte texto pegado (newsletter, ensayo tras un muro de pago, notas
+ * propias) en un artículo local. Nada sale del dispositivo. Los párrafos se
+ * separan por líneas en blanco; si no hay ninguna, cada línea es un párrafo.
+ * Sin título, toma la primera línea (recortada a 80 caracteres).
+ */
+export function pastedTextToArticle(text: string, title?: string): ExtractedArticle {
+  const clean = text.replace(/\r\n?/g, "\n").trim();
+  if (!clean) throw new ArticleImportError("Pega algún texto para leerlo.", "EMPTY");
+  if (clean.length > PASTED_TEXT_MAX_CHARS) {
+    throw new ArticleImportError("El texto es demasiado largo para leerlo como artículo.", "TOO_LARGE");
+  }
+  const blocks = /\n\s*\n/.test(clean) ? clean.split(/\n\s*\n/) : clean.split("\n");
+  const paragraphs = blocks.map((block) => block.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const firstLine = paragraphs[0] ?? "";
+  const ownTitle = title?.trim();
+  const fallbackTitle =
+    firstLine.length > 80 ? `${firstLine.slice(0, 80).replace(/\s+\S*$/, "")}…` : firstLine;
+  return {
+    title: ownTitle || fallbackTitle || "Texto pegado",
+    language: detectLanguageFromText(clean.slice(0, 4000)) ?? "es",
+    sourceHost: "",
+    paragraphs,
+  };
 }
