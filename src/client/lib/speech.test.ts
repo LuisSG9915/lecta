@@ -147,13 +147,17 @@ describe("speech", () => {
     playSpy.mockRestore();
   });
 
-  it("devuelve synthesis-failed cuando el sistema no pudo hablar", async () => {
+  it("devuelve synthesis-failed o interrupted cuando el sistema no pudo decirla entera", async () => {
     speakMock.mockImplementationOnce((utterance: SpeechSynthesisUtterance) => {
       utterance.onerror?.({ error: "synthesis-failed" } as SpeechSynthesisErrorEvent);
     });
     await expect(speakWord("swirling", "en")).resolves.toBe("synthesis-failed");
     speakMock.mockImplementationOnce((utterance: SpeechSynthesisUtterance) => {
       utterance.onerror?.({ error: "interrupted" } as SpeechSynthesisErrorEvent);
+    });
+    await expect(speakWord("swirling", "en")).resolves.toBe("interrupted");
+    speakMock.mockImplementationOnce((utterance: SpeechSynthesisUtterance) => {
+      utterance.onerror?.({ error: "language-unavailable" } as SpeechSynthesisErrorEvent);
     });
     await expect(speakWord("swirling", "en")).resolves.toBeUndefined();
   });

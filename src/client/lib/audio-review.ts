@@ -271,13 +271,15 @@ export async function speakWithBestVoice(
   // plano: cada frase fallaba al instante (synthesis-failed) y el repaso recorría
   // las palabras en silencio (visto en un Z Flip5). Se espera a que la pestaña
   // vuelva y, como ese móvil seguía diciendo «visible», además se reintenta la
-  // misma frase cada 2 s mientras falle así.
+  // misma frase cada 2 s mientras falle así. La que sonaba al pasar a segundo
+  // plano llega como «interrupted» y también se repite.
   for (;;) {
     await whenVisible(stale);
     if (stale()) return;
     // La neural ya se decidió arriba: speakWord no debe volver a Kitten.
     const outcome = await speakWord(text, language, rate, { neural: false });
-    if (outcome !== "synthesis-failed" || stale()) return;
+    // Una parada nuestra deja la generación vieja (stale): esa no se repite.
+    if (!outcome || stale()) return;
     await waitUnlessStale(SYSTEM_VOICE_RETRY_MS, stale);
     if (stale()) return;
   }

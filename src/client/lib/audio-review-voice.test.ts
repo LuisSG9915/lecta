@@ -131,6 +131,31 @@ describe("voz del repaso en audio", () => {
       expect(speakWord).toHaveBeenCalledTimes(3);
     });
 
+    it("la frase cortada al pasar a segundo plano (interrupted) se repite", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      speakWord.mockResolvedValueOnce("interrupted" as never).mockResolvedValueOnce(undefined);
+      const done = speakWithBestVoice("last the Caterpillar", "en");
+      await vi.advanceTimersByTimeAsync(SYSTEM_VOICE_RETRY_MS + 500);
+      await done;
+      expect(speakWord.mock.calls.map((call) => call[0])).toEqual([
+        "last the Caterpillar",
+        "last the Caterpillar",
+      ]);
+    });
+
+    it("una frase que cortamos nosotros (Siguiente, Detener) no se repite", async () => {
+      engine.isEngineModelDownloaded.mockResolvedValue(false);
+      let finish: (v: "interrupted") => void = () => {};
+      speakWord.mockImplementationOnce(() => new Promise((r) => (finish = r)) as never);
+      const done = speakWithBestVoice("hookah", "en");
+      await vi.advanceTimersByTimeAsync(0);
+      stopBestVoice();
+      finish("interrupted");
+      await vi.advanceTimersByTimeAsync(SYSTEM_VOICE_RETRY_MS * 2);
+      await done;
+      expect(speakWord).toHaveBeenCalledTimes(1);
+    });
+
     it("parar corta los reintentos", async () => {
       engine.isEngineModelDownloaded.mockResolvedValue(false);
       speakWord.mockResolvedValue("synthesis-failed" as never);
