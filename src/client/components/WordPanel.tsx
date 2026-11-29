@@ -188,6 +188,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   bookHash = "",
   bookTitle,
   author,
+  phrase,
   canExplain = true,
   planLocked = false,
   freeAiRemaining,
@@ -1235,6 +1236,23 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
         </section>
       ) : (
         <>
+          {/* La palabra forma parte de una locución del pasaje («picar el anzuelo»):
+              su sentido va antes que el de la palabra suelta. */}
+          {phrase ? (
+            <section className="phrase-hit">
+              <h4 className="word-card-section-title">Locución</h4>
+              <p className="phrase-hit-lemma">
+                «{phrase.lemma}»
+                {phrase.pos ? <span className="card-pos"> · {phrase.pos}</span> : null}
+              </p>
+              <ol className="senses">
+                {phrase.definitions.map((definition, index) => (
+                  <li key={index}>{definition}</li>
+                ))}
+              </ol>
+              <p className="meta phrase-hit-source">Wikcionario</p>
+            </section>
+          ) : null}
           <section className="word-card-dictionary-section word-panel-meaning-block">
             <h4 className="word-card-section-title">Significado</h4>
             {meaningStatus === "loading" ? (

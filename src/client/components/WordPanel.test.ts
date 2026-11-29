@@ -156,6 +156,26 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
     expect(pinBtn?.querySelector(".icon--star")).toBeTruthy();
   });
 
+  it("muestra la locución del pasaje cuando la palabra forma parte de una", async () => {
+    render(
+      h(WordPanel, {
+        word: "anzuelo",
+        context: "Al final picó el anzuelo.",
+        language: "es",
+        bookHash: "book123",
+        phrase: { lemma: "picar el anzuelo", pos: "locución verbal", definitions: ["Caer en un engaño."] },
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const block = host.querySelector(".phrase-hit");
+    expect(block?.textContent).toContain("picar el anzuelo");
+    expect(block?.textContent).toContain("Caer en un engaño.");
+  });
+
   it("cuando la palabra ya está guardada muestra badge, Quitar y Ver en cuaderno", async () => {
     const { loadSavedWord } = await import("../lib/idb");
     vi.mocked(loadSavedWord).mockResolvedValueOnce({
