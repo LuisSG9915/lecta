@@ -877,7 +877,9 @@ export function useReviewSession({
   const done = queue ? queue.total - queue.items.length : 0;
 
   // «Elegir palabra»: la forma correcta más tres distractores del
-  // cuaderno, mezclados con semilla estable por palabra. El pool se limita
+  // cuaderno, mezclados con semilla por palabra y número de repasos: estable
+  // dentro de un repaso (current.word es la instantánea de la cola) y distinta
+  // en el siguiente. El pool se limita
   // al idioma de la palabra: una opción en otro idioma se descarta sin leer.
   const choiceOptions =
     current?.mode === "choose"
@@ -890,9 +892,10 @@ export function useReviewSession({
                 (w) => (w.language || "es") === (current.word.language || "es"),
               ),
               3,
+              String(current.word.card?.reps ?? 0),
             ),
           ],
-          seedFor(current.word.key),
+          seedFor(`${current.word.key}:${current.word.card?.reps ?? 0}`),
         )
       : [];
 

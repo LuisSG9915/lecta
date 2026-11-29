@@ -131,11 +131,14 @@ export function ratingToCorrect(rating: Grade): boolean {
 // siempre ofrece las mismas opciones y el orden no depende del pool, pero
 // distintas palabras reciben distractores distintos. Antes se ordenaba por
 // key y todas las tarjetas repetían los mismos primeros candidatos, de modo
-// que se acertaba por descarte.
-const distractorRank = (target: SavedWord, candidate: SavedWord): number => {
-  // FNV-1a de 32 bits sobre «objetivo|candidata».
+// que se acertaba por descarte. `salt` (el número de repasos) rota las
+// opciones entre repasos de la misma palabra: si no, se memorizaba qué
+// opción no era nunca la respuesta.
+const distractorRank = (target: SavedWord, candidate: SavedWord, salt: string): number => {
+  // FNV-1a de 32 bits sobre «sal|objetivo|candidata». La sal va primero: al final
+  // solo tocaba los últimos bits y casi no cambiaba el orden.
   let hash = 0x811c9dc5;
-  const text = `${target.key}|${candidate.key}`;
+  const text = `${salt}|${target.key}|${candidate.key}`;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193) >>> 0;
@@ -147,10 +150,11 @@ export function pickDistractors(
   target: SavedWord,
   pool: SavedWord[],
   count = 3,
+  salt = "",
 ): SavedWord[] {
   const ordered = [...pool].sort(
     (a, b) =>
-      distractorRank(target, a) - distractorRank(target, b) ||
+      distractorRank(target, a, salt) - distractorRank(target, b, salt) ||
       (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
   const seen = new Set([target.form.toLowerCase()]);

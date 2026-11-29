@@ -179,6 +179,17 @@ describe("pickDistractors", () => {
     );
   });
 
+  it("rotates distractors with the salt (reps) and keeps them for the same salt", () => {
+    const big = Array.from({ length: 30 }, (_, i) =>
+      word({ key: `es:w${String(i).padStart(2, "0")}`, form: `w${i}`, pos: "adj" }),
+    );
+    const t = big[0];
+    const at = (salt: string) => pickDistractors(t, big, 3, salt).map((item) => item.key).join(",");
+    expect(at("1")).toBe(at("1"));
+    const variants = new Set(["0", "1", "2", "3", "4", "5"].map(at));
+    expect(variants.size).toBeGreaterThan(3);
+  });
+
   it("skips tombstones", () => {
     const dead = word({ key: "es:muestra", form: "muestra", pos: "adj", deleted: true });
     const picked = pickDistractors(target, [...pool, dead], 10);
