@@ -71,6 +71,26 @@ textarea {
   color: inherit;
 }
 
+/* iOS amplía la página al enfocar un campo de menos de 16 px. En táctil
+   todo campo de texto y selector va a 16 px como mínimo; !important porque
+   las clases de cada vista (0.72–0.95rem) ganarían a este selector. */
+@media (pointer: coarse) {
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"]
+  ),
+  select,
+  textarea {
+    font-size: max(16px, 1rem) !important;
+  }
+}
+
 button,
 a,
 [role="button"],
