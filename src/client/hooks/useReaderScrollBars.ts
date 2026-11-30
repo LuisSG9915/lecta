@@ -1,7 +1,7 @@
 // Barras que se retiran al bajar y vuelven al subir, y guardado de
 // posición con la fracción leída de la sección. Extraído de Reader.tsx (B7).
 import { useEffect } from "react";
-import { activeFragmentAt, fragElements } from "../lib/scroll-fragments";
+import { activeFragmentAt, tocFragElements } from "../lib/scroll-fragments";
 import { updateParagraphFocus } from "../lib/paragraph-focus";
 import { isTtsProgrammaticScroll } from "../lib/ttsGuards";
 import { saveBookPosition } from "../lib/idb";
@@ -75,7 +75,14 @@ export function useReaderScrollBars(deps: Deps): void {
           setScrollRatio(nextRatio);
         }
         if (containerRef.current && currentSectionTargetsRef.current.length > 1) {
-          const bestFrag = activeFragmentAt(fragElements(containerRef.current), 180, settingsRef.current?.layout === "pages");
+          const bestFrag = activeFragmentAt(
+            tocFragElements(
+              containerRef.current,
+              currentSectionTargetsRef.current.map((target) => target.fragment),
+            ),
+            180,
+            settingsRef.current?.layout === "pages",
+          );
           if (bestFrag !== activeScrollFragRef.current) {
             activeScrollFragRef.current = bestFrag;
             setActiveScrollFragment(bestFrag);

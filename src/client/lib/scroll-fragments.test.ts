@@ -4,6 +4,7 @@ import {
   activeFragmentAt,
   fragElements,
   invalidateFragments,
+  tocFragElements,
 } from "./scroll-fragments";
 
 function makeFrag(id: string, top: number, height = 40): HTMLDivElement {
@@ -36,6 +37,28 @@ function makeContainer(tops: number[]): {
 }
 
 describe("scroll-fragments", () => {
+  it("con anclas del índice ignora los ids de página e imagen", () => {
+    const root = document.createElement("div");
+    for (const [id, top] of [
+      ["page_1", -900],
+      ["cap1", -800],
+      ["page_2", -500],
+      ["cap2", -300],
+      ["page_3", 20],
+      ["img_x", 60],
+      ["cap3", 600],
+    ] as const)
+      root.appendChild(makeFrag(id, top));
+    document.body.appendChild(root);
+    // Sin filtrar, el activo es una marca de página, que no es del índice.
+    expect(activeFragmentAt(fragElements(root), 180)).toBe("img_x");
+    const toc = tocFragElements(root, ["cap1", "cap2", undefined, "cap3"]);
+    expect(toc.map((el) => el.getAttribute("data-frag-id"))).toEqual(["cap1", "cap2", "cap3"]);
+    expect(activeFragmentAt(toc, 180)).toBe("cap2");
+    expect(tocFragElements(root, [undefined])).toEqual([]);
+    root.remove();
+  });
+
   it("elige el último fragmento cuyo borde superior ya pasó el umbral", () => {
     const { frags } = makeContainer([-400, -100, 0, 120, 400]);
     expect(activeFragmentAt(frags, 180)).toBe("f3");

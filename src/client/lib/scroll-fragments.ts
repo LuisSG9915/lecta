@@ -35,6 +35,23 @@ export function fragElements(root: HTMLElement): HTMLElement[] {
   return list;
 }
 
+/**
+ * Solo los nodos que son anclas del índice. Un libro de Gutenberg en una sola
+ * sección trae cientos de `data-frag-id` (páginas, imágenes) y el último sobre
+ * la vista casi nunca era un capítulo: el índice marcaba siempre la primera
+ * entrada.
+ */
+export function tocFragElements(
+  root: HTMLElement,
+  fragments: readonly (string | undefined)[],
+): HTMLElement[] {
+  const wanted = new Set(fragments.filter((f): f is string => Boolean(f)));
+  if (!wanted.size) return [];
+  return fragElements(root).filter((el) =>
+    wanted.has(el.getAttribute("data-frag-id") ?? ""),
+  );
+}
+
 /** Invalida la caché de un contenedor (cambio de sección o de DOM). */
 export function invalidateFragments(root: HTMLElement): void {
   FRAG_CACHE.delete(root);
