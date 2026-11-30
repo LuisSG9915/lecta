@@ -757,6 +757,22 @@ const normalizeWordKey = (s: string): string => {
   return idx !== -1 ? trimmed.slice(idx + 1) : trimmed;
 };
 
+// «Palabras nuevas esta semana» del dock: guardadas en el Herbario en los
+// últimos 7 días, una por lema.
+export function countWordsSavedThisWeek(
+  words: readonly SavedWord[],
+  nowMs: number = Date.now(),
+): number {
+  const cutoff = nowMs - 7 * 86_400_000;
+  const keys = new Set<string>();
+  for (const w of words) {
+    if (w.deleted || !(w.savedAt >= cutoff && w.savedAt <= nowMs)) continue;
+    const key = normalizeWordKey(w.lemma || w.form || w.key || "");
+    if (key) keys.add(key);
+  }
+  return keys.size;
+}
+
 export function getWeeklyLearnedWordsCount(
   words?: SavedWord[],
   reviews?: SavedReview[],

@@ -5,6 +5,7 @@ import {
   ALLOWED_DAILY_GOAL_MS,
   getEffectiveDailyGoalMs,
   getWeeklyLearnedWordsCount,
+  countWordsSavedThisWeek,
   isLongestSessionThisMonth,
   setJourneySelectorCache,
   clearJourneySelectorCache,
@@ -486,6 +487,27 @@ describe("Anti-Abandono: Micro-Metas Diarias Configurables (Fase 1)", () => {
     expect(getEffectiveDailyGoalMs(180_000)).toBe(180_000);
     expect(getEffectiveDailyGoalMs({ dailyGoalMs: 300_000 } as unknown as ReadingGoal)).toBe(300_000);
     expect(getEffectiveDailyGoalMs({ dailyGoalMs: 0 } as unknown as ReadingGoal)).toBe(60_000);
+  });
+});
+
+describe("countWordsSavedThisWeek", () => {
+  it("cuenta lemas guardados en los últimos 7 días, sin borrados", () => {
+    const now = Date.UTC(2026, 10, 30, 12);
+    const day = 86_400_000;
+    const w = (form: string, lemma: string, savedAt: number, deleted = false) =>
+      ({ key: "es:" + form, form, lemma, language: "es", savedAt, deleted }) as SavedWord;
+    expect(
+      countWordsSavedThisWeek(
+        [
+          w("cantábrico", "cantábrico", now - 1000),
+          w("detúvose", "detener", now - 2 * day),
+          w("detenía", "detener", now - 3 * day),
+          w("hondonadas", "hondonada", now - 8 * day),
+          w("palurdo", "palurdo", now - day, true),
+        ],
+        now,
+      ),
+    ).toBe(2);
   });
 });
 

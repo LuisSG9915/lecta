@@ -134,7 +134,7 @@ import {
   DAY_GOAL_MS,
 } from "../lib/reading-goal";
 import {
-  getWeeklyLearnedWordsCount,
+  countWordsSavedThisWeek,
   setJourneySelectorCache,
 } from "../lib/journey";
 import {
@@ -881,7 +881,9 @@ export default function Reader({
   const longestToastFiredRef = useRef<boolean>(false);
   const intervalsRef = useRef<TimeInterval[]>([]);
   const [dailyGoalMs, setDailyGoalMs] = useState<number>(DAY_GOAL_MS);
-  const weeklyWordsCount = getWeeklyLearnedWordsCount();
+  // Se recalcula al cargar, guardar o quitar palabras (savedWordsRef no
+  // provoca render). Antes leía una caché que nadie llenaba: siempre 0.
+  const [weeklyWordsCount, setWeeklyWordsCount] = useState(0);
   const [resumeOverlayData, setResumeOverlayData] = useState<{
     recapLine: string;
     lastReadSentences: string;
@@ -2213,6 +2215,7 @@ export default function Reader({
     state,
     onWordsLoaded: (storedWords) => {
       savedWordsRef.current = storedWords;
+      setWeeklyWordsCount(countWordsSavedThisWeek(storedWords));
       savedForms.current = savedFormLevels(storedWords);
       setSavedKeys(
         new Set(storedWords.map((word) => wordKey(word.language, word.form))),
@@ -2510,6 +2513,7 @@ export default function Reader({
     // asentada no vuelve a «nueva» porque el lector la reencuentre.
     const level = markLevel(word.card);
     savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
+    setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
     const savedKey = wordKey(word.language || language, word.form);
     setSavedKeys((prev) => {
       if (prev.has(savedKey)) return prev;
@@ -2534,6 +2538,7 @@ export default function Reader({
 
   const onWordRemoved = (word: SavedWord) => {
     savedWordsRef.current = removeSavedWord(savedWordsRef.current, word.key);
+    setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
     const removedKey = wordKey(word.language || language, word.form);
     setSavedKeys((prev) => {
       if (!prev.has(removedKey)) return prev;
