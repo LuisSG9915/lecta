@@ -11,6 +11,7 @@ import { consumeRateUnits, refundRateUnits } from "./rate-limit";
 import {
   COACH_CALL_OPTIONS,
   COACH_SYSTEM_PROMPT,
+  coachClaimsMatch,
   buildCoachPrompt,
   callDeepSeek,
   deterministicCoachFallback,
@@ -205,7 +206,9 @@ export async function getWeeklyCoach(
     { system: COACH_SYSTEM_PROMPT, user: buildCoachPrompt(input) },
     COACH_CALL_OPTIONS,
   );
-  const parsed = ai.ok && ai.finishReason !== "length" ? parseCoach(ai.content) : null;
+  const text = ai.ok && ai.finishReason !== "length" ? parseCoach(ai.content) : null;
+  // Un párrafo con cifras que no cuadran cuenta como respuesta inválida.
+  const parsed = text && coachClaimsMatch(text, input) ? text : null;
   logAiCall(
     COACH_CALL_OPTIONS,
     ai,

@@ -12,7 +12,7 @@ export const EVALUATE_PROMPT_VERSION = "evaluate-v1";
 export const STORY_PROMPT_VERSION = "story-v1";
 export const EXPLAIN_PASSAGE_PROMPT_VERSION = "explain-passage-v1";
 export const PAGE_RECAP_PROMPT_VERSION = "page-recap-v1";
-export const COACH_PROMPT_VERSION = "coach-v1";
+export const COACH_PROMPT_VERSION = "coach-v2";
 export const CHARACTER_RECAP_PROMPT_VERSION = "character-recap-v1";
 
 const POS_VALUES = new Set([
@@ -523,7 +523,7 @@ export const COACH_CALL_OPTIONS: DeepSeekCallOptions = {
   temperature: 0.5,
 };
 
-export const COACH_SYSTEM_PROMPT = `Eres el coach de lectura de Lecta. Recibes solo cifras agregadas de la última semana de un lector (nunca texto de libros). Escribe un párrafo breve (máximo 60 palabras) en español, cálido y concreto, que reconozca lo hecho y sugiera un único paso para la próxima semana. No inventes datos. Devuelve SOLO un JSON válido: {"coach":"<párrafo>"}`;
+export const COACH_SYSTEM_PROMPT = `Eres el coach de lectura de Lecta. Recibes solo cifras agregadas de la última semana de un lector (nunca texto de libros). Escribe un párrafo breve (máximo 60 palabras) en español, cálido y concreto, que reconozca lo hecho y sugiera un único paso para la próxima semana. No inventes datos: usa las cifras tal cual, no hables de días seguidos, rachas ni promedios por día, y los repasos y palabras son totales de la semana. Devuelve SOLO un JSON válido: {"coach":"<párrafo>"}`;
 
 export type CoachInput = {
   daysRead: number;
@@ -538,10 +538,10 @@ export type CoachInput = {
 export function buildCoachPrompt(input: CoachInput): string {
   const book = input.currentBook?.replace(/\s+/g, " ").trim().slice(0, 80);
   return [
-    `Días con lectura (de 7): ${input.daysRead}`,
+    `Días distintos con lectura en los últimos 7 (no necesariamente seguidos): ${input.daysRead}`,
     `Minutos leídos: ${input.minutes}`,
     `Palabras nuevas guardadas: ${input.newWords}`,
-    `Repasos hechos: ${input.reviews}`,
+    `Repasos hechos en toda la semana: ${input.reviews}`,
     `Palabras vencidas por repasar: ${input.overdue}`,
     book ? `Libro actual: ${book}` : "Libro actual: ninguno",
   ].join("\n");
@@ -556,6 +556,40 @@ export function parseCoach(content: string): string | null {
   } catch {
     return null;
   }
+}
+
+const COACH_NUMBER_WORDS: Record<string, number> = {
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+};
+
+// La IA inventaba cifras («¡Siete días seguidos!», «4 repasos al día») con
+// 5 días y 4 repasos en la semana. Toda cifra que acompañe a días, repasos o
+// palabras tiene que ser una de las que recibió; rachas y promedios diarios
+// no se pueden afirmar con estos datos. Fallar = respaldo determinista.
+export function coachClaimsMatch(text: string, input: CoachInput): boolean {
+  const lower = text.toLowerCase();
+  if (/seguid|consecutiv|racha|todos los d[ií]as|cada d[ií]a/.test(lower)) return false;
+  if (/(repasos?|palabras?)\s+(al|por)\s+d[ií]a|(repasos?|palabras?)\s+diari/.test(lower)) return false;
+  const claim = /\b(\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:\p{L}+\s+)?(d[ií]as?|repasos?|palabras?)\b/gu;
+  for (const match of lower.matchAll(claim)) {
+    const value = /^\d+$/.test(match[1]) ? Number(match[1]) : COACH_NUMBER_WORDS[match[1]];
+    const noun = match[2];
+    const allowed = noun.startsWith("d")
+      ? [input.daysRead]
+      : noun.startsWith("r")
+        ? [input.reviews]
+        : [input.newWords, input.overdue];
+    if (!allowed.includes(value)) return false;
+  }
+  return true;
 }
 
 export function deterministicCoachFallback(input: CoachInput): string {

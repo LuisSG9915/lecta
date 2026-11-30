@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { WorkerEnv } from "./db";
 import { coach, coachCacheKey, isoWeekKey, readCachedCoach, weekBucket } from "./coach";
-import { buildCoachPrompt } from "./ai";
+import { buildCoachPrompt, coachClaimsMatch } from "./ai";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
 const loadUserPlanMock = vi.hoisted(() => vi.fn());
@@ -127,10 +127,43 @@ describe("coach: cuota, caché y JSON inválido", () => {
 describe("prompt del coach", () => {
   it("solo cifras y título: sin texto de pasaje", () => {
     const p = buildCoachPrompt({ daysRead: 3, minutes: 30, newWords: 4, reviews: 9, overdue: 2, currentBook: "Marianela" });
-    expect(p).toContain("Días con lectura (de 7): 3");
+    expect(p).toContain("Días distintos con lectura en los últimos 7 (no necesariamente seguidos): 3");
+    expect(p).toContain("Repasos hechos en toda la semana: 9");
     expect(p).toContain("Libro actual: Marianela");
     expect(p).not.toMatch(/pasaje|passage/i);
   });
+  it("rechaza cifras inventadas, rachas y promedios por día", () => {
+    const input = { daysRead: 5, minutes: 13, newWords: 4, reviews: 4, overdue: 0, currentBook: "Alma vasca" };
+    // Texto real generado en producción (2026-11-30) con estas cifras.
+    expect(
+      coachClaimsMatch(
+        "¡Siete días seguidos leyendo Alma vasca! Mantener el hábito diario es lo más difícil y lo has logrado, con 4 palabras nuevas guardadas y 4 repasos al día, sin pendientes vencidos.",
+        input,
+      ),
+    ).toBe(false);
+    expect(coachClaimsMatch("Leíste 7 días esta semana.", input)).toBe(false);
+    expect(coachClaimsMatch("Hiciste 4 repasos al día.", input)).toBe(false);
+    expect(coachClaimsMatch("Llevas una racha estupenda.", input)).toBe(false);
+    expect(
+      coachClaimsMatch(
+        "Leíste cinco días y guardaste 4 palabras nuevas con 4 repasos. Prueba a sumar diez minutos diarios.",
+        input,
+      ),
+    ).toBe(true);
+  });
+
+  it("una respuesta con cifras que no cuadran se sirve como respaldo", async () => {
+    callMock.mockResolvedValue({
+      ok: true,
+      content: JSON.stringify({ coach: "¡Siete días seguidos leyendo! Gran semana con tus repasos." }),
+      finishReason: "stop",
+    });
+    const res = await app().request("/api/coach/weekly", {}, makeEnv());
+    const body = (await res.json()) as { source: string; text: string };
+    expect(body.source).toBe("fallback");
+    expect(body.text).not.toMatch(/seguidos/);
+  });
+
   it("semana ISO", () => {
     expect(isoWeekKey(Date.UTC(2026, 10, 25))).toBe("2026-W48");
   });
