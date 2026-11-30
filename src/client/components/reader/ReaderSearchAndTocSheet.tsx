@@ -211,6 +211,11 @@ export function ReaderSearchAndTocSheet({
           placeholder="Palabra o frase…"
           value={searchQ}
           onChange={(event) => setSearchQ(event.target.value)}
+          // La búsqueda va en vivo: «Buscar» del teclado solo lo cierra para
+          // ver los resultados (en el móvil tapaba todos menos uno).
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
           aria-label="Texto a buscar en el libro"
           data-autofocus
         />

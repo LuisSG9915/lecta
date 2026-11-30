@@ -36,6 +36,26 @@ describe("foldWithMap", () => {
 });
 
 describe("searchBookSections", () => {
+  it("en una sección con varios capítulos etiqueta por el capítulo del índice", async () => {
+    const sec = section(
+      "<h1 id=\"t\">Alma vasca</h1><p>Prólogo sin tambor.</p>" +
+        "<h2 id=\"c1\">I La inmensidad</h2><p>Suena el tamboril lejos.</p>" +
+        "<h2><span id=\"c2\"></span>II El ceremonioso tamboril</h2><p>Sale el tamboril.</p>",
+    );
+    const toc = [
+      { index: 0, label: "Alma vasca", target: { fragment: "t" } },
+      { index: 0, label: "I La inmensidad", target: { fragment: "c1" } },
+      { index: 0, label: "II El ceremonioso tamboril", target: { fragment: "c2" } },
+    ];
+    const hits = [];
+    for await (const hit of searchBookSections([sec], toc, "tamboril")) hits.push(hit);
+    expect(hits.map((h) => h.label)).toEqual([
+      "I La inmensidad",
+      "II El ceremonioso tamboril",
+      "II El ceremonioso tamboril",
+    ]);
+  });
+
   it("encuentra sin importar acentos ni mayúsculas", async () => {
     const hits = await collect(
       [section("<p>El Corazón delator latía.</p>")],

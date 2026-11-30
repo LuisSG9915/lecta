@@ -7,7 +7,8 @@ import { normalizeBlockText } from "./reading-location";
 // tal como aparece impreso.
 
 export type SearchSection = { createDocument: () => Promise<Document> };
-export type SearchTocRow = { index: number; label: string };
+// `target.fragment`: ancla del índice dentro de la sección (TocRow la trae).
+export type SearchTocRow = { index: number; label: string; target?: { fragment?: string } };
 
 export type SearchHit = {
   sectionIndex: number;
@@ -60,6 +61,37 @@ const excerpt = (text: string, start: number, end: number) => {
 // Recorre las secciones una a una y va entregando hallazgos. Se puede
 // cancelar con la señal o simplemente dejando de iterar; entre sección
 // y sección cede el hilo para no congelar la lectura.
+function chapterMarks(
+  root: ParentNode,
+  rows: SearchTocRow[],
+): { el: Element; label: string }[] {
+  if (rows.length < 2) return [];
+  const byFrag = new Map<string, Element>();
+  for (const el of root.querySelectorAll("[data-frag-id]")) {
+    const id = el.getAttribute("data-frag-id");
+    if (id && !byFrag.has(id)) byFrag.set(id, el);
+  }
+  const marks: { el: Element; label: string }[] = [];
+  for (const row of rows) {
+    const el = row.target?.fragment ? byFrag.get(row.target.fragment) : undefined;
+    if (el) marks.push({ el, label: row.label });
+  }
+  return marks.sort((a, b) =>
+    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+  );
+}
+
+// ¿El ancla ya quedó atrás al llegar a este bloque? (o está dentro de él)
+function reaches(mark: Element, block: Element): boolean {
+  return (
+    mark === block ||
+    Boolean(
+      mark.compareDocumentPosition(block) &
+        (Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINS),
+    )
+  );
+}
+
 export async function* searchBookSections(
   sections: SearchSection[],
   toc: SearchTocRow[],
@@ -79,11 +111,20 @@ export async function* searchBookSections(
     } catch {
       continue; // una sección ilegible no frena la búsqueda
     }
-    const label =
-      toc.find((row) => row.index === index)?.label ?? `Sección ${index + 1}`;
+    // Un libro de una sola sección (Gutenberg) tiene todos sus capítulos
+    // dentro: cada resultado lleva la última entrada del índice que lo
+    // precede, no la primera de la sección.
+    const rows = toc.filter((row) => row.index === index);
+    let label = rows[0]?.label ?? `Sección ${index + 1}`;
+    const marks = chapterMarks(sanitized, rows);
+    let nextMark = 0;
 
     for (const block of sanitized.querySelectorAll(BLOCK_SELECTOR)) {
       if (options.signal?.aborted || found >= limit) return;
+      while (nextMark < marks.length && reaches(marks[nextMark].el, block)) {
+        label = marks[nextMark].label;
+        nextMark += 1;
+      }
       const printed = normalizeBlockText(block.textContent ?? "");
       if (!printed) continue;
       const { folded, map } = foldWithMap(printed);

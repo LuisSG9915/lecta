@@ -202,6 +202,19 @@ describe("ReaderSearchAndTocSheet", () => {
     expect(jumpTo).toHaveBeenCalledWith(1, { snippet: "hidalgo" });
   });
 
+  it("«Buscar» del teclado cierra el teclado para ver los resultados", () => {
+    act(() => {
+      root.render(h(ReaderSearchAndTocSheet, { ...defaultProps, sheet: "search", searchQ: "hidalgo", searchHits: mockHits }));
+    });
+    const input = container.querySelector<HTMLInputElement>("input.search-input")!;
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(document.activeElement).not.toBe(input);
+  });
+
   it("renderiza la lámina de Notas y Marcadores mostrando los marcadores existentes", () => {
     act(() => {
       root.render(
