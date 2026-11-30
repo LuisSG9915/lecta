@@ -138,6 +138,12 @@ export function scrollToAnchor(
 // El sanitizado conserva los ids del EPUB como `data-frag-id` para que
 // no choquen con identificadores de la interfaz. Devuelve false si la
 // sección no lo contiene — quien llama cae al ancla por texto.
+// Hueco bajo la barra fija del lector (3,25 rem) al saltar a un capítulo o
+// a un resultado: con el destino en el borde, la barra tapaba su primera
+// línea («III» del título). Solo aquí: la restauración por ancla vuelve al
+// píxel exacto y un margen global la movería.
+const FRAGMENT_TOP_GAP = 60;
+
 export function scrollToFragment(
   container: HTMLElement,
   fragment: string,
@@ -145,6 +151,7 @@ export function scrollToFragment(
   const el = container.querySelector(`[data-frag-id="${CSS.escape(fragment)}"]`);
   if (!el) return false;
   el.scrollIntoView({ block: "start" });
+  if (el.getBoundingClientRect().top < FRAGMENT_TOP_GAP) window.scrollBy(0, -FRAGMENT_TOP_GAP);
   flash(el);
   return true;
 }

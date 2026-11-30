@@ -171,6 +171,18 @@ describe("scrollToFragment", () => {
     const c = container(block("texto", 0));
     expect(scrollToFragment(c, "inexistente")).toBe(false);
   });
+
+  it("deja el destino bajo la barra fija del lector", () => {
+    const target = block("III Día de fiesta", 0);
+    target.setAttribute("data-frag-id", "cap3");
+    const c = container(target);
+    vi.spyOn(target, "scrollIntoView").mockImplementation(() => {});
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+
+    expect(scrollToFragment(c, "cap3")).toBe(true);
+    expect(scrollBy).toHaveBeenCalledWith(0, -60);
+    scrollBy.mockRestore();
+  });
 });
 
 describe("charOffsetAtViewTop and charOffsetOfElementInChapter", () => {
