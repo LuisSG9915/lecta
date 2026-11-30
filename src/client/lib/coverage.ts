@@ -10,6 +10,7 @@ import {
   cliticBasesFor,
   estimateProfile,
   isCredibleKnowledge,
+  loadCalibrationBank,
   predictSection,
   PROFILE_ADJUST_KEY,
   resolveEvidence,
@@ -92,11 +93,16 @@ export async function inputsForCoverage(
   const evidence: KnowledgeEvidence[] = [];
 
   if (credible.length) {
-    const result = await batchLookup(
-      credible.map((item) => item.lemma),
-      language,
-      scope,
-    ).catch(() => null);
+    // resolveEvidence usa el banco de calibración como respaldo de zipf:
+    // sin esperarlo, un catálogo rápido deja esas palabras sin frecuencia.
+    const [result] = await Promise.all([
+      batchLookup(
+        credible.map((item) => item.lemma),
+        language,
+        scope,
+      ).catch(() => null),
+      loadCalibrationBank().catch(() => undefined),
+    ]);
     const entries = result?.ok ? result.entries : {};
     // Formas sin ficha cuya base clítica existe: declaran sobre el lema
     // base («abrirlo» → «abrir»), igual que en el lector.

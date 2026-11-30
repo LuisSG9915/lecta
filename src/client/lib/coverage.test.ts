@@ -324,6 +324,31 @@ describe("inputsForCoverage", () => {
     expect(inputs.threshold).toBe(3.5);
     expect(inputs.confidence).toBe("low");
   });
+
+  it("espera al banco aunque el catálogo responda antes de que cargue", async () => {
+    idbState.knowledge = [
+      { key: "en:whisper", language: "en", lemma: "whisper", known: false, source: "calibration", updatedAt: 1 },
+      { key: "en:wander", language: "en", lemma: "wander", known: false, source: "calibration", updatedAt: 1 },
+      { key: "en:delight", language: "en", lemma: "delight", known: false, source: "calibration", updatedAt: 1 },
+      { key: "en:water", language: "en", lemma: "water", known: true, source: "calibration", updatedAt: 1 },
+      { key: "en:friend", language: "en", lemma: "friend", known: true, source: "calibration", updatedAt: 1 },
+    ];
+    idbState.words = [];
+    lexiconMock.entries = {};
+    // Módulos nuevos y un banco que tarda: llega después del catálogo.
+    vi.resetModules();
+    vi.doMock("../../shared/calibration-bank", async (importOriginal) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return importOriginal();
+    });
+    try {
+      const fresh = await import("./coverage");
+      const inputs = await fresh.inputsForCoverage("en");
+      expect(inputs.threshold).toBe(3.5);
+    } finally {
+      vi.doUnmock("../../shared/calibration-bank");
+    }
+  });
 });
 
 describe("coverageLanguageOf", () => {
