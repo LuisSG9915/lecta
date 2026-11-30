@@ -255,7 +255,7 @@ export default function PaperChapterSheet({
     sheet.main.length + sheet.more.length + sheet.uncertain.length;
 
   return (
-    <Sheet label={sheet.target.label} onClose={onClose}>
+    <Sheet label={sheet.target.label} onClose={onClose} closeOnBack={false}>
       <header className="paper-sheet-head">
         <button
           type="button"

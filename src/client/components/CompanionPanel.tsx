@@ -753,7 +753,7 @@ function FullCompanionPanel(props: CompanionPanelProps) {
   const stageAccessories = withTryOn(accessories, tryOnArticle);
 
   return (
-    <Sheet label={name} onClose={onClose} variant="stage">
+    <Sheet label={name} onClose={onClose} variant="stage" closeOnBack={false}>
       {/* Cabecera compacta: modo normal o modo edición */}
       {isEditingName ? (
         <form

@@ -137,7 +137,11 @@ export default function Calibration({
       : "Ajuste rápido · Español (15 s)";
 
   return (
-    <Sheet label="Ajuste rápido de vocabulario" onClose={result ? onDone : handleSkip}>
+    <Sheet
+      label="Ajuste rápido de vocabulario"
+      onClose={result ? onDone : handleSkip}
+      closeOnBack={false}
+    >
       <div
         className="cat-calibration-card"
         role="region"

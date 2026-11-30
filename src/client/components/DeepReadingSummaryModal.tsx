@@ -163,7 +163,7 @@ export default function DeepReadingSummaryModal({
   // -------------------------------------------------------------------------
   if (consolidationCompleted) {
     return (
-      <Dialog label="Repaso del capítulo hecho" onClose={handleContinue}>
+      <Dialog label="Repaso del capítulo hecho" onClose={handleContinue} closeOnBack={false}>
         <div className="sheet-head">
           <h2 className="sheet-title">Repaso del capítulo hecho</h2>
           <button
@@ -241,10 +241,10 @@ export default function DeepReadingSummaryModal({
   if (activeWordIndex !== null && activeWordIndex < queue.length) {
     const active = queue[activeWordIndex];
     return (
-      <Dialog label="Fijar palabras del capítulo" onClose={handleSkip}>
+      <Dialog label="Fijar palabras del capítulo" onClose={handleSkip} closeOnBack={false}>
         <div className="sheet-head consolidation-runner-head">
           <span className="consolidation-badge">
-            Palabra {activeWordIndex + 1} de {queue.length}
+            {`Palabra ${activeWordIndex + 1} de ${queue.length}`}
           </span>
           <button
             type="button"
@@ -301,6 +301,7 @@ export default function DeepReadingSummaryModal({
             : "Retiro de lectura completado"
       }
       onClose={onClose}
+      closeOnBack={false}
     >
       <div className="sheet-head">
         <h2 className="sheet-title">

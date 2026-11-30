@@ -6,12 +6,17 @@ import {
   type ReactNode,
 } from "react";
 import { useModalBehavior } from "../lib/modal";
+import { useCloseOnBack } from "../hooks/useCloseOnBack";
 
 type DialogProps = {
   label: string;
   onClose: () => void;
   className?: string;
   children: ReactNode;
+  // «Atrás» (Android, navegador) cierra como la X. Solo se apaga cuando
+  // el llamador ya empuja su propia capa con pushOverlay: dos capas
+  // pedirían dos pulsaciones.
+  closeOnBack?: boolean;
 };
 
 export default function Dialog({
@@ -19,16 +24,22 @@ export default function Dialog({
   onClose,
   className,
   children,
+  closeOnBack = true,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
 
-  const requestClose = useCallback(() => {
-    if (closingRef.current) return;
+  const startClosing = useCallback(() => {
+    if (closingRef.current) return false;
     closingRef.current = true;
     setClosing(true);
+    return true;
   }, []);
+  const releaseBackLayer = useCloseOnBack(closeOnBack, startClosing);
+  const requestClose = useCallback(() => {
+    if (startClosing()) releaseBackLayer();
+  }, [startClosing, releaseBackLayer]);
 
   useModalBehavior(ref, requestClose);
 

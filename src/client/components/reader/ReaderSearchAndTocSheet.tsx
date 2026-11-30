@@ -99,7 +99,7 @@ export function ReaderSearchAndTocSheet({
 }: ReaderSearchAndTocSheetProps): ReactElement | null {
   if (sheet === "toc") {
     return (
-      <Sheet label="Índice" onClose={closeSheet} side="left">
+      <Sheet label="Índice" onClose={closeSheet} side="left" closeOnBack={false}>
         <div className="sheet-head">
           <strong className="sheet-title">Índice</strong>
           <button
@@ -193,7 +193,7 @@ export function ReaderSearchAndTocSheet({
 
   if (sheet === "search") {
     return (
-      <Sheet label="Buscar en el libro" onClose={closeSheet} side="left">
+      <Sheet label="Buscar en el libro" onClose={closeSheet} side="left" closeOnBack={false}>
         <div className="sheet-head">
           <strong className="sheet-title">Buscar en el libro</strong>
           <button
@@ -258,7 +258,7 @@ export function ReaderSearchAndTocSheet({
 
   if (sheet === "marks") {
     return (
-      <Sheet label="Marcadores y pasajes" onClose={closeSheet} side="left">
+      <Sheet label="Marcadores y pasajes" onClose={closeSheet} side="left" closeOnBack={false}>
         <div className="sheet-head">
           <strong className="sheet-title">Marcadores</strong>
           <button

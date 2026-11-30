@@ -24,6 +24,8 @@ type QuoteCardModalProps = {
   highlightWord?: string;
   gloss?: string;
   onClose: () => void;
+  // false cuando el llamador ya empuja su propia capa de historial (lector).
+  closeOnBack?: boolean;
   onSavePassage?: () => void;
   alreadySaved?: boolean;
 };
@@ -36,6 +38,7 @@ export default function QuoteCardModal({
   highlightWord,
   gloss,
   onClose,
+  closeOnBack = true,
   onSavePassage,
   alreadySaved = false,
 }: QuoteCardModalProps) {
@@ -181,7 +184,7 @@ export default function QuoteCardModal({
   };
 
   return (
-    <Dialog label={modalTitle} onClose={onClose}>
+    <Dialog label={modalTitle} onClose={onClose} closeOnBack={closeOnBack}>
       <div className="quote-modal">
         <div className="sheet-head">
           <strong className="sheet-title">{modalTitle}</strong>

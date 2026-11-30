@@ -545,6 +545,7 @@ export function ReaderOverlays({
           gloss={quoteCard.gloss}
           alreadySaved={quoteCard.alreadySaved}
           onClose={onCloseQuoteCard}
+          closeOnBack={false}
           onSavePassage={
             onSaveQuoteCardPassage
               ? () => onSaveQuoteCardPassage(quoteCard.text)
@@ -595,6 +596,7 @@ export function ReaderOverlays({
           bookTitle={bookTitle}
           language={language}
           onClose={onCloseGlossary}
+          closeOnBack={false}
           onSelectTerm={onSelectGlossaryTerm}
           onWordSaved={onGlossaryWordSaved}
         />

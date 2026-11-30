@@ -7,11 +7,16 @@ import {
   type ReactNode,
 } from "react";
 import { useModalBehavior } from "../lib/modal";
+import { useCloseOnBack } from "../hooks/useCloseOnBack";
 
 type SheetProps = {
   label: string;
   onClose: () => void;
   children: ReactNode;
+  // «Atrás» (Android, navegador) cierra como la X. Solo se apaga cuando
+  // el llamador ya empuja su propia capa con pushOverlay: dos capas
+  // pedirían dos pulsaciones.
+  closeOnBack?: boolean;
   // En pantallas anchas la hoja se acopla al margen indicado como
   // marginalia; en pantallas estrechas sigue siendo hoja inferior.
   side?: "right" | "left";
@@ -51,6 +56,7 @@ export default function Sheet({
   label,
   onClose,
   children,
+  closeOnBack = true,
   side,
   variant = "default",
 }: SheetProps) {
@@ -58,11 +64,16 @@ export default function Sheet({
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
 
-  const requestClose = useCallback(() => {
-    if (closingRef.current) return;
+  const startClosing = useCallback(() => {
+    if (closingRef.current) return false;
     closingRef.current = true;
     setClosing(true);
+    return true;
   }, []);
+  const releaseBackLayer = useCloseOnBack(closeOnBack, startClosing);
+  const requestClose = useCallback(() => {
+    if (startClosing()) releaseBackLayer();
+  }, [startClosing, releaseBackLayer]);
 
   useModalBehavior(ref, requestClose);
 

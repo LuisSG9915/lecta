@@ -2,6 +2,7 @@
 //
 // Extraída de Reader.tsx (Fase 7) sin cambiar comportamiento: es presentacional y
 // recibe el estado y los callbacks que antes vivían en el closure del lector.
+import { useState } from "react";
 import ReaderMoreMenu from "../ReaderMoreMenu";
 import Sheet from "../Sheet";
 import ThemeMenu from "../ThemeMenu";
@@ -13,6 +14,7 @@ import {
   type ReaderSettings,
   type ThemeChoice,
 } from "../../lib/settings";
+import { pageLayout } from "../../lib/pagination";
 import type { CompanionContextValue } from "../CompanionProvider";
 import type { ReaderSettingsTab } from "../Reader";
 
@@ -45,6 +47,18 @@ export interface ReaderSettingsSheetProps {
   onOpenOpticalRecipe?: () => void;
 }
 
+// ¿Caben dos columnas? Mismo reparto que computeMetrics de Reader.tsx
+// (pageLayout con la sonda de medida y PAGE_GAP = 48): en un móvil «Dos»
+// se degrada a una y el botón marcado mentía. null = no se pudo medir.
+function twoColumnsFit(): boolean | null {
+  if (typeof document === "undefined") return null;
+  const viewport = document.querySelector<HTMLElement>(".page-viewport");
+  const probe = document.querySelector<HTMLElement>(".measure-probe");
+  if (!viewport || !probe || viewport.clientWidth <= 0) return null;
+  const measurePx = probe.getBoundingClientRect().width || 624;
+  return pageLayout(viewport.clientWidth, measurePx, 48).numCols >= 2;
+}
+
 export default function ReaderSettingsSheet({
   settings,
   updateSettings,
@@ -73,8 +87,9 @@ export default function ReaderSettingsSheet({
   setGlossaryOpen,
   onOpenOpticalRecipe,
 }: ReaderSettingsSheetProps) {
+  const [twoColumnsAvailable] = useState(() => twoColumnsFit() !== false);
   return (
-  <Sheet label="Opciones de lectura" onClose={closeSheet}>
+  <Sheet label="Opciones de lectura" onClose={closeSheet} closeOnBack={false}>
     <div className="sheet-head">
       <strong className="sheet-title">Opciones de lectura</strong>
       <button
@@ -177,27 +192,29 @@ export default function ReaderSettingsSheet({
           </div>
           {settings.layout === "pages" ? (
             <>
-              <div className="setting-row">
-                <span className="setting-label">Columnas</span>
-                <div className="segmented" role="group" aria-label="Columnas por página">
-                  {(
-                    [
-                      [1, "Una"],
-                      [2, "Dos"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      data-active={settings.pageColumns === value || undefined}
-                      aria-pressed={settings.pageColumns === value}
-                      onClick={() => updateSettings({ pageColumns: value })}
-                    >
-                      {label}
-                    </button>
-                  ))}
+              {twoColumnsAvailable ? (
+                <div className="setting-row">
+                  <span className="setting-label">Columnas</span>
+                  <div className="segmented" role="group" aria-label="Columnas por página">
+                    {(
+                      [
+                        [1, "Una"],
+                        [2, "Dos"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        data-active={settings.pageColumns === value || undefined}
+                        aria-pressed={settings.pageColumns === value}
+                        onClick={() => updateSettings({ pageColumns: value })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : null}
               <p className="meta">
                 Las flechas ← → pasan página. Si algo se corta, apaga
                 «Lectura por páginas» sin perder tu lugar.
