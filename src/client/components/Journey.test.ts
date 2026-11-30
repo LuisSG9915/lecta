@@ -810,8 +810,10 @@ describe("Journey (Tu recorrido)", () => {
     await act(async () => {
       (btn as HTMLButtonElement).click();
     });
-    // Esperar a que cargue React.lazy(ExlibrisModal)
-    for (let i = 0; i < 6; i += 1) {
+    // Esperar a que cargue React.lazy(ExlibrisModal). Con la suite entera
+    // corriendo el import tarda más de 60 ms y el primer [role=dialog] era
+    // el propio Journey: hasta 2 s.
+    for (let i = 0; i < 200; i += 1) {
       if (document.body.textContent?.includes("Descargar PNG")) break;
       await act(async () => {
         await new Promise((r) => setTimeout(r, 10));
