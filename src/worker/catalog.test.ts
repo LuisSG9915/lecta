@@ -223,6 +223,9 @@ const installCatalogDb = (opts: {
   });
 };
 
+// La búsqueda filtra por R2 salvo con la descarga de gutenberg.org activa.
+const FETCH_ON = { CATALOG_PG_FETCH: "1" };
+
 describe("GET /api/catalog/search", () => {
   it("devuelve la forma del contrato sin sesión", async () => {
     const app = await freshCatalog();
@@ -238,7 +241,7 @@ describe("GET /api/catalog/search", () => {
         }),
       ],
     });
-    const res = await get({}, "/api/catalog/search?q=quijote", app);
+    const res = await get(FETCH_ON, "/api/catalog/search?q=quijote", app);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("public");
     const body = (await res.json()) as {
@@ -317,7 +320,7 @@ describe("GET /api/catalog/search", () => {
       gbRow({ gutenberg_id: 2000 + i }),
     );
     installCatalogDb({ rows });
-    const res = await get({}, "/api/catalog/search?page=2", app);
+    const res = await get(FETCH_ON, "/api/catalog/search?page=2", app);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       page: number;
@@ -352,7 +355,46 @@ describe("GET /api/catalog/search", () => {
     const res = await get({}, "/api/catalog/search?q=x", app);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { hasMore: boolean; books: unknown[] };
-    expect(body).toEqual({ page: 0, hasMore: false, books: [] });
+    expect(body).toEqual({ page: 0, hasMore: false, books: [], paused: true });
+  });
+
+  it("con la descarga apagada solo devuelve las obras que ya están en R2", async () => {
+    const app = await freshCatalog();
+    installCatalogDb({
+      rows: Array.from({ length: 25 }, (_, i) => gbRow({ gutenberg_id: 10 + i })),
+    });
+    const heads: string[] = [];
+    const bucket = {
+      async head(key: string) {
+        heads.push(key);
+        return key === "catalog/v2/pg-11.epub" ? {} : null;
+      },
+    };
+    const res = await get({ BOOKS: bucket }, "/api/catalog/search?q=x", app);
+    const body = (await res.json()) as {
+      hasMore: boolean;
+      paused: boolean;
+      books: { id: string }[];
+    };
+    expect(body.books.map((book) => book.id)).toEqual(["pg-11"]);
+    expect(body.paused).toBe(true);
+    expect(body.hasMore).toBe(false);
+    expect(heads).toHaveLength(24);
+  });
+
+  it("con la descarga encendida no consulta R2 y marca paused: false", async () => {
+    const app = await freshCatalog();
+    installCatalogDb({ rows: [gbRow()] });
+    const head = vi.fn();
+    const res = await get(
+      { CATALOG_PG_FETCH: "1", BOOKS: { head } },
+      "/api/catalog/search?q=x",
+      app,
+    );
+    const body = (await res.json()) as { paused: boolean; books: unknown[] };
+    expect(body.books).toHaveLength(1);
+    expect(body.paused).toBe(false);
+    expect(head).not.toHaveBeenCalled();
   });
 
   it.each([

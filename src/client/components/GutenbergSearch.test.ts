@@ -87,6 +87,19 @@ const render = (
   });
 
 describe("GutenbergSearch", () => {
+  it("con la descarga en pausa explica que no hay más para descargar", async () => {
+    await render({
+      fetchSearch: vi.fn(async () => page([], { paused: true })),
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host.textContent).toContain(
+      "Por ahora no hay más clásicos para descargar",
+    );
+    expect(host.textContent).not.toContain("No encontramos libros");
+  });
+
   it("al montar pide la página 0 sin filtros (los más descargados)", async () => {
     const fetchSearch = vi.fn(async () =>
       page([book("pg-1342", { title: "Don Quijote" })]),

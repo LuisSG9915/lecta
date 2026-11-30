@@ -254,9 +254,28 @@ catalog.get("/api/catalog/search", async (context) => {
     }
   }
 
-  const hasMore = (rows?.length ?? 0) > SEARCH_PAGE_SIZE;
-  const books = (rows ?? [])
-    .slice(0, SEARCH_PAGE_SIZE)
+  let hasMore = (rows?.length ?? 0) > SEARCH_PAGE_SIZE;
+  let pageRows = (rows ?? []).slice(0, SEARCH_PAGE_SIZE);
+  // Con la descarga de gutenberg.org apagada solo se ofrecen las obras que
+  // ya están en R2: el resto respondería 404 a «Obtener». Sin paginar más
+  // allá: las disponibles son pocas y la pausa es temporal.
+  const paused = context.env.CATALOG_PG_FETCH !== "1";
+  if (paused) {
+    const bucket = context.env.BOOKS;
+    const available = await Promise.all(
+      pageRows.map((row) =>
+        bucket
+          ? bucket
+              .head(epubKey(`pg-${row.gutenberg_id}`))
+              .then((object) => object != null)
+              .catch(() => false)
+          : false,
+      ),
+    );
+    pageRows = pageRows.filter((_, index) => available[index]);
+    hasMore = false;
+  }
+  const books = pageRows
     .map((row) => {
       // La portada existe bajo demanda (serveGutenbergCover): `cover`
       // le dice al cliente que pida la imagen y caiga a la tipográfica
@@ -272,7 +291,7 @@ catalog.get("/api/catalog/search", async (context) => {
         cover: true,
       };
     });
-  const body = JSON.stringify({ page, hasMore, books });
+  const body = JSON.stringify({ page, hasMore, books, paused });
   searchCache.set(cacheKey, body);
   return new Response(body, {
     headers: {

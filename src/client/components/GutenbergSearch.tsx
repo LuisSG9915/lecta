@@ -121,6 +121,7 @@ export default function GutenbergSearch({
   const [books, setBooks] = useState<CatalogBook[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState<"loading" | "idle" | "error">(
     "loading",
   );
@@ -203,6 +204,7 @@ export default function GutenbergSearch({
       );
       setPage(result.page);
       setHasMore(result.hasMore);
+      setPaused(result.paused === true);
       setStatus("idle");
       setLoadingMore(false);
     },
@@ -412,7 +414,11 @@ export default function GutenbergSearch({
         </p>
       ) : null}
       {pendingQuery ? null : status === "idle" && books.length === 0 ? (
-        <p className="meta">No encontramos libros con esa búsqueda.</p>
+        <p className="meta">
+          {paused
+            ? "Por ahora no hay más clásicos para descargar con esa búsqueda. Los de arriba sí están listos."
+            : "No encontramos libros con esa búsqueda."}
+        </p>
       ) : null}
 
       {/* Recuento de la búsqueda enviada: role=status lo anuncia sin

@@ -24,6 +24,8 @@ export type GutenbergSearchPage = {
   page: number;
   hasMore: boolean;
   books: CatalogBook[];
+  // Descarga de gutenberg.org apagada: solo llegan las obras ya guardadas.
+  paused?: boolean;
 };
 
 export function isGutenbergSearchPage(
