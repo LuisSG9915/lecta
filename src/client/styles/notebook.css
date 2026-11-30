@@ -55,6 +55,12 @@
   padding-inline: var(--s-3);
 }
 
+/* En sesión el título comparte la fila con «Terminar por hoy» y «1 de N»:
+   a tamaño de portada «Aprender» se partía en «Aprend / er» en 360 px. */
+.notebook--page[data-session] .notebook-title {
+  font-size: var(--fs-lg);
+}
+
 .notebook--page .notebook-title {
   font-family: var(--font-book);
   font-size: var(--fs-2xl);
