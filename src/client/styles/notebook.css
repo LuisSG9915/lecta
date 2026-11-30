@@ -51,6 +51,8 @@
   z-index: 2;
   background: var(--grain), var(--surface-herbarium);
   padding-block-start: var(--s-2);
+  /* Con fondo propio, «Terminar por hoy» y «1 de N» no van pegados al borde. */
+  padding-inline: var(--s-3);
 }
 
 .notebook--page .notebook-title {
@@ -166,7 +168,9 @@
 
 .nb-card {
   margin-block: var(--s-3);
-  padding: var(--s-5) var(--s-5) var(--s-5) var(--s-6);
+  /* El filete de margen de .index-card va a --s-6: el texto empieza después,
+     no encima de él. */
+  padding: var(--s-5) var(--s-5) var(--s-5) calc(var(--s-6) + var(--s-3));
   background: var(--paper-raised);
   border: var(--border);
   border-radius: var(--r-2);
