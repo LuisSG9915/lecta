@@ -221,11 +221,14 @@ export const KINDLE_PREVIEW_MARGINS: Record<KindleMarginPref, { y: number; x: nu
   lg: { y: 10, x: 38 },
 };
 
+// La maqueta corre en la app, donde las mismas letras se declaran con otro
+// nombre (fonts.css): sin ese segundo nombre caía a Georgia/Verdana y la
+// vista previa no mostraba la tipografía elegida.
 export const KINDLE_PREVIEW_FONT_STACKS: Record<KindleFontFamily, string> = {
-  literata: '"Literata", Georgia, "Times New Roman", serif',
-  "source-serif": '"Source Serif 4", "Source Serif Pro", Georgia, serif',
-  atkinson: '"Atkinson Hyperlegible", Verdana, sans-serif',
-  opendyslexic: '"OpenDyslexic", "Atkinson Hyperlegible", Verdana, sans-serif',
+  literata: '"Literata", "Literata Variable", Georgia, "Times New Roman", serif',
+  "source-serif": '"Source Serif 4", "Source Serif 4 Variable", "Source Serif Pro", Georgia, serif',
+  atkinson: '"Atkinson Hyperlegible", "Atkinson Hyperlegible Next", Verdana, sans-serif',
+  opendyslexic: '"OpenDyslexic", "Atkinson Hyperlegible", "Atkinson Hyperlegible Next", Verdana, sans-serif',
 };
 
 /** Pasaje de muestra: el mismo que sirve /k/preview cuando la cuenta no

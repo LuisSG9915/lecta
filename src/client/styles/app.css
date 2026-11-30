@@ -739,6 +739,9 @@ button.app-nav-sync-indicator:focus-visible {
   font-weight: bold;
   font-family: inherit;
   line-height: 1.2;
+  /* Como .chapter-heading del portal: con «Justificado» el título heredaba
+     la alineación del texto y se abría en huecos («La      casa»). */
+  text-align: center;
 }
 
 .kindle-preview-p {

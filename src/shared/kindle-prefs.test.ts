@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_KINDLE_PREFS,
+  KINDLE_PREVIEW_FONT_STACKS,
   KINDLE_PRESETS,
   matchKindlePreset,
   normalizeKindlePrefs,
@@ -86,5 +88,16 @@ describe("kindle-prefs (K2)", () => {
     expect(
       matchKindlePreset({ ...DEFAULT_KINDLE_PREFS, fontSize: "xl" }),
     ).toBeNull();
+  });
+
+  it("cada letra de la vista previa existe en la app con su nombre de fonts.css", () => {
+    const css = readFileSync(new URL("../client/styles/fonts.css", import.meta.url), "utf8");
+    const declared = new Set(
+      [...css.matchAll(/font-family:\s*"([^"]+)"/g)].map((match) => match[1]),
+    );
+    for (const [id, stack] of Object.entries(KINDLE_PREVIEW_FONT_STACKS)) {
+      const families = [...stack.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      expect(families.some((family) => declared.has(family)), id).toBe(true);
+    }
   });
 });
