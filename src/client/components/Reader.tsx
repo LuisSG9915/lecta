@@ -1978,6 +1978,7 @@ export default function Reader({
             : DEFAULT_THRESHOLD_LEARNER;
         const storedWords = await listSavedWords(bookLanguage, scope);
         savedWordsRef.current = storedWords;
+        setWeeklyWordsCount(countWordsSavedThisWeek(storedWords));
         savedForms.current = savedFormLevels(storedWords);
         setSavedKeys(
           new Set(storedWords.map((word) => wordKey(word.language, word.form))),
@@ -3939,6 +3940,7 @@ export default function Reader({
           )
             .then(({ word }) => {
               savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
+              setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
             })
             .catch(() => {});
         }}
