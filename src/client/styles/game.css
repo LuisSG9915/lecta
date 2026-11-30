@@ -5364,6 +5364,11 @@
   margin: 0 auto var(--s-1);
 }
 
+/* Toma la letra de .card-context, no su raya de cita («— Practicaste…»). */
+.deep-summary-headline::before {
+  content: none;
+}
+
 .deep-summary-subquote {
   font-style: italic;
   font-size: var(--fs-sm);

@@ -1173,6 +1173,26 @@ mark.saved-passage--dario {
   flex: none;
 }
 
+/* A 360 px el botón dejaba ~70 px al texto («Ajusta qué …»): en pantallas
+   estrechas el aviso pasa a dos renglones y se lee entero. */
+@media (max-width: 30rem) {
+  .reader-prep {
+    flex-wrap: wrap;
+    border-radius: var(--r-sheet);
+  }
+
+  .reader-prep-text {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
+  /* El aviso en dos renglones llega a la altura del carril flotante
+     (chip «Volver…», marcapasos): el carril sube por encima. */
+  .reader:has(.reader-prep) .reader-floating-lane {
+    bottom: calc(3.5rem + 7rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* ---------- «Volver a donde estaba» ---------- */
 /* Con el marcapasos activo, el retorno sube un carril para no compartir
    espacio con la barra de ritmo. */
@@ -1194,6 +1214,9 @@ mark.saved-passage--dario {
 
 .reader-return-btn,
 .reader-return-dismiss {
+  /* Sin esto Chrome pinta el gris del botón nativo. */
+  background: none;
+  border: 0;
   min-height: 2.75rem;
   padding: var(--s-2) var(--s-4);
   font-family: var(--font-ui);
