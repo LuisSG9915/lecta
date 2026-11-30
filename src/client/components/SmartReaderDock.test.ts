@@ -93,6 +93,18 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     expect(defaultProps.onRecap).toHaveBeenCalledTimes(1);
   });
 
+  it("«atrás» cierra el popover de modos en vez de salir del libro", () => {
+    render();
+    act(() => (container.querySelector(".dock-mode-trigger") as HTMLButtonElement).click());
+    expect(container.querySelector(".reader-mode-popover")).not.toBeNull();
+    // Atrás del navegador: el estado vuelve a la base y llega un popstate.
+    act(() => {
+      history.replaceState({}, "");
+      window.dispatchEvent(new Event("popstate"));
+    });
+    expect(container.querySelector(".reader-mode-popover")).toBeNull();
+  });
+
   it("el popover ofrece el segmentado de maquetación sin cerrarse", () => {
     const onSelectLayout = vi.fn();
     render({ layout: "scroll", onSelectLayout });

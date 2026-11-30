@@ -8,6 +8,7 @@ import {
 } from "../lib/settings";
 import type { TtsPauseReason, TtsSnapshot } from "../lib/ttsTypes";
 import { unlockAudioContext } from "../lib/kittenTtsEngine";
+import { pushOverlay, type OverlayHandle } from "../lib/history";
 import { IS_IOS } from "../lib/ttsSpeech";
 import Icon, { type IconName } from "./Icon";
 import { getWeeklyLearnedWordsCount } from "../lib/journey";
@@ -210,6 +211,30 @@ export default function SmartReaderDock({
   const [isDismissedLocally, setIsDismissedLocally] = useState(false);
   const [isMuteOptionsOpen, setIsMuteOptionsOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  // Capa de historial del popover de modos: «atrás» lo cierra a él en vez de
+  // salir del libro (antes el gesto de retroceso cerraba el lector).
+  const modeOverlayRef = useRef<OverlayHandle | null>(null);
+  const releaseModeOverlay = () => {
+    const handle = modeOverlayRef.current;
+    modeOverlayRef.current = null;
+    handle?.release();
+  };
+  const closeModeSheet = () => {
+    setIsModeSheetOpen(false);
+    releaseModeOverlay();
+  };
+  const toggleModeSheet = () => {
+    if (isModeSheetOpen) {
+      closeModeSheet();
+      return;
+    }
+    setIsModeSheetOpen(true);
+    modeOverlayRef.current = pushOverlay(() => {
+      modeOverlayRef.current = null;
+      setIsModeSheetOpen(false);
+    });
+  };
+  useEffect(() => () => releaseModeOverlay(), []);
 
   // Auto-ocultamiento de la píldora al hacer scroll / leer activamente (Fase 1)
   const [isScrollHidden, setIsScrollHidden] = useState(false);
@@ -305,6 +330,9 @@ export default function SmartReaderDock({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsModeSheetOpen(false);
+        const handle = modeOverlayRef.current;
+        modeOverlayRef.current = null;
+        handle?.release();
         setIsSleepMenuOpen(false);
       }
     };
@@ -425,11 +453,11 @@ export default function SmartReaderDock({
             onClick={(e) => {
               e.stopPropagation();
               e.preventDefault();
-              setIsModeSheetOpen(false);
+              closeModeSheet();
             }}
             onTouchStart={(e) => {
               e.stopPropagation();
-              setIsModeSheetOpen(false);
+              closeModeSheet();
             }}
           />
         )}
@@ -581,7 +609,7 @@ export default function SmartReaderDock({
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectPreset(preset.id as Exclude<ReadingPreset, "custom">);
-                      if (preset.id === "clean") setIsModeSheetOpen(false);
+                      if (preset.id === "clean") closeModeSheet();
                     }}
                   >
                     {showBadge ? (
@@ -601,7 +629,7 @@ export default function SmartReaderDock({
                   className="reader-mode-card reader-mode-card--audio"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsModeSheetOpen(false);
+                    closeModeSheet();
                     onStartAudio();
                   }}
                 >
@@ -708,7 +736,7 @@ export default function SmartReaderDock({
                     className="reader-mode-session-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIsModeSheetOpen(false);
+                      closeModeSheet();
                       onOpenDeepReading();
                     }}
                   >
@@ -722,7 +750,7 @@ export default function SmartReaderDock({
                     className="reader-mode-session-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIsModeSheetOpen(false);
+                      closeModeSheet();
                       onStartAudio5Min();
                     }}
                   >
@@ -761,7 +789,7 @@ export default function SmartReaderDock({
                   type="button"
                   className="reader-mode-recipe-link"
                   onClick={() => {
-                    setIsModeSheetOpen(false);
+                    closeModeSheet();
                     onOpenOpticalRecipe();
                   }}
                 >
@@ -772,7 +800,7 @@ export default function SmartReaderDock({
                 type="button"
                 className="dock-mode-customize-btn reader-mode-customize-link"
                 onClick={() => {
-                  setIsModeSheetOpen(false);
+                  closeModeSheet();
                   onOpenAdvancedSettings();
                 }}
               >
@@ -926,7 +954,7 @@ export default function SmartReaderDock({
                 <button
                   type="button"
                   className="dock-action-btn dock-pill-btn dock-mode-trigger"
-                  onClick={() => setIsModeSheetOpen((prev) => !prev)}
+                  onClick={toggleModeSheet}
                   aria-expanded={isModeSheetOpen}
                   aria-label={`Modo de lectura: ${currentPresetMeta.label}. Toque para cambiar`}
                   title="Modo de lectura y ayudas visuales"

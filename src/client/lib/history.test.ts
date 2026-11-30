@@ -75,6 +75,35 @@ describe("pushOverlay", () => {
     back.mockRestore();
   });
 
+  it("una capa abierta mientras el back() de release vuela conserva su entrada", () => {
+    // Chrome fija el destino de back() al llamarlo: un pushState hecho
+    // antes de que aterrice se perdía (cerrar la hoja y abrir el
+    // glosario en el mismo toque) y el siguiente «atrás» salía del libro.
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    const closeNew = vi.fn();
+    const handle = pushOverlay(() => {});
+    handle.release();
+    pushOverlay(closeNew);
+    popTo(0); // aterriza el back() de release en la base, como en Chrome
+    expect(currentId()).toBeGreaterThan(0);
+    expect(closeNew).not.toHaveBeenCalled();
+    popTo(0); // atrás del usuario: cierra la capa nueva
+    expect(closeNew).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
+
+  it("soltar una capa que aún esperaba su entrada no retrocede", () => {
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    pushOverlay(() => {}).release();
+    const close = vi.fn();
+    pushOverlay(close).release();
+    expect(back).toHaveBeenCalledTimes(1);
+    popTo(0);
+    expect(currentId()).toBe(0);
+    expect(close).not.toHaveBeenCalled();
+    back.mockRestore();
+  });
+
   it("release de una entrada que ya no es la vigente no retrocede", () => {
     // Entrada enterrada por otra capa: soltarla no debe mover el
     // historial (un back() caería en el hueco y cerraría la capa de
