@@ -1057,6 +1057,27 @@
   border-color: var(--vermilion);
 }
 
+/* Leyenda «Menos ▢▢▢▢ Más tinta»: sin estilo las muestras no medían nada y
+   se leía «MenosMás tinta». */
+.act-month-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-block-start: var(--s-2);
+}
+
+.act-month-legend .meta {
+  margin-inline: var(--s-1);
+}
+
+.act-month-swatch {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+
 /* ---------- Estado de Flujo y Ritmo de Lectura ---------- */
 .reading-flow-mirror {
   margin-top: 14px;
@@ -1764,6 +1785,18 @@
     font-size: var(--fs-xs);
     max-inline-size: 7rem;
     text-align: end;
+  }
+
+  /* Herbario abierto desde el lector: «‹ Volver al libro» y el conteo dejaban
+     75 px al título y se partía en «Herbari / o» a 360 px. */
+  .notebook--overlay .notebook-bar {
+    gap: var(--s-2);
+  }
+
+  .notebook--overlay .notebook-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .practice-grades {
@@ -2743,6 +2776,14 @@
     transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
+}
+
+/* «Escuchar repasos»: sin esto el icono (svg en bloque) quedaba encima del texto. */
+.nb-hero-btn-audio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
 }
 
 .nb-hero-btn-flow:hover:not(:disabled) {

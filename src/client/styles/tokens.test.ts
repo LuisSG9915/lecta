@@ -505,3 +505,23 @@ describe("conectores sintácticos", () => {
     }
   });
 });
+
+describe("Herbario: cabecera y botones a 360 px", () => {
+  const notebook = readFileSync(resolve(__dirname, "notebook.css"), "utf-8");
+
+  it("el título del Herbario abierto desde el lector no se parte", () => {
+    // «‹ Volver al libro» + el conteo dejaban 75 px y salía «Herbari / o».
+    expect(notebook).toMatch(/\.notebook--overlay \.notebook-title\s*\{[^}]*white-space:\s*nowrap/);
+    expect(notebook).toMatch(/\.notebook--overlay \.notebook-bar\s*\{[^}]*gap:\s*var\(--s-2\)/);
+  });
+
+  it("la leyenda del mapa de tinta tiene muestras visibles", () => {
+    // Sin estilo, las muestras medían 0 px y se leía «MenosMás tinta».
+    expect(notebook).toMatch(/\.act-month-legend\s*\{[^}]*display:\s*flex/);
+    expect(notebook).toMatch(/\.act-month-swatch\s*\{[^}]*inline-size:\s*0\.75rem/);
+  });
+
+  it("«Escuchar repasos» alinea el icono con el texto", () => {
+    expect(notebook).toMatch(/\.nb-hero-btn-audio\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/);
+  });
+});

@@ -269,6 +269,7 @@ export default function ReaderMoreMenu({
           <button
             type="button"
             className={`btn btn--sm ${interfaceMode === "simple" ? "btn--primary" : "btn--quiet"}`}
+            aria-pressed={interfaceMode === "simple"}
             style={{ flex: 1, padding: "0.25rem 0.5rem", fontSize: "0.78rem" }}
             onClick={() => handleSetInterfaceMode("simple")}
           >
@@ -277,6 +278,7 @@ export default function ReaderMoreMenu({
           <button
             type="button"
             className={`btn btn--sm ${interfaceMode === "advanced" ? "btn--primary" : "btn--quiet"}`}
+            aria-pressed={interfaceMode === "advanced"}
             style={{ flex: 1, padding: "0.25rem 0.5rem", fontSize: "0.78rem" }}
             onClick={() => handleSetInterfaceMode("advanced")}
           >

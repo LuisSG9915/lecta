@@ -174,7 +174,15 @@ describe("ReaderMoreMenu", () => {
       b.textContent?.includes("Modo Avanzado"),
     );
     expect(advancedToggleBtn).toBeTruthy();
+    const simpleToggleBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Modo Simple"),
+    );
+    // El modo elegido se anuncia, no solo se pinta.
+    expect(simpleToggleBtn?.getAttribute("aria-pressed")).toBe("true");
+    expect(advancedToggleBtn!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => advancedToggleBtn!.click());
+    expect(advancedToggleBtn!.getAttribute("aria-pressed")).toBe("true");
+    expect(simpleToggleBtn?.getAttribute("aria-pressed")).toBe("false");
 
     // En Modo Avanzado las opciones y secciones avanzadas están visibles
     expect(host.querySelector(".reader-more-assists-section")).not.toBeNull();
