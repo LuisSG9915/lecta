@@ -12,6 +12,13 @@ import {
   defaultLevelTheta,
   type BookCoverage,
 } from "./coverage";
+import {
+  affinityOfTier,
+  affinityTierOf,
+  coverageAffinity,
+  type AffinityTier,
+  type CoverageConfidence,
+} from "./coverage-display";
 import { loadNativeLanguage, readerProfileFor } from "./settings";
 
 // Catálogo público de Lecta: clásicos de dominio público servidos por
@@ -82,7 +89,11 @@ export type BookVocabManifest = {
 };
 
 const INDEX_KEY = "catalogIndex:v1";
-const vocabKey = (id: string) => `catalogVocab:v2:${id}`;
+// La revisión del catálogo léxico del idioma va en la llave: al subir
+// LEXICON_CATALOG_REV el manifiesto cacheado deja de servirse y se
+// vuelve a pedir, igual que loadBookVocab descarta los suyos.
+const vocabKey = (id: string, language?: string) =>
+  `catalogVocab:v2:${id}:r${LEXICON_CATALOG_REV[(language || "es").slice(0, 2).toLowerCase()] ?? 0}`;
 
 const fetchJson = async (path: string) => {
   const response = await fetch(path);
@@ -180,8 +191,10 @@ export function manifestBookForms(manifest: BookVocabManifest): string[] {
 export async function catalogVocab(
   id: string,
   scope?: DbScope,
+  language?: string,
 ): Promise<BookVocabManifest | null> {
-  const cached = await loadSessionValue(vocabKey(id), scope).catch(() => null);
+  const key = vocabKey(id, language);
+  const cached = await loadSessionValue(key, scope).catch(() => null);
   if (cached != null) {
     try {
       const parsed = JSON.parse(cached);
@@ -192,7 +205,7 @@ export async function catalogVocab(
   }
   const fresh = await fetchJson(`/api/catalog/${id}/vocab`).catch(() => null);
   if (!isVocabManifest(fresh)) return null;
-  void saveSessionValue(vocabKey(id), JSON.stringify(fresh), scope).catch(
+  void saveSessionValue(key, JSON.stringify(fresh), scope).catch(
     (error) => {
       if (error instanceof StaleScopeError) return;
     },
@@ -322,13 +335,30 @@ export async function downloadCatalogEpub(
 
 export interface BookAffinityBadge {
   tone: "ideal" | "relaxed" | "supported";
-  label: string;       // Ej: 'Ideal para tu ritmo' | 'Lectura relajada' | 'Con apoyo bilingüe'
+  label: string; // La escala única de coverage-display: «Lectura fluida» | «Reto a tu medida» | «Con apoyo»
   description: string; // Explicación breve de 1 línea
 }
 
+const TONE_OF_TIER: Record<AffinityTier, BookAffinityBadge["tone"]> = {
+  fluida: "relaxed",
+  reto: "ideal",
+  apoyo: "supported",
+};
+const TIER_OF_TONE: Record<BookAffinityBadge["tone"], AffinityTier> = {
+  relaxed: "fluida",
+  ideal: "reto",
+  supported: "apoyo",
+};
+
+function badgeOfTier(tier: AffinityTier): BookAffinityBadge {
+  const { label, description } = affinityOfTier(tier);
+  return { tone: TONE_OF_TIER[tier], label, description };
+}
+
 /**
- * Calcula una etiqueta cálida y empática de afinidad lectora comparando el nivel
- * léxico del usuario (theta) con la dificultad estimada del libro.
+ * Afinidad del libro en la escala única (coverage-display): con un
+ * porcentaje de cobertura la etiqueta sale de ese número; sin él, de la
+ * dificultad estimada del libro frente al nivel del lector (θ).
  */
 export function getBookAffinityBadge(
   bookLang = "es",
@@ -344,49 +374,17 @@ export function getBookAffinityBadge(
   const isL2 = readerProfileFor(loadNativeLanguage(), normLang) !== "native";
 
   // Atajos si se especifica el tono de forma directa
-  if (bookDifficultyOrLevel === "ideal") {
-    return {
-      tone: "ideal",
-      label: "Ideal para tu ritmo",
-      description: "Fluidez natural con nuevas palabras a tu medida",
-    };
-  }
-  if (bookDifficultyOrLevel === "relaxed") {
-    return {
-      tone: "relaxed",
-      label: "Lectura relajada",
-      description: "Para disfrutar de corrido y sin esfuerzo",
-    };
-  }
-  if (bookDifficultyOrLevel === "supported") {
-    return {
-      tone: "supported",
-      label: isL2 ? "Con apoyo bilingüe" : "Con apoyo inteligente",
-      description: "Lecta activará pistas previas para que no pierdas el hilo",
-    };
+  if (
+    bookDifficultyOrLevel === "ideal" ||
+    bookDifficultyOrLevel === "relaxed" ||
+    bookDifficultyOrLevel === "supported"
+  ) {
+    return badgeOfTier(TIER_OF_TONE[bookDifficultyOrLevel]);
   }
 
   // Si se pasa un porcentaje de cobertura de vocabulario (0 a 100)
   if (typeof bookDifficultyOrLevel === "number" && bookDifficultyOrLevel > 10) {
-    if (bookDifficultyOrLevel >= COVERAGE_FLUID_MIN) {
-      return {
-        tone: "relaxed",
-        label: "Lectura relajada",
-        description: "Para disfrutar de corrido y sin esfuerzo",
-      };
-    }
-    if (bookDifficultyOrLevel >= COVERAGE_IDEAL_MIN) {
-      return {
-        tone: "ideal",
-        label: "Ideal para tu ritmo",
-        description: "Fluidez natural con nuevas palabras a tu medida",
-      };
-    }
-    return {
-      tone: "supported",
-      label: isL2 ? "Con apoyo bilingüe" : "Con apoyo inteligente",
-      description: "Lecta activará pistas previas para que no pierdas el hilo",
-    };
+    return badgeOfTier(affinityTierOf(bookDifficultyOrLevel));
   }
 
   // Dificultad estimada intrínseca (escala beta de Rasch / nivel MCER)
@@ -418,24 +416,12 @@ export function getBookAffinityBadge(
   const delta = diffValue - theta;
 
   if (delta > 0.4 || (isL2 && theta < 0.2 && delta >= -0.2)) {
-    return {
-      tone: "supported",
-      label: isL2 ? "Con apoyo bilingüe" : "Con apoyo inteligente",
-      description: "Lecta activará pistas previas para que no pierdas el hilo",
-    };
+    return badgeOfTier("apoyo");
   }
   if (delta < -0.4) {
-    return {
-      tone: "relaxed",
-      label: "Lectura relajada",
-      description: "Para disfrutar de corrido y sin esfuerzo",
-    };
+    return badgeOfTier("fluida");
   }
-  return {
-    tone: "ideal",
-    label: "Ideal para tu ritmo",
-    description: "Fluidez natural con nuevas palabras a tu medida",
-  };
+  return badgeOfTier("reto");
 }
 
 export const SHORT_STORY_MAX_WORDS = 5500;
@@ -453,7 +439,7 @@ export type EnglishLadderTier = "start" | "fluent" | "unfiltered";
 
 export const ENGLISH_LADDER_TIERS = [
   { id: "start", label: "Para soltarse" },
-  { id: "fluent", label: "Lectura fluida" },
+  { id: "fluent", label: "Para crecer" },
   { id: "unfiltered", label: "Literatura sin filtros" },
 ] as const;
 
@@ -502,8 +488,10 @@ export function englishLadderTier(
   return "unfiltered";
 }
 
+// Con confianza baja solo el número: la etiqueta no se adelanta al perfil.
 export function readingFitLabel(
   coverageRatio: number | null | undefined,
+  confidence?: CoverageConfidence,
 ): string | null {
   if (
     typeof coverageRatio !== "number" ||
@@ -519,13 +507,8 @@ export function readingFitLabel(
       Math.round(coverageRatio <= 1 ? coverageRatio * 100 : coverageRatio),
     ),
   );
-  if (pct >= COVERAGE_FLUID_MIN) {
-    return `Entiendes ~${pct} % · Ideal para leer fluido`;
-  }
-  if (pct >= COVERAGE_IDEAL_MIN) {
-    return `Entiendes ~${pct} % · Buen reto con ayudas`;
-  }
-  return `Entiendes ~${pct} % · Lectura exigente`;
+  const affinity = coverageAffinity(pct, confidence);
+  return affinity ? `Entiendes ~${pct} % · ${affinity.label}` : `Entiendes ~${pct} %`;
 }
 
 export function formatCoverageScannerSummary(
@@ -534,9 +517,10 @@ export function formatCoverageScannerSummary(
     | null
     | undefined,
   wordCount?: number,
+  confidence?: CoverageConfidence,
 ): string | null {
   if (!coverage || !coverageIsReliable(coverage)) return null;
-  const fit = readingFitLabel(coverage.percent / 100);
+  const fit = readingFitLabel(coverage.percent / 100, confidence);
   if (!fit) return null;
   if (typeof coverage.newWordsCount === "number" && coverage.newWordsCount > 0) {
     if (typeof wordCount === "number" && wordCount > 3500) {

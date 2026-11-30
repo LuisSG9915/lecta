@@ -236,23 +236,42 @@ describe("measuredShare — porcentaje honesto", () => {
 
 describe("coverageLabel & affinityBadgeLabel", () => {
   it("anuncia la banda solo con confianza suficiente", () => {
-    expect(coverageLabel(95, "high")).toBe("Lectura relajada");
+    expect(coverageLabel(95, "high")).toBe("Lectura fluida");
     expect(coverageLabel(92, "low")).toBeNull();
-    expect(coverageLabel(90, "mid")).toBe("Ideal para tu ritmo");
-    expect(coverageLabel(75, "mid")).toBe("Un reto");
-    expect(coverageLabel(40, "mid")).toBe("Exigente");
+    expect(coverageLabel(90, "mid")).toBe("Reto a tu medida");
+    expect(coverageLabel(75, "mid")).toBe("Con apoyo");
+    expect(coverageLabel(40, "mid")).toBe("Con apoyo");
   });
 
   it("calcula los badges de afinidad según porcentaje (A.2)", async () => {
     const { affinityBadgeLabel, affinityTierOf } = await import("./coverage");
     expect(affinityTierOf(96)).toBe("fluida");
-    expect(affinityBadgeLabel(96)).toBe("Lectura Fluida");
+    expect(affinityBadgeLabel(96)).toBe("Lectura fluida");
+    expect(affinityTierOf(95)).toBe("fluida");
+    expect(affinityTierOf(94)).toBe("reto");
 
     expect(affinityTierOf(91)).toBe("reto");
     expect(affinityBadgeLabel(91)).toBe("Reto a tu medida");
+    expect(affinityTierOf(86)).toBe("reto");
 
-    expect(affinityTierOf(84)).toBe("rico");
-    expect(affinityBadgeLabel(84)).toBe("Rico en Vocabulario");
+    expect(affinityTierOf(85)).toBe("apoyo");
+    expect(affinityBadgeLabel(84)).toBe("Con apoyo");
+  });
+});
+
+describe("coverageAffinity", () => {
+  it("con confianza baja no pone etiqueta al número", async () => {
+    const { coverageAffinity } = await import("./coverage-display");
+    expect(coverageAffinity(87, "low")).toBeNull();
+    expect(coverageAffinity(87, "mid")?.label).toBe("Reto a tu medida");
+    expect(coverageAffinity(87)?.tier).toBe("reto");
+  });
+
+  it("las etiquetas caben en la portada", async () => {
+    const { coverageAffinity } = await import("./coverage-display");
+    for (const pct of [99, 90, 50]) {
+      expect(coverageAffinity(pct)!.label.length).toBeLessThanOrEqual(16);
+    }
   });
 });
 

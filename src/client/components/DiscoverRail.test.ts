@@ -364,13 +364,87 @@ describe("DiscoverRail", () => {
     expect(affinityPills.length).toBe(3);
 
     expect(affinityPills[0].getAttribute("data-tone")).toBe("ideal");
-    expect(affinityPills[0].textContent).toBe("Ideal para tu ritmo");
+    expect(affinityPills[0].textContent).toBe("Reto a tu medida");
 
     expect(affinityPills[1].getAttribute("data-tone")).toBe("relaxed");
-    expect(affinityPills[1].textContent).toBe("Lectura relajada");
+    expect(affinityPills[1].textContent).toBe("Lectura fluida");
 
     expect(affinityPills[2].getAttribute("data-tone")).toBe("supported");
-    expect(affinityPills[2].textContent).toBe("Con apoyo bilingüe");
+    expect(affinityPills[2].textContent).toBe("Con apoyo");
+  });
+
+  it("con número a la vista la etiqueta sale de ese número; con confianza baja, «Estimación»", async () => {
+    // ~50 % medido (casa conocida, perenne no): la dificultad «relaxed»
+    // del índice ya no decide la etiqueta.
+    const books = [
+      book("a", { title: "Medido", language: "es", difficulty: "relaxed" }),
+    ];
+    const render = async (confidence: CoverageInputs["confidence"]) => {
+      await act(async () => {
+        root.render(
+          h(DiscoverRail, {
+            library: [],
+            onOpen: vi.fn(),
+            onGet: vi.fn(),
+            fetchIndex: async () => index(books),
+            fetchVocab: async () => vocab([["casa", 6], ["perenne", 2.1]]),
+            loadInputs: async () => ({ ...INPUTS, confidence }),
+          }),
+        );
+      });
+    };
+    await render("mid");
+    expect(badges()).toEqual(["~50%"]);
+    let pill = host.querySelector(".book-affinity-pill");
+    expect(pill?.textContent).toBe("Con apoyo");
+    expect(pill?.getAttribute("data-tone")).toBe("supported");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render("low");
+    expect(badges()).toEqual(["~50%"]);
+    pill = host.querySelector(".book-affinity-pill");
+    expect(pill?.textContent).toBe("Estimación");
+    expect(pill?.getAttribute("data-tone")).toBe("estimate");
+  });
+
+  it("si el libro ya está en la estantería usa la cobertura medida allí", async () => {
+    const sha = "a".repeat(64);
+    const books = [book("a", { title: "Mío", language: "es", epubSha256: sha })];
+    const libraryCoverages = new Map([
+      [
+        sha,
+        {
+          percent: 87,
+          total: 100,
+          missing: 0,
+          uncertain: 0,
+          measuredShare: 1,
+          confidence: "mid" as const,
+        },
+      ],
+    ]);
+    const fetchVocab = vi.fn(async () => vocab([["perenne", 2.1]]));
+    await act(async () => {
+      root.render(
+        h(DiscoverRail, {
+          library: [shelfItem(sha)],
+          onOpen: vi.fn(),
+          onGet: vi.fn(),
+          fetchIndex: async () => index(books),
+          fetchVocab,
+          loadInputs: async () => INPUTS,
+          libraryCoverages,
+        }),
+      );
+    });
+    // El manifiesto del catálogo daría ~0 %; manda el de la estantería.
+    expect(badges()).toEqual(["~87%"]);
+    expect(host.querySelector(".book-affinity-pill")?.textContent).toBe(
+      "Reto a tu medida",
+    );
+    // El manifiesto se pide con el idioma: su caché va por revisión.
+    expect(fetchVocab).toHaveBeenCalledWith("a", undefined, "es");
   });
 
   it("no pinta píldoras de mood: una sola etiqueta por libro (la afinidad)", async () => {
@@ -547,7 +621,7 @@ describe("DiscoverRail", () => {
     expect(titles()).toEqual(["Book in English"]);
 
     const ideal = [...paceGroup.querySelectorAll("button")].find(
-      (b) => b.textContent === "Ideal para tu ritmo",
+      (b) => b.textContent === "Reto a tu medida",
     )!;
     await act(async () => ideal.click());
     expect(titles()).toEqual(["Libro en español"]);
@@ -688,7 +762,7 @@ describe("DiscoverRail", () => {
     const ladder = host.querySelector<HTMLElement>('[aria-label="Escalera de inglés"]');
     expect(ladder).toBeTruthy();
     expect(ladder?.textContent).toContain("Para soltarse");
-    expect(ladder?.textContent).toContain("Lectura fluida");
+    expect(ladder?.textContent).toContain("Para crecer");
     expect(ladder?.textContent).toContain("Literatura sin filtros");
     expect(titles()).toEqual(["Short Story", "Fluent Novel", "Classic Tome"]);
 

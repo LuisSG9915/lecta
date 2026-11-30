@@ -329,23 +329,49 @@ describe("SectionPreview", () => {
       expect(backWord?.textContent).toBe("abigarrado");
     });
 
-    it("permite seleccionar una estrategia con 1 clic y entrar al capítulo", () => {
+    it("permite seleccionar un modo con 1 clic y entrar al capítulo", () => {
       const onSelectStrategy = vi.fn();
       const props = base({ onSelectStrategy });
       render(props);
 
-      const chip = [...host.querySelectorAll(".portico-chip")].find(
-        (c) => c.textContent?.includes("Explorador Léxico"),
-      ) as HTMLButtonElement;
-      expect(chip).toBeTruthy();
+      const chips = [...host.querySelectorAll(".portico-chip")];
+      expect(chips.map((c) => c.textContent)).toEqual([
+        "Papel",
+        "Enfoque",
+        "Cadencia",
+        "Escucha",
+      ]);
+      // Sin modo reconocible no se marca ninguno.
+      expect(chips.some((c) => c.getAttribute("aria-checked") === "true")).toBe(false);
+      const chip = chips.find((c) => c.textContent === "Cadencia") as HTMLButtonElement;
 
       act(() => {
         chip.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       });
-      expect(onSelectStrategy).toHaveBeenCalledWith("lexical");
+      expect(onSelectStrategy).toHaveBeenCalledWith("guided");
 
       click("Entrar al capítulo →");
       expect(props.onConfirm).toHaveBeenCalled();
+      // El modo visual no se reaplica al entrar (borraría un ajuste fino).
+      expect(onSelectStrategy).toHaveBeenCalledTimes(1);
+    });
+
+    it("marca el modo activo heredado y deja Escucha para el momento de entrar", () => {
+      const onSelectStrategy = vi.fn();
+      const props = base({ onSelectStrategy, initialStrategy: "focus" });
+      render(props);
+
+      const chips = [...host.querySelectorAll(".portico-chip")];
+      const checked = chips.find((c) => c.getAttribute("aria-checked") === "true");
+      expect(checked?.textContent).toBe("Enfoque");
+
+      const listen = chips.find((c) => c.textContent === "Escucha") as HTMLButtonElement;
+      act(() => {
+        listen.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      });
+      expect(onSelectStrategy).not.toHaveBeenCalled();
+      click("Entrar al capítulo →");
+      expect(onSelectStrategy).toHaveBeenCalledWith("audio");
     });
   });
 

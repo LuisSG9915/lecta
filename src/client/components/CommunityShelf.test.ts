@@ -207,6 +207,37 @@ describe("CommunityShelf", () => {
     expect(action.disabled).toBe(true);
   });
 
+  it("la etiqueta sale del número mostrado y con confianza baja dice «Estimación»", async () => {
+    const renderWith = async (confidence: CoverageInputs["confidence"]) => {
+      await act(async () => {
+        root.render(
+          h(CommunityShelf, {
+            key: confidence,
+            fetchBooks: async () => okBooks([book("g1")]),
+            fetchGuide: async () => guideFor("g1"),
+            loadInputs: async () => ({ ...coverageInputs(), confidence }),
+            lookupForms: async (forms: string[]) =>
+              Object.fromEntries(forms.map((form) => [form, [entry(form)]])),
+          }),
+        );
+        await flush(40);
+      });
+      await act(async () => {
+        await flush(40);
+      });
+      return host.querySelector<HTMLElement>(".discover-meta .book-affinity-pill");
+    };
+
+    const high = await renderWith("high");
+    expect(host.querySelector(".discover-badge")?.textContent).toContain("~100%");
+    expect(high?.textContent).toBe("Lectura fluida");
+
+    const low = await renderWith("low");
+    expect(host.querySelector(".discover-badge")?.textContent).toContain("~100%");
+    expect(low?.textContent).toBe("Estimación");
+    expect(low?.dataset.tone).toBe("estimate");
+  });
+
   it("muestra capítulos y cobertura, y la vista previa permite usar la guía", async () => {
     const onAttached = vi.fn();
     await act(async () => {

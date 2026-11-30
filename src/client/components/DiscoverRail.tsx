@@ -31,6 +31,11 @@ import {
   type BookCoverage,
   type CoverageInputs,
 } from "../lib/coverage";
+import {
+  COVERAGE_ESTIMATE_LABEL,
+  coverageAffinity,
+  type RatedCoverage,
+} from "../lib/coverage-display";
 import { captureDbScope, type DbScope } from "../lib/idb";
 import Sheet from "./Sheet";
 import type { ShelfItem } from "./Shelf";
@@ -68,6 +73,16 @@ type DiscoverRailProps = {
   // pinta el input propio y una búsqueda sin coincidencias oculta la
   // sección entera para dejar el lugar a los clásicos.
   query?: string;
+  // Coberturas que la estantería ya midió con el manifiesto local, por
+  // hash: si el libro del catálogo ya está en la estantería (mismo
+  // epubSha256) se usa esa, para que la misma obra diga lo mismo.
+  libraryCoverages?: Map<string, RatedCoverage>;
+};
+
+type AffinityView = {
+  tone: "ideal" | "relaxed" | "supported" | "estimate";
+  label: string;
+  description: string;
 };
 
 // El riel muestra esta franja; «Ver todos» despliega el resto en
@@ -92,8 +107,8 @@ export const DISCOVER_MOOD_FILTERS = [
 // ya llegó; si no, la dificultad/θ del idioma). El valor filtra por tono.
 export const DISCOVER_PACE_FILTERS = [
   { value: "all", label: "Todo ritmo" },
-  { value: "relaxed", label: "Lectura relajada" },
-  { value: "ideal", label: "Ideal para tu ritmo" },
+  { value: "relaxed", label: "Lectura fluida" },
+  { value: "ideal", label: "Reto a tu medida" },
   { value: "supported", label: "Con apoyo" },
 ] as const;
 
@@ -108,6 +123,7 @@ export default function DiscoverRail({
   loadInputs = inputsForCoverage,
   vocabVersion = 0,
   query: controlledQuery,
+  libraryCoverages,
 }: DiscoverRailProps) {
   const [books, setBooks] = useState<CatalogBook[] | null>(null);
   const [coverages, setCoverages] = useState<Map<string, BookCoverage>>(
@@ -211,23 +227,55 @@ export default function DiscoverRail({
   }, [books]);
 
 
-  // Mismo criterio que la tarjeta: cobertura medida si el perfil la
-  // sostiene; si no, la dificultad/θ del idioma. Se usa para el filtro
-  // de ritmo sin duplicar la lógica de la insignia.
-  const affinityTone = useCallback(
-    (book: CatalogBook) => {
+  // Cobertura que pinta la tarjeta: la de la estantería si el libro ya
+  // está ahí (mismo hash), si no la medida con el manifiesto del catálogo.
+  const coverageView = useCallback(
+    (book: CatalogBook): { coverage?: BookCoverage; confidence: RatedCoverage["confidence"] } => {
+      const local = book.epubSha256
+        ? libraryCoverages?.get(book.epubSha256)
+        : undefined;
+      if (local) return { coverage: local, confidence: local.confidence };
       const lang = coverageLanguageOf(book.language);
-      const coverage = coverages.get(book.id);
-      const confidence = confidenceByLang.get(lang) ?? "low";
-      const value =
-        coverage && confidence !== "low" ? coverage.percent : book.difficulty;
-      return getBookAffinityBadge(
-        book.language || "es",
-        value,
-        thetaByLang.get(lang) ?? defaultLevelTheta(lang),
-      ).tone;
+      return {
+        coverage: coverages.get(book.id),
+        confidence: confidenceByLang.get(lang) ?? "low",
+      };
     },
-    [coverages, confidenceByLang, thetaByLang],
+    [libraryCoverages, coverages, confidenceByLang],
+  );
+
+  // Afinidad de la tarjeta, de la vista previa y del filtro de ritmo.
+  // Con número a la vista la etiqueta sale de ese número (escala única de
+  // coverage-display); con confianza baja, número sin etiqueta
+  // («Estimación»). Sin número medible, la dificultad frente a θ.
+  // `tone` (para filtrar) usa la banda del número también en estimación.
+  const affinityOf = useCallback(
+    (book: CatalogBook): { view: AffinityView; tone: Exclude<AffinityView["tone"], "estimate"> } => {
+      const lang = coverageLanguageOf(book.language);
+      const { coverage, confidence } = coverageView(book);
+      if (coverage && coverageIsReliable(coverage)) {
+        const byNumber = getBookAffinityBadge(book.language || "es", coverage.percent);
+        const shown = coverageAffinity(coverage.percent, confidence);
+        return {
+          tone: byNumber.tone,
+          view: shown
+            ? byNumber
+            : {
+                tone: "estimate",
+                label: COVERAGE_ESTIMATE_LABEL,
+                description:
+                  "Tu nivel aún se está midiendo: el porcentaje es aproximado",
+              },
+        };
+      }
+      const badge = getBookAffinityBadge(
+        book.language || "es",
+        book.difficulty,
+        thetaByLang.get(lang) ?? defaultLevelTheta(lang),
+      );
+      return { tone: badge.tone, view: badge };
+    },
+    [coverageView, thetaByLang],
   );
 
   // Solo se miden los libros que el lector puede ver: la franja del
@@ -277,7 +325,9 @@ export default function DiscoverRail({
           );
         }
         attemptedRef.current.add(book.id);
-        const manifest = await fetchVocab(book.id, scope).catch(() => null);
+        const manifest = await fetchVocab(book.id, scope, book.language).catch(
+          () => null,
+        );
         if (cancelled) return;
         // Un manifiesto que no baja no apaga el resto del riel.
         if (!manifest) continue;
@@ -370,14 +420,20 @@ export default function DiscoverRail({
     if (!books) return [];
     const measured: CatalogBook[] = [];
     const rest: CatalogBook[] = [];
+    const measuredCoverage = new Map<string, BookCoverage>();
     for (const book of books) {
-      (coverages.has(book.id) ? measured : rest).push(book);
+      const { coverage } = coverageView(book);
+      if (coverage) measuredCoverage.set(book.id, coverage);
+      (coverage ? measured : rest).push(book);
     }
     measured.sort((a, b) =>
-      compareBookCoverages(coverages.get(a.id)!, coverages.get(b.id)!),
+      compareBookCoverages(
+        measuredCoverage.get(a.id)!,
+        measuredCoverage.get(b.id)!,
+      ),
     );
     return [...measured, ...rest];
-  }, [books, coverages]);
+  }, [books, coverageView]);
 
   const baseFilteredIds = useMemo(
     () => new Set(baseFiltered.map((book) => book.id)),
@@ -388,12 +444,12 @@ export default function DiscoverRail({
       ordered.filter(
         (book) =>
           baseFilteredIds.has(book.id) &&
-          (paceFilter === "all" || affinityTone(book) === paceFilter) &&
+          (paceFilter === "all" || affinityOf(book).tone === paceFilter) &&
           (languageFilter !== "en" ||
             englishTier === "all" ||
-            englishLadderTier(book, coverages.get(book.id)) === englishTier),
+            englishLadderTier(book, coverageView(book).coverage) === englishTier),
       ),
-    [ordered, baseFilteredIds, paceFilter, affinityTone, languageFilter, englishTier, coverages],
+    [ordered, baseFilteredIds, paceFilter, affinityOf, languageFilter, englishTier, coverageView],
   );
   const visible = expanded ? filtered : filtered.slice(0, DISCOVER_RAIL_LIMIT);
 
@@ -426,21 +482,13 @@ export default function DiscoverRail({
   // Presentación compartida entre la tarjeta y la hoja de vista previa:
   // una sola fuente para cobertura, afinidad, portada y datos duros.
   const viewOf = (book: CatalogBook) => {
-    const coverage = coverages.get(book.id);
+    const { coverage, confidence } = coverageView(book);
     const owned = book.epubSha256
       ? ownedByHash.get(book.epubSha256)
       : undefined;
-    const lang = coverageLanguageOf(book.language);
-    const confidence = confidenceByLang.get(lang) ?? "low";
     const palette = coverPalette(book.id);
     const showCover = book.cover && !coverBroken.has(book.id);
-    const userTheta =
-      thetaByLang.get(lang) ?? defaultLevelTheta(book.language || "es");
-    const affinity = getBookAffinityBadge(
-      book.language || "es",
-      coverage && confidence !== "low" ? coverage.percent : book.difficulty,
-      userTheta,
-    );
+    const affinity = affinityOf(book).view;
     const facts = [
       book.language?.slice(0, 2).toUpperCase(),
       formatBookLength(book.wordCount),
@@ -478,7 +526,11 @@ export default function DiscoverRail({
   const previewView = previewBook ? viewOf(previewBook) : null;
   const previewScannerSummary =
     previewBook && previewView?.coverage && coverageIsReliable(previewView.coverage)
-      ? formatCoverageScannerSummary(previewView.coverage, previewBook.wordCount)
+      ? formatCoverageScannerSummary(
+          previewView.coverage,
+          previewBook.wordCount,
+          previewView.confidence,
+        )
       : null;
 
   // Abre la vista previa calculando los ejemplos del Cuaderno en el

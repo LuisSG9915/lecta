@@ -282,7 +282,7 @@
   border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
 }
 
-.shelf-affinity-badge--rico {
+.shelf-affinity-badge--apoyo {
   background: color-mix(in srgb, var(--chroma-blue) 14%, transparent);
   color: var(--chroma-blue);
   border: 1px solid color-mix(in srgb, var(--chroma-blue) 28%, transparent);
@@ -721,8 +721,10 @@
   padding: 0.1rem 0.4rem;
   box-shadow: var(--shadow-cover);
   max-inline-size: calc(100% - 1.5rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Las etiquetas son cortas; si la portada es angosta parten en dos
+     renglones en vez de cortarse con «…». */
+  white-space: normal;
+  text-wrap: balance;
   backdrop-filter: blur(4px);
   z-index: 3;
 }
@@ -2257,7 +2259,9 @@
   }
 }
 
-/* ---------- Píldora de Afinidad en Catálogo (.book-affinity-pill) ---------- */
+/* ---------- Píldora de Afinidad en Catálogo (.book-affinity-pill) ----------
+   Mismos colores que .shelf-affinity-badge: relaxed = fluida, ideal = reto,
+   supported = apoyo; estimate = número sin etiqueta (confianza baja). */
 
 .book-affinity-pill {
   display: inline-flex;
@@ -2277,16 +2281,20 @@
   transition: all var(--dur-1, 120ms) var(--ease-soft, ease);
 }
 
-.book-affinity-pill[data-tone="ideal"] {
+.book-affinity-pill[data-tone="relaxed"] {
   --pill-tone: var(--success);
 }
 
-.book-affinity-pill[data-tone="relaxed"] {
-  --pill-tone: var(--mist);
+.book-affinity-pill[data-tone="ideal"] {
+  --pill-tone: var(--accent-primary);
 }
 
 .book-affinity-pill[data-tone="supported"] {
-  --pill-tone: var(--accent-primary);
+  --pill-tone: var(--chroma-blue);
+}
+
+.book-affinity-pill[data-tone="estimate"] {
+  --pill-tone: var(--ink-soft);
 }
 
 .book-affinity-pill[data-tone] {

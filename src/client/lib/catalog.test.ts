@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   catalogVocab,
+  LEXICON_CATALOG_REV,
   CatalogAuthError,
   downloadCatalogEpub,
   describeCatalogBook,
@@ -115,6 +116,21 @@ describe("catalogVocab", () => {
   it("manifiesto inválido devuelve null", async () => {
     fetchStub(async () => jsonResponse({ v: 2 }));
     expect(await catalogVocab("quijote")).toBeNull();
+  });
+
+  it("el caché va por revisión del catálogo léxico del idioma", async () => {
+    session.clear();
+    // Un manifiesto guardado con otra revisión no se sirve: se vuelve a pedir.
+    session.set("catalogVocab:v2:quijote", JSON.stringify(MANIFEST));
+    session.set(
+      `catalogVocab:v2:alice:r${LEXICON_CATALOG_REV.en - 1}`,
+      JSON.stringify(MANIFEST),
+    );
+    const fetch = fetchStub(async () => jsonResponse(MANIFEST));
+    await catalogVocab("quijote", undefined, "es");
+    await catalogVocab("alice", undefined, "en");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(session.has(`catalogVocab:v2:alice:r${LEXICON_CATALOG_REV.en}`)).toBe(true);
   });
 });
 
@@ -237,44 +253,44 @@ describe("getBookMoodTags / describeCatalogBook", () => {
 describe("getBookAffinityBadge (Fase 1)", () => {
   it("devuelve 'ideal' cuando el libro está cerca del nivel del lector", () => {
     const badge = getBookAffinityBadge("es", 0.0, 0.0);
-    expect(badge).toEqual({
-      tone: "ideal",
-      label: "Ideal para tu ritmo",
-      description: "Fluidez natural con nuevas palabras a tu medida",
-    });
+    expect(badge.tone).toBe("ideal");
+    expect(badge.label).toBe("Reto a tu medida");
   });
 
   it("devuelve 'relaxed' cuando el libro es más sencillo que el nivel del lector", () => {
     const badge = getBookAffinityBadge("es", -1.0, 0.0);
-    expect(badge).toEqual({
-      tone: "relaxed",
-      label: "Lectura relajada",
-      description: "Para disfrutar de corrido y sin esfuerzo",
-    });
+    expect(badge.tone).toBe("relaxed");
+    expect(badge.label).toBe("Lectura fluida");
   });
 
   it("devuelve 'supported' con apoyo inteligente en L1 si el libro es más retador", () => {
     const badge = getBookAffinityBadge("es", 1.5, 0.0);
-    expect(badge).toEqual({
-      tone: "supported",
-      label: "Con apoyo inteligente",
-      description: "Lecta activará pistas previas para que no pierdas el hilo",
-    });
+    expect(badge.tone).toBe("supported");
+    expect(badge.label).toBe("Con apoyo");
   });
 
   it("devuelve 'supported' con apoyo bilingüe en L2 con theta bajo", () => {
     const badge = getBookAffinityBadge("en", 0.0, -0.6);
-    expect(badge).toEqual({
-      tone: "supported",
-      label: "Con apoyo bilingüe",
-      description: "Lecta activará pistas previas para que no pierdas el hilo",
-    });
+    expect(badge.tone).toBe("supported");
+    expect(badge.label).toBe("Con apoyo");
   });
 
-  it("soporta porcentajes de cobertura (> 10)", () => {
+  it("soporta porcentajes de cobertura (> 10) con la escala única", () => {
     expect(getBookAffinityBadge("es", 95, 0.0).tone).toBe("relaxed");
+    expect(getBookAffinityBadge("es", 94, 0.0).tone).toBe("ideal");
     expect(getBookAffinityBadge("es", 90, 0.0).tone).toBe("ideal");
+    expect(getBookAffinityBadge("es", 86, 0.0).tone).toBe("ideal");
+    expect(getBookAffinityBadge("es", 85, 0.0).tone).toBe("supported");
     expect(getBookAffinityBadge("es", 78, 0.0).tone).toBe("supported");
+    // La etiqueta sale del número: ~82 % nunca dice «Lectura fluida».
+    expect(getBookAffinityBadge("es", 82, 0.0).label).toBe("Con apoyo");
+    expect(getBookAffinityBadge("es", 87, 0.0).label).toBe("Reto a tu medida");
+  });
+
+  it("ninguna descripción promete «sin esfuerzo»", () => {
+    for (const value of [99, 90, 60, "A1", "B1", "C2"]) {
+      expect(getBookAffinityBadge("es", value, 0).description).not.toMatch(/sin esfuerzo/i);
+    }
   });
 
   it("soporta niveles MCER como string (A1, B1, C1)", () => {
@@ -332,9 +348,11 @@ describe("E15: Relatos de 10 min, escalera de inglés y Escáner de Cobertura", 
   it("readingFitLabel y formatCoverageScannerSummary omiten datos no confiables y formatean estimados", () => {
     expect(readingFitLabel(undefined)).toBeNull();
     expect(readingFitLabel(0)).toBeNull();
-    expect(readingFitLabel(0.95)).toBe("Entiendes ~95 % · Ideal para leer fluido");
-    expect(readingFitLabel(0.88)).toBe("Entiendes ~88 % · Buen reto con ayudas");
-    expect(readingFitLabel(0.72)).toBe("Entiendes ~72 % · Lectura exigente");
+    expect(readingFitLabel(0.95)).toBe("Entiendes ~95 % · Lectura fluida");
+    expect(readingFitLabel(0.88)).toBe("Entiendes ~88 % · Reto a tu medida");
+    expect(readingFitLabel(0.72)).toBe("Entiendes ~72 % · Con apoyo");
+    // Confianza baja: número sin etiqueta.
+    expect(readingFitLabel(0.88, "low")).toBe("Entiendes ~88 %");
 
     expect(
       formatCoverageScannerSummary({ percent: 90, measuredShare: 0.3, newWordsCount: 50 }),
@@ -344,7 +362,7 @@ describe("E15: Relatos de 10 min, escalera de inglés y Escáner de Cobertura", 
         { percent: 93, measuredShare: 0.9, newWordsCount: 120 },
         25_000,
       ),
-    ).toBe("Entiendes ~93 % · Buen reto con ayudas · ~12 palabras nuevas en el cap. 1");
+    ).toBe("Entiendes ~93 % · Reto a tu medida · ~12 palabras nuevas en el cap. 1");
   });
 });
 

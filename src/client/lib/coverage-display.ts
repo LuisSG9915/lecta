@@ -32,11 +32,13 @@ export function coverageIsReliable(
   return coverage.measuredShare >= COVERAGE_MEASURED_MIN;
 }
 
-// Umbrales únicos de cobertura: la insignia del catálogo, la de la
-// estantería y la etiqueta de nivel leen la misma escala. Por debajo
-// del ideal, el libro pide apoyo; no hay dos números para lo mismo.
-export const COVERAGE_FLUID_MIN = 94;
+// Escala única de afinidad: la estantería, Explora y la vista previa
+// leen los mismos umbrales y los mismos textos. «Lectura fluida» desde
+// el 95 %, «Reto a tu medida» del 86 al 94 % y «Con apoyo» por debajo.
+export const COVERAGE_FLUID_MIN = 95;
 export const COVERAGE_IDEAL_MIN = 86;
+
+export type CoverageConfidence = "low" | "mid" | "high";
 
 // Orden de recomendación: los libros en zona fluida o ideal (≥ 86 %)
 // van antes que los que piden más apoyo; dentro de esa zona gana el
@@ -59,28 +61,66 @@ export function compareBookCoverages(a: BookCoverage, b: BookCoverage): number {
   return b.percent - a.percent;
 }
 
-// Etiqueta humana de la insignia. Conservadora a propósito: un 92%
-// medido con poca evidencia no se anuncia como «en tu nivel» — el
-// número sigue viéndose, pero el texto no promete lo que el perfil aún
-// no sabe sostener.
-export function coverageLabel(percent: number, confidence: "low" | "mid" | "high") {
-  if (confidence === "low") return null;
-  if (percent >= COVERAGE_FLUID_MIN) return "Lectura relajada";
-  if (percent >= COVERAGE_IDEAL_MIN) return "Ideal para tu ritmo";
-  if (percent >= 70) return "Un reto";
-  return "Exigente";
-}
+export type AffinityTier = "fluida" | "reto" | "apoyo";
 
-export type AffinityTier = "fluida" | "reto" | "rico";
+export type CoverageAffinity = {
+  tier: AffinityTier;
+  // Corto a propósito: cabe en la insignia de la portada.
+  label: string;
+  // Una línea para el título (tooltip); sin prometer «sin esfuerzo».
+  description: string;
+};
+
+const AFFINITY: Record<AffinityTier, CoverageAffinity> = {
+  fluida: {
+    tier: "fluida",
+    label: "Lectura fluida",
+    description: "Conoces casi todas sus palabras: pocas pausas para consultar",
+  },
+  reto: {
+    tier: "reto",
+    label: "Reto a tu medida",
+    description: "Algunas palabras nuevas por página, a tu medida",
+  },
+  apoyo: {
+    tier: "apoyo",
+    label: "Con apoyo",
+    description: "Muchas palabras nuevas: la ficha y la preparación te acompañan",
+  },
+};
 
 export function affinityTierOf(percent: number): AffinityTier {
   if (percent >= COVERAGE_FLUID_MIN) return "fluida";
   if (percent >= COVERAGE_IDEAL_MIN) return "reto";
-  return "rico";
+  return "apoyo";
 }
 
-export function affinityBadgeLabel(percent: number): string {
-  if (percent >= COVERAGE_FLUID_MIN) return "Lectura Fluida";
-  if (percent >= COVERAGE_IDEAL_MIN) return "Reto a tu medida";
-  return "Rico en Vocabulario";
+// La etiqueta sale siempre del número que se muestra. Con confianza
+// baja el número se ve solo (o como estimación): null en vez de una
+// etiqueta que el perfil aún no sostiene.
+export function coverageAffinity(
+  percent: number,
+  confidence: CoverageConfidence = "mid",
+): CoverageAffinity | null {
+  if (confidence === "low") return null;
+  return AFFINITY[affinityTierOf(percent)];
 }
+
+// Misma escala sin número (dificultad estimada del libro).
+export function affinityOfTier(tier: AffinityTier): CoverageAffinity {
+  return AFFINITY[tier];
+}
+
+export const COVERAGE_ESTIMATE_LABEL = "Estimación";
+
+export function affinityBadgeLabel(percent: number): string {
+  return AFFINITY[affinityTierOf(percent)].label;
+}
+
+export function coverageLabel(percent: number, confidence: CoverageConfidence) {
+  return coverageAffinity(percent, confidence)?.label ?? null;
+}
+
+// Cobertura medida junto con la confianza del perfil que la midió: la
+// estantería se la pasa a Explora para que la misma obra diga lo mismo.
+export type RatedCoverage = BookCoverage & { confidence: CoverageConfidence };

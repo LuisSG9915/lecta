@@ -220,40 +220,6 @@ export type ReadingStrategyPreset =
 
 export type StrategyPreset = ReadingStrategyPreset;
 
-export interface ReadingStrategyPresetItem {
-  id: ReadingStrategyPreset;
-  title: string;
-  description: string;
-  icon: "retreat" | "search" | "journey" | "headphones" | "strategy" | "sparkles";
-}
-
-export const READING_STRATEGY_PRESETS: ReadingStrategyPresetItem[] = [
-  {
-    id: "immersive",
-    title: "Inmersivo",
-    description: "Lectura limpia sin distracciones visuales",
-    icon: "retreat",
-  },
-  {
-    id: "focus",
-    title: "Neuro-Enfoque",
-    description: "Guía cromática, líneas sintácticas y foco de párrafo",
-    icon: "sparkles",
-  },
-  {
-    id: "lexical",
-    title: "Explorador Léxico",
-    description: "Líneas sintácticas y relieve de vocabulario",
-    icon: "journey",
-  },
-  {
-    id: "audio",
-    title: "Audio-Lectura",
-    description: "Voz guiada con resaltado de oraciones",
-    icon: "headphones",
-  },
-];
-
 export type InterfaceMode = "simple" | "advanced";
 
 export interface FeatureFlags {
@@ -604,6 +570,24 @@ export function detectActiveReadingPreset(settings: ReaderSettings): ReadingPres
  * popover sigue mostrando los interruptores del modo elegido (para poder
  * volver a encenderlos) y marca «ajustado» en vez de saltar a otro.
  */
+/**
+ * Nombres de los modos en toda la app (dock, estantería, preparación del
+ * capítulo): Papel, Enfoque, Cadencia y Escucha. «Ajustado» cuando los
+ * interruptores ya no encajan con ningún modo.
+ */
+export const READING_MODE_LABELS: Record<ReadingPreset | "audio", string> = {
+  clean: "Papel",
+  adhd: "Enfoque",
+  guided: "Cadencia",
+  audio: "Escucha",
+  custom: "Ajustado",
+};
+
+/** Nombre del modo visual que de verdad está activo (sin inventar uno). */
+export function readingModeLabel(settings: ReaderSettings): string {
+  return READING_MODE_LABELS[readingModeView(settings).active];
+}
+
 export function readingModeView(settings: ReaderSettings): {
   active: ReadingPreset;
   optionsFor: ReadingPreset;
@@ -752,16 +736,9 @@ export function applyStrategyPreset(
         hideSecondaryIndicators: false,
       };
     case "audio":
-      return {
-        ...currentSettings,
-        strategyPreset: "audio",
-        focusRuler: false,
-        paragraphFocus: false,
-        syntacticLines: false,
-        focusMode: "off",
-        highlightLexical: false,
-        hideSecondaryIndicators: false,
-      };
+      // Escucha arranca la voz (lo hace quien llama); como en el dock, no
+      // toca el modo visual.
+      return currentSettings;
     case "custom":
       return {
         ...currentSettings,

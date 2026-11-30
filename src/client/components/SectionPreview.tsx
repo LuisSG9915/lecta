@@ -14,7 +14,7 @@ import { speakWord } from "../lib/speech";
 import { useCompanionSafe } from "./CompanionProvider";
 import { Companion } from "./Companion";
 import { ProgressInk } from "./ProgressInk";
-import type { ReadingStrategyPreset } from "../lib/settings";
+import { READING_MODE_LABELS, type ReadingStrategyPreset } from "../lib/settings";
 import Icon from "./Icon";
 
 // Una fila de la preparación: la SuggestionRow que construye el
@@ -89,6 +89,22 @@ export type SectionPreviewProps = {
 };
 
 const PAGE_SIZE = 8;
+
+// Los mismos modos del dock del lector: Papel, Enfoque, Cadencia, Escucha.
+type PorticoMode = "clean" | "adhd" | "guided" | "audio";
+const PORTICO_MODES: PorticoMode[] = ["clean", "adhd", "guided", "audio"];
+
+// Valores heredados (immersive/focus/lexical) caen en su modo del dock;
+// «audio» no es un modo guardado (solo arranca la voz) y «custom» no se
+// marca: no se afirma un modo que no está activo.
+function porticoModeOf(
+  preset: ReadingStrategyPreset | undefined,
+): PorticoMode | null {
+  if (preset === "clean" || preset === "immersive") return "clean";
+  if (preset === "adhd" || preset === "focus") return "adhd";
+  if (preset === "guided" || preset === "lexical") return "guided";
+  return null;
+}
 
 const groupOf = (row: SectionPreviewRow) =>
   row.meaning == null ? "noDef" : row.learning ? "learning" : "new";
@@ -513,9 +529,10 @@ function FullSectionPreview(props: SectionPreviewProps) {
   const [flippedKeys, setFlippedKeys] = useState<Set<string>>(() => new Set());
   const [unlockedKeys, setUnlockedKeys] = useState<Set<string>>(() => new Set());
   const [bonusInk, setBonusInk] = useState(0);
-  const [selectedStrategy, setSelectedStrategy] = useState<ReadingStrategyPreset>(
-    initialStrategy ?? "focus",
-  );
+  // Modo ya activo en el lector, traducido a los modos del dock; sin uno
+  // reconocible (ajustado) no se marca ninguno ni se reescribe al entrar.
+  const [selectedStrategy, setSelectedStrategy] =
+    useState<PorticoMode | null>(() => porticoModeOf(initialStrategy));
 
   const answered = Object.keys(answers).length;
   const unknownCount = Object.values(answers).filter(
@@ -587,21 +604,16 @@ function FullSectionPreview(props: SectionPreviewProps) {
     }
   };
 
-  const STRATEGY_CHIPS: { id: ReadingStrategyPreset; label: string }[] = [
-    { id: "focus", label: "Enfoque de Párrafo" },
-    { id: "lexical", label: "Explorador Léxico" },
-    { id: "immersive", label: "Lectura Inmersiva" },
-    { id: "audio", label: "Audio-Lectura" },
-  ];
-
-  const handleSelectStrategy = (strat: ReadingStrategyPreset) => {
+  const handleSelectStrategy = (strat: PorticoMode) => {
     setSelectedStrategy(strat);
-    onSelectStrategy?.(strat);
+    // Escucha arranca la voz: espera a «Entrar al capítulo» para no sonar
+    // detrás de la hoja.
+    if (strat !== "audio") onSelectStrategy?.(strat);
     triggerHaptic(10);
   };
 
   return (
-    <Sheet label={`Antes de leer — ${title}`} onClose={onClose}>
+    <Sheet label={`Antes de leer — ${title}`} onClose={onClose} closeOnBack={false}>
       <div className="sheet-head">
         <strong className="sheet-title">Antes de leer — {title}</strong>
         <button
@@ -744,17 +756,17 @@ function FullSectionPreview(props: SectionPreviewProps) {
           <div className="portico-strategy-selector">
             <span className="eyebrow">Estrategia para este capítulo</span>
             <div className="portico-strategy-chips" role="radiogroup" aria-label="Estrategia sugerida">
-              {STRATEGY_CHIPS.map((chip) => (
+              {PORTICO_MODES.map((mode) => (
                 <button
-                  key={chip.id}
+                  key={mode}
                   type="button"
                   role="radio"
-                  aria-checked={selectedStrategy === chip.id}
-                  data-active={selectedStrategy === chip.id || undefined}
+                  aria-checked={selectedStrategy === mode}
+                  data-active={selectedStrategy === mode || undefined}
                   className="portico-chip"
-                  onClick={() => handleSelectStrategy(chip.id)}
+                  onClick={() => handleSelectStrategy(mode)}
                 >
-                  {chip.label}
+                  {READING_MODE_LABELS[mode]}
                 </button>
               ))}
             </div>
@@ -767,7 +779,9 @@ function FullSectionPreview(props: SectionPreviewProps) {
               className="btn btn--primary portico-enter-btn"
               disabled={saving}
               onClick={() => {
-                onSelectStrategy?.(selectedStrategy);
+                // Los modos visuales ya se aplicaron al tocarlos; reaplicarlos
+                // aquí borraría un ajuste fino. Solo Escucha espera a entrar.
+                if (selectedStrategy === "audio") onSelectStrategy?.("audio");
                 onConfirm();
               }}
             >

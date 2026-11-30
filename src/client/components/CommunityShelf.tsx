@@ -46,9 +46,13 @@ import {
   COVERAGE_UNMEASURED_LABEL,
   createCoverageInputsLoader,
   inputsForCoverage,
-  type BookCoverage,
   type CoverageInputs,
 } from "../lib/coverage";
+import {
+  COVERAGE_ESTIMATE_LABEL,
+  coverageAffinity,
+  type RatedCoverage,
+} from "../lib/coverage-display";
 
 // Misma forma que el manifiesto del catálogo: forma → fichas del léxico.
 type GuideEntries = Record<string, LexiconEntry[]>;
@@ -119,7 +123,9 @@ export default function CommunityShelf({
   const [guides, setGuides] = useState<Record<string, PaperBookGuide | null>>(
     {},
   );
-  const [coverages, setCoverages] = useState<Map<string, BookCoverage>>(
+  // Cada cobertura lleva la confianza del perfil que la midió: con
+  // confianza baja la etiqueta es «Estimación», igual que en Descubre.
+  const [coverages, setCoverages] = useState<Map<string, RatedCoverage>>(
     new Map(),
   );
   const [previewHash, setPreviewHash] = useState<string | null>(null);
@@ -343,7 +349,7 @@ export default function CommunityShelf({
         if (cancelled) return;
         setCoverages((prev) => {
           const next = new Map(prev);
-          next.set(book.hash, coverage);
+          next.set(book.hash, { ...coverage, confidence: inputs.confidence });
           return next;
         });
       }
@@ -373,12 +379,21 @@ export default function CommunityShelf({
     const guide = guides[book.hash] ?? null;
     const coverage = coverages.get(book.hash);
     const reliable = coverage ? coverageIsReliable(coverage) : false;
+    // La etiqueta sale del número que se muestra (escala única de
+    // coverage-display); con confianza baja, «Estimación».
     const affinity =
       coverage && reliable
-        ? getBookAffinityBadge(
-            book.language || guide?.language || "es",
-            coverage.percent > 10 ? coverage.percent : "supported",
-          )
+        ? coverageAffinity(coverage.percent, coverage.confidence)
+          ? getBookAffinityBadge(
+              book.language || guide?.language || "es",
+              coverage.percent > 10 ? coverage.percent : "supported",
+            )
+          : {
+              tone: "estimate" as const,
+              label: COVERAGE_ESTIMATE_LABEL,
+              description:
+                "Tu nivel aún se está midiendo: el porcentaje es aproximado",
+            }
         : null;
     return {
       guide,

@@ -34,6 +34,8 @@ import {
   readingPresetOptions,
   detectActiveReadingPreset,
   readingModeView,
+  readingModeLabel,
+  READING_MODE_LABELS,
 } from "./settings";
 
 describe("parseTheme", () => {
@@ -289,13 +291,9 @@ describe("applyStrategyPreset y isStrategyPresetActive", () => {
     expect(isStrategyPresetActive("lexical", result)).toBe(true);
   });
 
-  it("configura audio (Audio-Lectura Guiada): prepara el modo de audio", () => {
-    const result = applyStrategyPreset("audio", READER_DEFAULTS);
-    expect(result.strategyPreset).toBe("audio");
-    expect(result.focusRuler).toBe(false);
-    expect(result.paragraphFocus).toBe(false);
-    expect(result.syntacticLines).toBe(false);
-    expect(isStrategyPresetActive("audio", result)).toBe(true);
+  it("Escucha no toca el modo visual (como en el dock)", () => {
+    const enfoque = applyReadingPreset(READER_DEFAULTS, "adhd");
+    expect(applyStrategyPreset("audio", enfoque)).toBe(enfoque);
   });
 
   it("configura custom: conserva banderas manuales", () => {
@@ -693,6 +691,22 @@ describe("modos de lectura: detección y opciones", () => {
       "chromaticGuide",
       "visualPacer",
     ]);
+  });
+});
+
+describe("readingModeLabel", () => {
+  it("nombra el modo activo con los nombres del dock", () => {
+    expect(readingModeLabel(READER_DEFAULTS)).toBe("Papel");
+    expect(readingModeLabel(applyReadingPreset(READER_DEFAULTS, "adhd"))).toBe("Enfoque");
+    expect(readingModeLabel(applyReadingPreset(READER_DEFAULTS, "guided"))).toBe("Cadencia");
+    expect(READING_MODE_LABELS.audio).toBe("Escucha");
+  });
+
+  it("no afirma un modo que no está activo", () => {
+    // Un ajuste heredado («Neuro-Enfoque») no encaja con ningún modo del dock.
+    expect(readingModeLabel(applyStrategyPreset("focus", READER_DEFAULTS))).toBe("Ajustado");
+    const sinParrafo = { ...applyReadingPreset(READER_DEFAULTS, "adhd"), paragraphFocus: false };
+    expect(readingModeLabel(sinParrafo)).toBe("Ajustado");
   });
 });
 

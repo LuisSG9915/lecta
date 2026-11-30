@@ -74,8 +74,6 @@ vi.mock("../lib/coverage", () => ({
     (cov: { measuredShare: number }) => cov.measuredShare >= 0.6,
   ),
   COVERAGE_UNMEASURED_LABEL: "Vocabulario aún sin medir",
-  affinityTierOf: vi.fn(() => "reto"),
-  affinityBadgeLabel: vi.fn(() => "Reto a tu medida"),
 }));
 
 vi.mock("./CompanionProvider", () => ({
