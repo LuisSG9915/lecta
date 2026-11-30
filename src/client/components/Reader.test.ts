@@ -432,6 +432,10 @@ describe("Recalibración de Luminancia, Contraste AAA y Separación de Barras Fl
     // «Capítulo rico en vocabulario · N palabras clave» en una línea empujaba
     // sus botones fuera de la pantalla.
     expect(css).toMatch(/@media \(max-width: 30rem\)\s*\{\s*\.reader-chapter-prep-pill\s*\{[^}]*flex-wrap:\s*wrap[^}]*white-space:\s*normal/);
+    // La píldora va bajo la barra del lector (antes tapaba «Aa», el índice y
+    // la cinta) y en páginas es fija para no caer encima al desplazarse.
+    expect(css).toMatch(/\.reader-chapter-prep-pill\s*\{[^}]*top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ 3\.25rem/);
+    expect(css).toMatch(/\.reader\[data-layout="pages"\] \.reader-chapter-prep-pill\s*\{[^}]*position:\s*fixed/);
   });
 
   it("verifica las reglas del Coordinador de Capas Flotantes (Paso 2) en reader.css", async () => {

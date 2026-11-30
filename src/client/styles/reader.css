@@ -6818,7 +6818,9 @@ b.lecta-anchor {
 /* Píldora superior de preparación de capítulo (Zero-Friction Flow) */
 .reader-chapter-prep-pill {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  /* Bajo la barra del lector (3,25 rem): encima de ella tapaba «Aa», el
+     índice y la cinta, que no respondían mientras la píldora estaba. */
+  top: calc(env(safe-area-inset-top, 0px) + 3.25rem + 0.5rem);
   left: 50%;
   transform: translateX(-50%);
   z-index: 120;
@@ -6833,6 +6835,12 @@ b.lecta-anchor {
   color: var(--ink);
   white-space: nowrap;
   max-width: 90vw;
+}
+
+/* En páginas el documento puede quedar desplazado bajo el visor: absoluta,
+   la píldora volvía a caer sobre la barra. Fija, queda justo debajo. */
+.reader[data-layout="pages"] .reader-chapter-prep-pill {
+  position: fixed;
 }
 
 /* A 360 px el texto en una línea empujaba «Preparar antes de leer» y la ×
