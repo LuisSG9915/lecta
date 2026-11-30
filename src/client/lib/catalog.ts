@@ -288,15 +288,15 @@ export function getBookMoodTags(book: CatalogBook): string[] {
 }
 
 // Texto editorial corto para la vista previa: la sinopsis curada del
-// índice manda; si el libro no la trae se arma una nota con época,
-// extensión y etiquetas ya calculadas (sin inventar argumentos).
+// índice manda; si el libro no la trae se arma una nota con extensión y
+// etiquetas ya calculadas (sin inventar argumentos). `issued` no entra: en
+// el RDF del catálogo es la fecha de alta del libro digital, no la de la
+// obra («Publicado en 2005» para La Regenta).
 export function describeCatalogBook(book: CatalogBook): string {
   const synopsis = book.synopsis?.trim();
   if (synopsis) return synopsis;
   const tags = getBookMoodTags(book).filter((tag) => tag !== "Clásico Literario");
-  const year = book.issued?.match(/\d{4}/)?.[0];
   const parts = [
-    year ? `Publicado en ${year}` : null,
     formatBookLength(book.wordCount),
     ...tags,
   ].filter(Boolean);

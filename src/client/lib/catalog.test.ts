@@ -203,7 +203,7 @@ describe("getBookMoodTags / describeCatalogBook", () => {
     expect(text).toBe("Una niña cae por una madriguera.");
   });
 
-  it("arma una nota editorial con época, extensión y etiquetas", () => {
+  it("arma una nota editorial con extensión y etiquetas, sin la fecha de alta digital", () => {
     const text = describeCatalogBook({
       id: "sin-sinopsis",
       gutenbergId: 1,
@@ -213,7 +213,9 @@ describe("getBookMoodTags / describeCatalogBook", () => {
       issued: "1890-01-01",
       wordCount: 36_000,
     });
-    expect(text).toContain("Publicado en 1890");
+    // `issued` es cuándo entró el libro digital al catálogo, no cuándo se publicó la obra.
+    expect(text).not.toContain("Publicado en");
+    expect(text).not.toContain("1890");
     expect(text).toContain("~3 h");
   });
 
