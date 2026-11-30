@@ -1,4 +1,4 @@
-// Cierre de sesión «Terminado por hoy.» (Fase 5, V2): cuántas palabras se
+// Cierre de sesión de repaso (Fase 5, V2): cuántas palabras se
 // repasaron, cuándo vuelve la siguiente y la racha del compañero.
 import {
   findEpisodicHighlightRange,
@@ -28,6 +28,8 @@ type ReviewDoneProps = {
 
 // Qué sigue tras el repaso. «Vuelve en ahora» salía cuando quedaban
 // vencidas o una fallada volvía en segundos: se dice lo que pasa.
+const HOUR_MS = 60 * 60_000;
+
 export function nextReviewNote(
   pendingCount: number,
   nextDue: number,
@@ -39,8 +41,23 @@ export function nextReviewNote(
       : ` Te quedan ${pendingCount} palabras para repasar.`;
   if (!Number.isFinite(nextDue) || finishedAt === null) return " Nada pendiente por ahora.";
   const wait = nextDue - finishedAt;
-  if (wait < 60_000) return " La próxima vuelve en un momento.";
+  if (wait < 60_000) return " Una palabra fallada vuelve en un momento.";
+  if (wait < HOUR_MS) return ` Una palabra fallada vuelve en ${formatInterval(wait)}.`;
   return ` La próxima vuelve en ${formatInterval(wait)}.`;
+}
+
+// «Terminado por hoy.» solo si no queda nada hasta mañana: con una fallada
+// que vuelve en 6 min el título contradecía a la nota.
+export function reviewDoneTitle(
+  pendingCount: number,
+  nextDue: number,
+  finishedAt: number | null,
+): string {
+  if (pendingCount > 0) return "Repaso terminado.";
+  if (!Number.isFinite(nextDue) || finishedAt === null) return "Terminado por hoy.";
+  const endOfDay = new Date(finishedAt);
+  endOfDay.setHours(24, 0, 0, 0);
+  return nextDue >= endOfDay.getTime() ? "Terminado por hoy." : "Repaso terminado.";
 }
 
 export function ReviewDone({
@@ -62,7 +79,7 @@ export function ReviewDone({
         mode={companionMode}
         onModeChange={updateCompanionMode}
       />
-      <p className="nb-done-title">Terminado por hoy.</p>
+      <p className="nb-done-title">{reviewDoneTitle(pendingCount, nextDue, finishedAt)}</p>
       <p className="meta">
         {queueTotal} {queueTotal === 1 ? "palabra repasada" : "palabras repasadas"}.
         {nextReviewNote(pendingCount, nextDue, finishedAt)}

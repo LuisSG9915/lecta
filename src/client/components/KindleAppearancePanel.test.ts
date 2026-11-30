@@ -50,6 +50,35 @@ describe("KindleAppearancePanel", () => {
     });
   }
 
+  const saveButton = () =>
+    [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Guardar en mi Kindle"),
+    )!;
+
+  // Cambia el margen a uno que no sea el guardado («Estrecho»).
+  async function changeMargin() {
+    const group = host.querySelector<HTMLElement>('[role="group"][aria-label="Margen"]')!;
+    const other = [...group.querySelectorAll("button")].find(
+      (b) => b.getAttribute("aria-pressed") !== "true",
+    )!;
+    await act(async () => {
+      other.click();
+    });
+  }
+
+  it("Guardar en mi Kindle queda inactivo sin cambios y vuelve a inactivo tras guardar", async () => {
+    await renderPanel();
+    expect(saveButton().disabled).toBe(true);
+    await changeMargin();
+    expect(saveButton().disabled).toBe(false);
+    accountFetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    await act(async () => {
+      saveButton().click();
+      await Promise.resolve();
+    });
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it("carga las preferencias de la cuenta y pinta selects + segmentados", async () => {
     await renderPanel();
     // Tipografía y tamaño quedan en selects; las 5 opciones cortas son
@@ -120,6 +149,7 @@ describe("KindleAppearancePanel", () => {
 
   it("Guardar en mi Kindle hace PUT /api/kindle/prefs con los ajustes", async () => {
     await renderPanel();
+    await changeMargin();
     accountFetchMock.mockClear();
     accountFetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
 
@@ -143,6 +173,7 @@ describe("KindleAppearancePanel", () => {
 
   it("muestra el error cuando el guardado falla", async () => {
     await renderPanel();
+    await changeMargin();
     accountFetchMock.mockClear();
     accountFetchMock.mockResolvedValue({
       ok: false,

@@ -1799,14 +1799,16 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await click("Continuar");
   };
 
-  it("vaciar la cola cierra con «Terminado por hoy.» y la próxima fecha", async () => {
+  // La palabra recién repasada vuelve en minutos: no se dice «por hoy»
+  // («Terminado por hoy.» solo cuando lo siguiente vence mañana o después).
+  it("vaciar la cola cierra con «Repaso terminado.» y la próxima fecha", async () => {
     listWordsMock.mockResolvedValue([dueWord("brisa", 1)]);
     exposureFor(["es:brisa"]);
     await render();
     await click("Repasar 1 palabra");
     await responder();
-    expect(text()).toContain("Terminado por hoy.");
-    expect(text()).not.toContain("Repaso terminado.");
+    expect(text()).toContain("Repaso terminado.");
+    expect(text()).not.toContain("Terminado por hoy.");
     expect(text()).toContain("1 palabra repasada");
     expect(text()).toMatch(/vuelve en|Nada pendiente|Te queda/);
     expect(text()).not.toContain("XP");
@@ -1821,7 +1823,8 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await responder();
     expect(text()).toContain("2 de 2");
     await click("Terminar por hoy");
-    expect(text()).toContain("Terminado por hoy.");
+    // Quedan vencidas: el cierre no dice «por hoy».
+    expect(text()).toContain("Repaso terminado.");
     expect(text()).toContain("1 palabra repasada");
     expect(host.querySelector(".nb-practice")).toBeNull();
   });
@@ -1886,7 +1889,7 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await tap(pick(true));
     await click("Terminar por hoy");
     expect(updateWordMock).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("Terminado por hoy.");
+    expect(text()).toContain("Repaso terminado.");
     expect(text()).toContain("1 palabra repasada");
   });
 
@@ -1983,7 +1986,8 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     scrollTo.mockClear();
     await click("Aprender 3 palabras nuevas");
     expect(catState().dataset.combo).toBe("0");
-    expect(catState().dataset.speech).toBe("");
+    // Sin la frase de la sesión anterior: solo el saludo de Aprender.
+    expect(catState().dataset.speech).toBe("Vamos a conocer estas palabras de tus libros.");
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     HTMLElement.prototype.scrollTo = original;
   });

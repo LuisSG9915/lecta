@@ -18,6 +18,7 @@ describe("ThemeMenu", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     act(() => root.unmount());
     host.remove();
     document.body.innerHTML = "";
@@ -38,7 +39,25 @@ describe("ThemeMenu", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("oculta «Ancho de página» en pantallas estrechas, donde no cambia nada", () => {
+    act(() => {
+      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn() }));
+    });
+    expect(host.textContent).not.toContain("Ancho de página");
+  });
+
   it("renderiza controles con lenguaje humano sin jerga cognitiva cuando se proporcionan settings", () => {
+    // Pantalla ancha: ahí sí se ofrece «Ancho de página».
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
     const onChange = vi.fn();
     const onUpdateSettings = vi.fn();
     act(() => {

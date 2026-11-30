@@ -16,6 +16,7 @@ import {
   type TextSpacingPreset,
   type ThemeChoice,
 } from "../lib/settings";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { Toggle } from "./Toggle";
 import Icon from "./Icon";
 
@@ -63,6 +64,9 @@ export function ThemeMenu({
   onToggleParagraphFocus,
   onToggleBilingualScaffolding,
 }: ThemeMenuProps) {
+  // Ancho de página (55–75ch) solo cambia algo si la pantalla es más ancha
+  // que la medida: en un móvil de 360 px los tres botones daban lo mismo.
+  const pageWidthMatters = useMediaQuery("(min-width: 40rem)");
   // Variante simple sin settings (retrocompatibilidad para Account.tsx o cabecera simple)
   if (!settings) {
     if (variant === "swatches") {
@@ -298,28 +302,30 @@ export function ThemeMenu({
         </div>
       </div>
 
-      <div className="theme-row">
-        <span className="theme-label">Ancho de página</span>
-        <div className="segmented">
-          {MARGINS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              className={currentMargins === m ? "is-active" : ""}
-              data-active={currentMargins === m || undefined}
-              onClick={() =>
-                handlePatch({
-                  margins: m,
-                  measure: m === "narrow" ? 75 : m === "medium" ? 65 : 55,
-                })
-              }
-              aria-pressed={currentMargins === m}
-            >
-              {MARGIN_LABELS[m]}
-            </button>
-          ))}
+      {pageWidthMatters ? (
+        <div className="theme-row">
+          <span className="theme-label">Ancho de página</span>
+          <div className="segmented">
+            {MARGINS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={currentMargins === m ? "is-active" : ""}
+                data-active={currentMargins === m || undefined}
+                onClick={() =>
+                  handlePatch({
+                    margins: m,
+                    measure: m === "narrow" ? 75 : m === "medium" ? 65 : 55,
+                  })
+                }
+                aria-pressed={currentMargins === m}
+              >
+                {MARGIN_LABELS[m]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="theme-row">
         <span className="theme-label">Espaciado de texto</span>

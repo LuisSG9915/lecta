@@ -195,7 +195,7 @@ export function GrammarGame({
         </div>
       ) : null}
 
-      <p className="meta nb-keys-hint">
+      <p className="meta nb-keys-hint nb-keys-hint--kbd">
         Pulsa [1] Sustantivo · [2] Verbo · [3] Adjetivo · [4] Adverbio
       </p>
     </div>

@@ -86,7 +86,8 @@ describe("ReaderCard (Carné de Lector)", () => {
     const periods = Array.from(host.querySelectorAll<HTMLButtonElement>(".reader-card__period"));
     expect(periods[0]?.textContent).toContain("Anual");
     expect(periods[1]?.textContent).toContain("Mensual");
-    expect(host.textContent).toContain("$209");
+    expect(host.textContent).toContain("ahorras $209 al año.");
+    expect(host.textContent).not.toContain("meses gratis");
   });
 
   it("en prueba inversa: con >48 h avisa $0 hoy y cobro diferido; con <48 h botón normal", () => {

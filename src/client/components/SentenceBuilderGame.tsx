@@ -607,7 +607,8 @@ export function SentenceBuilderGame({
         ) : null}
 
         <p className="meta nb-keys-hint">
-          Toca una opción para encajarla en la cita · Pulsa [1-{clozeOptions.length}]
+          Toca una opción para encajarla en la cita
+          <span className="nb-keys-hint--kbd"> · Pulsa [1-{clozeOptions.length}]</span>
         </p>
       </div>
     );
@@ -768,7 +769,11 @@ export function SentenceBuilderGame({
       ) : null}
 
       <p className="meta nb-keys-hint">
-        Toca las fichas para armar la frase · [1-{available.length || 1}] para seleccionar · [Backspace] para borrar
+        Toca las fichas para armar la frase
+        <span className="nb-keys-hint--kbd">
+          {" "}
+          · [1-{available.length || 1}] para seleccionar · [Backspace] para borrar
+        </span>
       </p>
     </div>
   );

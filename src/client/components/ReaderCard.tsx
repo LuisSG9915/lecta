@@ -31,7 +31,7 @@ export const PRICES: Record<
     price: "$499 MXN al año",
     short: "$499",
     perMonth: "$42",
-    note: "Son $42 al mes · ahorras $209 (4 meses gratis).",
+    note: "Son $42 al mes · ahorras $209 al año.",
   },
 };
 

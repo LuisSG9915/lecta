@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { accountFetch } from "../lib/account-fetch";
 import {
   DEFAULT_KINDLE_PREFS,
+  KINDLE_PREF_FIELDS,
   KINDLE_PREF_LABELS,
   KINDLE_PRESETS,
   KINDLE_PREVIEW_FONT_SIZES,
@@ -94,6 +95,9 @@ export function KindleAppearancePanel() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  // Lo último que confirmó el servidor: sin cambios no hay nada que guardar.
+  // null = no se pudo leer, el botón queda activo.
+  const [savedPrefs, setSavedPrefs] = useState<KindlePrefs | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -101,7 +105,9 @@ export function KindleAppearancePanel() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { prefs?: unknown } | null) => {
         if (alive && data?.prefs) {
-          setPrefs(normalizeKindlePrefs(data.prefs));
+          const loadedPrefs = normalizeKindlePrefs(data.prefs);
+          setPrefs(loadedPrefs);
+          setSavedPrefs(loadedPrefs);
         }
       })
       .catch(() => {})
@@ -122,14 +128,16 @@ export function KindleAppearancePanel() {
     setSaving(true);
     setError("");
     setSaved(false);
+    const sent = prefs;
     try {
       const res = await accountFetch("/api/kindle/prefs", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prefs }),
+        body: JSON.stringify({ prefs: sent }),
       });
       if (res.ok) {
         setSaved(true);
+        setSavedPrefs(sent);
       } else {
         const data = await res.json().catch(() => null);
         setError(data?.error || "No se pudo guardar. Intenta de nuevo en unos minutos.");
@@ -146,6 +154,9 @@ export function KindleAppearancePanel() {
   }
 
   const activePreset = matchKindlePreset(prefs);
+  const unchanged =
+    savedPrefs !== null &&
+    KINDLE_PREF_FIELDS.every(({ name }) => prefs[name] === savedPrefs[name]);
   const margin = KINDLE_PREVIEW_MARGINS[prefs.margin];
   const previewTextStyle: CSSProperties = {
     fontFamily: KINDLE_PREVIEW_FONT_STACKS[prefs.fontFamily],
@@ -338,7 +349,7 @@ export function KindleAppearancePanel() {
         type="button"
         className="btn btn--primary"
         onClick={save}
-        disabled={saving}
+        disabled={saving || unchanged}
         style={{ minHeight: "48px" }}
       >
         {saving ? "Guardando…" : "Guardar en mi Kindle"}

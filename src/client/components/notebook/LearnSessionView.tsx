@@ -18,6 +18,8 @@ import Icon from "../Icon";
 import type { LearnState, UseLearnSessionResult } from "../../hooks/useLearnSession";
 import type { UsePracticeCompanionResult } from "../../hooks/usePracticeCompanion";
 
+const LEARN_GREETING = "Vamos a conocer estas palabras de tus libros.";
+
 type LearnSessionViewProps = {
   /** Tanda activa (ya hay sesión de Aprender). */
   learn: LearnState;
@@ -115,7 +117,9 @@ export function LearnSessionView({
       <div className="nb-practice">
         <PracticeCompanionHeader
           pose={catPose}
-          speech={catSpeech}
+          // Al empezar Aprender el gato aún no ha dicho nada: sin saludo el
+          // globo salía vacío.
+          speech={catSpeech || LEARN_GREETING}
           combo={combo}
           mode={companionMode}
           onModeChange={updateCompanionMode}
