@@ -214,8 +214,54 @@ describe("Métrica de Capítulos y Páginas en Estado de Flujo (Fase 1)", () => 
     expect(summary.paceDescriptor).toBe("Ritmo sereno y constante");
   });
 
+  it("ignora los dwell por encima de 600 ppm y pide 3 muestras creíbles", () => {
+    const t0 = 10_000_000;
+    const profile: UserFocusTelemetryProfile = {
+      ...DEFAULT_FOCUS_TELEMETRY_PROFILE,
+      paceByLang: {},
+    };
+    // Saltos de sección: ~2400 ppm. Con ellos el ritmo salía disparado.
+    const jumps = [0, 1, 2].map((i) =>
+      readingEvent({ id: `j${i}`, createdAt: t0 + i * 40_000, ms: 30_000, words: 1_200 }),
+    );
+    const onlyJumps = computeFlowStateSummary({ events: jumps, focusProfile: profile });
+    expect(onlyJumps.hasEnoughData).toBe(false);
+    expect(onlyJumps.comfortablePaceLabel).toBe("Calibrando con tu lectura");
+
+    // Dos muestras creíbles no bastan para una etiqueta.
+    const two = [
+      readingEvent({ id: "r1", createdAt: t0 + 200_000, ms: 60_000, words: 200 }),
+      readingEvent({ id: "r2", createdAt: t0 + 300_000, ms: 60_000, words: 200 }),
+    ];
+    expect(
+      computeFlowStateSummary({ events: [...jumps, ...two], focusProfile: profile }).hasEnoughData,
+    ).toBe(false);
+
+    const three = [
+      ...two,
+      readingEvent({ id: "r3", createdAt: t0 + 400_000, ms: 60_000, words: 200 }),
+    ];
+    const summary = computeFlowStateSummary({
+      events: [...jumps, ...three],
+      focusProfile: profile,
+    });
+    expect(summary.hasEnoughData).toBe(true);
+    expect(summary.comfortablePaceLabel).toBe("~200 palabras/min");
+    expect(summary.totalFlowPages).toBe(3);
+  });
+
+  it("recorta a 600 ppm el ritmo de la telemetría", () => {
+    const summary = computeFlowStateSummary({
+      focusProfile: {
+        ...DEFAULT_FOCUS_TELEMETRY_PROFILE,
+        paceByLang: { es: { meanSecPer100Words: 5, madSecPer100Words: 1, samples: 5 } },
+      },
+    });
+    expect(summary.comfortablePaceLabel).toBe("~600 palabras/min");
+  });
+
   it("asigna descriptores editoriales según la velocidad de lectura y rachas", () => {
-    // 1. Inmersión profunda (WPM >= 260)
+    // 1. Ritmo ágil (WPM >= 260)
     const fastProfile: UserFocusTelemetryProfile = {
       ...DEFAULT_FOCUS_TELEMETRY_PROFILE,
       paceByLang: {
@@ -227,7 +273,7 @@ describe("Métrica de Capítulos y Páginas en Estado de Flujo (Fase 1)", () => 
       },
     };
     const fastSummary = computeFlowStateSummary({ focusProfile: fastProfile });
-    expect(fastSummary.paceDescriptor).toBe("Inmersión profunda");
+    expect(fastSummary.paceDescriptor).toBe("Ritmo ágil");
     expect(fastSummary.comfortablePaceLabel).toBe("~300 palabras/min");
 
     // 2. Descubriendo tu ritmo (WPM < 180)

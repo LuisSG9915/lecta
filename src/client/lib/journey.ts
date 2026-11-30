@@ -370,7 +370,7 @@ export interface InkMilestoneNode {
 }
 
 export const INK_MILESTONES: Omit<InkMilestoneNode, "status">[] = [
-  { id: "m1", title: "Primeras Líneas", requiredInk: 50, reward: "Cinta Marcapáginas", tip: "Lee 15 minutos en el modo Enfoque Profundo para concentrarte mejor." },
+  { id: "m1", title: "Primeras Líneas", requiredInk: 50, reward: "Cinta Marcapáginas", tip: "Lee 15 minutos en el modo Enfoque para concentrarte mejor." },
   { id: "m2", title: "Aprendiz de Tinta", requiredInk: 100, reward: "Gafas de Lectura", tip: "Domina 4 palabras en el Cuaderno para ganar puntos rápidamente." },
   { id: "m3", title: "Ritmo Constante", requiredInk: 200, reward: "Tintero de Bronce", tip: "Mantén una racha de 3 días para ganar un Escudo de Ronroneo." },
   { id: "m4", title: "Tejedor de Frases", requiredInk: 300, reward: "Bufanda Borgoña", tip: "Prueba la lectura con Líneas Sintácticas para oraciones complejas." },

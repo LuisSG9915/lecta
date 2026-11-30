@@ -4263,33 +4263,15 @@
   letter-spacing: 0.05em;
 }
 
-/* Modales: Buzón de Cartas y Meta Diaria */
-.journey-inbox-overlay,
-.journey-goal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  padding: var(--s-4);
-}
-
-.journey-inbox-card,
-.journey-goal-card {
-  width: 100%;
-  max-width: 480px;
+/* Modales: Buzón de Cartas y Meta Diaria (dentro de <Dialog>: fondo,
+   borde, animación y capa de «atrás» vienen de .dialog) */
+.dialog.journey-inbox-card,
+.dialog.journey-goal-card {
+  width: min(30rem, 100%);
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  background: var(--paper-raised);
-  border: var(--border);
-  border-radius: var(--r-2);
   padding: var(--s-4);
-  animation: rise-in var(--dur-2) var(--ease-out);
-  overflow-y: auto;
 }
 
 .journey-inbox-head,

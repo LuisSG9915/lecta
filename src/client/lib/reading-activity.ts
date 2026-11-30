@@ -1,9 +1,11 @@
 import type { ReadingEvent, SavedInterval } from "./idb";
 import {
+  isCredibleDwellPace,
   loadBaselineWpm,
   loadFocusTelemetryProfile,
   type UserFocusTelemetryProfile,
 } from "./focus-telemetry";
+import { MAX_WPM } from "./progress";
 import { daysAgo } from "./relative-time";
 
 export type TimeInterval = { startedAt: number; endedAt: number };
@@ -225,7 +227,7 @@ export interface FlowStateSummary {
   uninterruptedPagesStreak: number; // Mayor racha (o total reciente) de páginas leídas de corrido sin tropiezos
   totalFlowPages: number;          // Total de páginas leídas en ritmo fluido
   comfortablePaceLabel: string;    // Ej: '~1.6 min por página' o '~195 palabras/min'
-  paceDescriptor: string;          // Ej: 'Ritmo sereno y constante' | 'Inmersión profunda' | 'Descubriendo tu ritmo'
+  paceDescriptor: string;          // Ej: 'Ritmo sereno y constante' | 'Ritmo ágil' | 'Descubriendo tu ritmo'
   hasEnoughData: boolean;          // true cuando hay suficientes muestras de telemetría
 }
 
@@ -274,6 +276,7 @@ export function computeFlowStateSummary(
 
   let eventDwellMs = 0;
   let eventWords = 0;
+  let validDwellEvents = 0;
   let flowPages = 0;
   let currentStreak = 0;
   let maxStreak = 0;
@@ -284,6 +287,9 @@ export function computeFlowStateSummary(
 
   for (const ev of sortedEvents) {
     if (ev.kind === "section_dwell") {
+      // Por encima de MAX_WPM fue un salto o un hojeo: no es lectura.
+      if (!isCredibleDwellPace(ev.ms, ev.words)) continue;
+      validDwellEvents += 1;
       eventDwellMs += ev.ms;
       eventWords += ev.words;
       if (ev.ms >= 5_000) {
@@ -340,8 +346,9 @@ export function computeFlowStateSummary(
     Math.floor(totalFlowPages / 6),
   );
 
+  // Una etiqueta de ritmo pide al menos 3 muestras creíbles.
   const hasEnoughEventData =
-    (eventDwellMs >= 30_000 && eventWords >= 60) || flowPages >= 3;
+    validDwellEvents >= 3 && eventDwellMs >= 15_000 && eventWords >= 40;
   const hasEnoughTelemetryData =
     (langBaseline?.samples ?? 0) >= 3 || telemetrySamples >= 3;
   const hasEnoughData = hasEnoughEventData || hasEnoughTelemetryData;
@@ -358,7 +365,7 @@ export function computeFlowStateSummary(
   }
 
   let effectiveWpm: number;
-  if (eventDwellMs >= 15_000 && eventWords >= 40) {
+  if (hasEnoughEventData) {
     effectiveWpm = Math.round(eventWords / (eventDwellMs / 60_000));
   } else if (langBaseline && langBaseline.meanSecPer100Words > 0) {
     effectiveWpm = Math.round((100 / langBaseline.meanSecPer100Words) * 60);
@@ -367,12 +374,13 @@ export function computeFlowStateSummary(
   } else {
     effectiveWpm = 200;
   }
+  effectiveWpm = Math.min(MAX_WPM, effectiveWpm);
 
   const comfortablePaceLabel = `~${effectiveWpm} palabras/min`;
 
   let paceDescriptor: string;
   if (effectiveWpm >= 260) {
-    paceDescriptor = "Inmersión profunda";
+    paceDescriptor = "Ritmo ágil";
   } else if (effectiveWpm >= 180) {
     paceDescriptor = "Ritmo sereno y constante";
   } else {

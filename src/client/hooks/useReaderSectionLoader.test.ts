@@ -300,6 +300,20 @@ describe("useReaderSectionLoader", () => {
     expect(opts.trackEvent).not.toHaveBeenCalled();
   });
 
+  it("no registra un dwell por encima de 600 ppm (un salto, no lectura)", async () => {
+    const opts = loaderOptions({
+      bookRef: { current: book() },
+      containerRef: { current: document.createElement("div") },
+      // 2 000 palabras en 20 s = 6 000 ppm.
+      finalizeTiming: vi.fn(() => ({ ms: 20_000, words: 2_000 })),
+    });
+    render(opts);
+    await act(async () => {
+      await api.loadSection(0);
+    });
+    expect(opts.trackEvent).not.toHaveBeenCalled();
+  });
+
   it("cambia de capítulo y reinicia los lookups", async () => {
     const opts = loaderOptions({
       bookRef: { current: book({ sections: 2 }) },

@@ -148,6 +148,22 @@ describe("focusByDay", () => {
     expect(dayWpm(day[0])).toBe(150);
   });
 
+  it("el ritmo del día ignora los dwell por encima de 600 ppm y recorta", () => {
+    const day = focusByDay(
+      [
+        // 300 palabras en 2 min: lectura real.
+        event({ kind: "section_dwell", sectionIndex: 0, ms: 120_000, words: 300 }),
+        // 5000 palabras en 1 min: un salto de sección, no lectura.
+        event({ kind: "section_dwell", sectionIndex: 1, ms: 60_000, words: 5_000 }),
+      ],
+      TZ,
+    );
+    // El tiempo en pantalla sigue contando; el ritmo no.
+    expect(day[0].dwellMs).toBe(180_000);
+    expect(dayWpm(day[0])).toBe(150);
+    expect(dayWpm({ dwellMs: 60_000, words: 2_000 })).toBe(600);
+  });
+
   it("wpm pide muestra suficiente", () => {
     expect(dayWpm({ dwellMs: 5_000, words: 500 })).toBe(0);
     expect(dayWpm({ dwellMs: 60_000, words: 10 })).toBe(0);

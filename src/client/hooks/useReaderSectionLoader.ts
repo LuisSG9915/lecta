@@ -19,6 +19,7 @@ import { applyAttentionBudget } from "../lib/attention-budget";
 import type { PageLayout } from "../lib/pagination";
 import type { EpisodicWordItem } from "../lib/practice";
 import { countWords, MAX_SAMPLE_MS, MIN_SAMPLE_MS, MIN_SAMPLE_WORDS } from "../lib/progress";
+import { isCredibleDwellPace } from "../lib/focus-telemetry";
 import {
   keepAnchorStable,
   scrollToAnchor,
@@ -163,13 +164,15 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
       // El dwell medido queda en el trayecto atribuido a la sección
       // que se está dejando (sectionIndexRef aún no cambia). Misma
       // barra de credibilidad que la velocidad: pasadas fugaces o
-      // sesiones olvidadas no cuentan como tiempo de lectura.
+      // sesiones olvidadas no cuentan como tiempo de lectura, ni un
+      // salto que da más de MAX_WPM (no es lectura).
       const dwell = finalizeTiming(currentRatioNow());
       if (
         dwell &&
         dwell.ms >= MIN_SAMPLE_MS &&
         dwell.ms <= MAX_SAMPLE_MS &&
-        dwell.words >= MIN_SAMPLE_WORDS
+        dwell.words >= MIN_SAMPLE_WORDS &&
+        isCredibleDwellPace(dwell.ms, dwell.words)
       )
         trackEvent({
           kind: "section_dwell",

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useModalBehavior } from "../lib/modal";
+import Dialog from "./Dialog";
 import { defaultLevelTheta, inputsForCoverage, levelThetaOf } from "../lib/coverage";
 import { reportClientError } from "../lib/client-errors";
 import {
@@ -29,6 +30,7 @@ import {
   computeRetentionSummary,
   finishedBookHashes,
   inkPathNodes,
+  LITERARY_RANKS,
   literaryRankFor,
   readingRecords,
   totalReadingMs,
@@ -67,7 +69,6 @@ import {
 } from "../lib/reading-goal";
 import {
   COMPANION_LETTERS_KEY,
-  generateDeterministicCompanionLetter,
   parseCompanionLetters,
   type CompanionLetter,
 } from "../lib/companion-inbox";
@@ -275,18 +276,11 @@ export default function Journey({ onClose, books }: JourneyProps) {
     setReloadToken((token) => token + 1);
   };
 
-  // Cartas del compañero cargadas desde la sesión
-  const [letters, setLetters] = useState<CompanionLetter[]>(() => [
-    generateDeterministicCompanionLetter({
-      catName: companion?.name || "Michi",
-      rankName: "Caminante de Papel",
-    }),
-  ]);
-
-  const unreadLettersCount = useMemo(
-    () => letters.filter((l) => !l.read).length,
-    [letters],
-  );
+  // Cartas del compañero cargadas desde la sesión. Sin ninguna guardada,
+  // el buzón muestra una carta de bienvenida con el rango real (ver
+  // `letters` más abajo, cuando ya se conocen los puntos de tinta).
+  const [storedLetters, setLetters] = useState<CompanionLetter[]>([]);
+  const [welcomeDate] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -307,7 +301,16 @@ export default function Journey({ onClose, books }: JourneyProps) {
         setPositions(pos.value);
         setReviews(revs.value);
         setKnownWords(knw.value || []);
-        const parsedLetters = parseCompanionLetters(rawLetters.value);
+        // Fuera la carta de relleno vieja «¡Nuevo rango: Caminante de
+        // Papel!» que quedaba guardada al marcarla leída: el primer rango
+        // nunca es nuevo.
+        const parsedLetters = parseCompanionLetters(rawLetters.value).filter(
+          (l) =>
+            !(
+              l.rankName === LITERARY_RANKS[0].name &&
+              l.title.startsWith("¡Nuevo rango")
+            ),
+        );
         if (parsedLetters.length > 0) {
           setLetters(parsedLetters);
         }
@@ -439,19 +442,11 @@ export default function Journey({ onClose, books }: JourneyProps) {
     ? levelProgress(companion.state.xp)
     : null;
 
-  // Cálculo de puntos de tinta y rango literario
-  const strategiesCount = useMemo(
-    () => Math.max(1, Math.min(6, reviews.length > 0 ? 3 : 1)),
-    [reviews.length],
-  );
+  // Cálculo de puntos de tinta y rango literario. Sin término de
+  // estrategias: no hay un registro fiable de cuáles se usaron.
   const inkPoints = useMemo(
-    () =>
-      calculateInkPoints(
-        totalMinutes,
-        stages.masteredCount,
-        strategiesCount,
-      ),
-    [totalMinutes, stages.masteredCount, strategiesCount],
+    () => calculateInkPoints(totalMinutes, stages.masteredCount),
+    [totalMinutes, stages.masteredCount],
   );
   const rankProgress = useMemo(
     () => literaryRankFor(inkPoints),
@@ -462,6 +457,31 @@ export default function Journey({ onClose, books }: JourneyProps) {
   const inkPath = useMemo(
     () => inkPathNodes(inkPoints),
     [inkPoints],
+  );
+
+  // Carta de bienvenida: nombra el rango actual sin anunciarlo como nuevo.
+  const catName = companion?.name || "Michi";
+  const letters = useMemo<CompanionLetter[]>(
+    () =>
+      storedLetters.length > 0
+        ? storedLetters
+        : [
+            {
+              id: "letter-welcome",
+              date: welcomeDate,
+              title: "¡Una nota de tu compañero!",
+              note: `Hoy caminas el Sendero de tinta como «${currentRank.name}». Cada página leída suma tinta a tu camino.`,
+              signOff: `Con cariño, ${catName}`,
+              read: false,
+              fromCat: true,
+              rankName: currentRank.name,
+            },
+          ],
+    [storedLetters, welcomeDate, currentRank.name, catName],
+  );
+  const unreadLettersCount = useMemo(
+    () => letters.filter((l) => !l.read).length,
+    [letters],
   );
 
   const lexicalGrowths = useMemo(
@@ -1209,7 +1229,7 @@ export default function Journey({ onClose, books }: JourneyProps) {
                       Compañero · {companion.name}
                     </h3>
                     <span className="meta">
-                      Nivel {companionLevel.level + 1} · {companionLevel.name}
+                      Nivel del compañero {companionLevel.level + 1} · {companionLevel.name}
                     </span>
                   </div>
 
@@ -1299,16 +1319,16 @@ export default function Journey({ onClose, books }: JourneyProps) {
                 </section>
               ) : null}
 
-              {/* Sendero de tinta y rango (plegado por defecto en móvil) */}
+              {/* Sendero de tinta (plegado por defecto en móvil) */}
               <section
                 className="journey-section journey-trail-fold"
-                aria-label="Sendero de tinta y rango"
+                aria-label="Sendero de tinta"
               >
                 <JourneyFold
-                  title="Sendero de tinta y rango"
+                  title="Sendero de tinta"
                   headExtra={
                     <span className="meta">
-                      Nivel {currentRank.level} · {inkPoints} pts
+                      {currentRank.name} · {inkPoints} pts de tinta
                     </span>
                   }
                 >
@@ -1321,7 +1341,7 @@ export default function Journey({ onClose, books }: JourneyProps) {
                       <div>
                         <p className="eyebrow" style={{ margin: 0 }}>Rango Literario</p>
                         <h3 className="journey-rank-name">
-                          Nivel {currentRank.level} · {currentRank.name}
+                          {currentRank.name}
                         </h3>
                       </div>
                       <span className="journey-rank-points-badge">
@@ -1491,160 +1511,146 @@ export default function Journey({ onClose, books }: JourneyProps) {
       {/* MODAL 1: Buzón de Cartas del Gato                        */}
       {/* ======================================================== */}
       {isInboxOpen ? (
-        <div
-          className="journey-inbox-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Buzón del Gato"
+        <Dialog
+          label="Buzón del Gato"
+          className="journey-inbox-card"
+          onClose={() => setIsInboxOpen(false)}
         >
-          <div className="journey-inbox-card">
-            <div className="journey-inbox-head">
-              <div>
-                <p className="eyebrow" style={{ margin: 0 }}>Correspondencia</p>
-                <h3 className="journey-inbox-title">
-                  Buzón de Tinta <Icon name="mail" size={16} />
-                </h3>
-              </div>
+          <div className="journey-inbox-head">
+            <div>
+              <p className="eyebrow" style={{ margin: 0 }}>Correspondencia</p>
+              <h3 className="journey-inbox-title">
+                Buzón de Tinta <Icon name="mail" size={16} />
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="btn--quiet"
+              data-dialog-close
+              aria-label="Cerrar buzón"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+
+          <div className="journey-inbox-list">
+            {letters.map((letter) => (
+              <article
+                key={letter.id}
+                className={`journey-letter-card ${letter.read ? "" : "journey-letter-card--unread"}`}
+              >
+                <div className="journey-letter-head">
+                  <span className="journey-letter-title">{letter.title}</span>
+                  <span className="meta">
+                    {new Date(letter.date).toLocaleDateString("es-MX", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </span>
+                </div>
+                <p className="journey-letter-body">{letter.note}</p>
+                <div className="journey-letter-footer">
+                  <span className="journey-letter-sign">{letter.signOff}</span>
+                  {!letter.read ? (
+                    <button
+                      type="button"
+                      className="btn--quiet journey-letter-read-btn"
+                      onClick={() => handleMarkSingleLetterRead(letter.id)}
+                    >
+                      Marcar leída
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="journey-inbox-actions">
+            {unreadLettersCount > 0 ? (
               <button
                 type="button"
                 className="btn--quiet"
-                onClick={() => setIsInboxOpen(false)}
-                aria-label="Cerrar buzón"
+                onClick={handleMarkAllLettersRead}
               >
-                <Icon name="close" size={16} />
+                Marcar todas como leídas
               </button>
-            </div>
-
-            <div className="journey-inbox-list">
-              {letters.map((letter) => (
-                <article
-                  key={letter.id}
-                  className={`journey-letter-card ${letter.read ? "" : "journey-letter-card--unread"}`}
-                >
-                  <div className="journey-letter-head">
-                    <span className="journey-letter-title">{letter.title}</span>
-                    <span className="meta">
-                      {new Date(letter.date).toLocaleDateString("es-MX", {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </span>
-                  </div>
-                  <p className="journey-letter-body">{letter.note}</p>
-                  <div className="journey-letter-footer">
-                    <span className="journey-letter-sign">{letter.signOff}</span>
-                    {!letter.read ? (
-                      <button
-                        type="button"
-                        className="btn--quiet journey-letter-read-btn"
-                        onClick={() => handleMarkSingleLetterRead(letter.id)}
-                      >
-                        Marcar leída
-                      </button>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            <div className="journey-inbox-actions">
-              {unreadLettersCount > 0 ? (
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={handleMarkAllLettersRead}
-                >
-                  Marcar todas como leídas
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setIsInboxOpen(false)}
-              >
-                Cerrar buzón
-              </button>
-            </div>
+            ) : null}
+            <button type="button" className="btn" data-dialog-close>
+              Cerrar buzón
+            </button>
           </div>
-        </div>
+        </Dialog>
       ) : null}
 
       {/* ======================================================== */}
       {/* MODAL 2: Ajuste de Meta Diaria                           */}
       {/* ======================================================== */}
       {isGoalModalOpen ? (
-        <div
-          className="journey-goal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ajustar Meta Diaria"
+        <Dialog
+          label="Ajustar Meta Diaria"
+          className="journey-goal-card"
+          onClose={() => setIsGoalModalOpen(false)}
         >
-          <div className="journey-goal-card">
-            <div className="journey-goal-head">
-              <div>
-                <p className="eyebrow" style={{ margin: 0 }}>Hábito Sostenible</p>
-                <h3 className="journey-goal-title">
-                  Meta de Lectura Diaria <Icon name="target" size={16} />
-                </h3>
-              </div>
-              <button
-                type="button"
-                className="btn--quiet"
-                onClick={() => setIsGoalModalOpen(false)}
-                aria-label="Cerrar selector de meta"
-              >
-                <Icon name="close" size={16} />
-              </button>
+          <div className="journey-goal-head">
+            <div>
+              <p className="eyebrow" style={{ margin: 0 }}>Hábito Sostenible</p>
+              <h3 className="journey-goal-title">
+                Meta de Lectura Diaria <Icon name="target" size={16} />
+              </h3>
             </div>
-
-            <p className="meta" style={{ margin: "var(--s-2) 0 var(--s-4)" }}>
-              ¿Cuántos minutos al día deseas dedicarle a la lectura? Una meta
-              corta y constante alimenta el vínculo con tu gato y protege tu
-              racha.
-            </p>
-
-            <div className="journey-goal-options" role="radiogroup" aria-label="Minutos diarios">
-              {[3, 5, 10, 15, 20, 30].map((mins) => {
-                const isSelected = selectedGoalMinutes === mins;
-                return (
-                  <button
-                    key={mins}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`journey-goal-pill ${isSelected ? "journey-goal-pill--active" : ""}`}
-                    onClick={() => setSelectedGoalMinutes(mins)}
-                  >
-                    <span className="goal-pill-mins">{mins}</span>
-                    <span className="goal-pill-unit">min / día</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="journey-goal-quote">
-              <Icon name="paw" size={16} />
-              <em>«Incluso 5 minutos al día llenan el tintero de grandes historias.»</em>
-            </div>
-
-            <div className="journey-goal-actions">
-              <button
-                type="button"
-                className="btn--quiet"
-                onClick={() => setIsGoalModalOpen(false)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => handleSaveGoal(selectedGoalMinutes)}
-              >
-                Guardar meta
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn--quiet"
+              data-dialog-close
+              aria-label="Cerrar selector de meta"
+            >
+              <Icon name="close" size={16} />
+            </button>
           </div>
-        </div>
+
+          <p className="meta" style={{ margin: "var(--s-2) 0 var(--s-4)" }}>
+            ¿Cuántos minutos al día deseas dedicarle a la lectura? Una meta
+            corta y constante alimenta el vínculo con tu gato y protege tu
+            racha.
+          </p>
+
+          <div className="journey-goal-options" role="radiogroup" aria-label="Minutos diarios">
+            {[3, 5, 10, 15, 20, 30].map((mins) => {
+              const isSelected = selectedGoalMinutes === mins;
+              return (
+                <button
+                  key={mins}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`journey-goal-pill ${isSelected ? "journey-goal-pill--active" : ""}`}
+                  onClick={() => setSelectedGoalMinutes(mins)}
+                >
+                  <span className="goal-pill-mins">{mins}</span>
+                  <span className="goal-pill-unit">min / día</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="journey-goal-quote">
+            <Icon name="paw" size={16} />
+            <em>«Incluso 5 minutos al día llenan el tintero de grandes historias.»</em>
+          </div>
+
+          <div className="journey-goal-actions">
+            <button type="button" className="btn--quiet" data-dialog-close>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => handleSaveGoal(selectedGoalMinutes)}
+            >
+              Guardar meta
+            </button>
+          </div>
+        </Dialog>
       ) : null}
 
       {exlibrisBookHash ? (

@@ -6,6 +6,7 @@
 
 import { dayKeyOf } from "./reading-activity";
 import type { ReadingEvent } from "./idb";
+import { MAX_WPM } from "./progress";
 
 // Tramo de lectura mínimo antes de medir fatiga.
 export const FATIGUE_AFTER_MS = 25 * 60_000;
@@ -85,18 +86,33 @@ export type DayFocus = {
   dayKey: string;
   // Tiempo con la sección en pantalla (eventos section_dwell).
   dwellMs: number;
-  // Palabras recorridas durante ese dwell: base del ritmo estimado.
+  // Palabras recorridas durante ese dwell.
   words: number;
+  // Lo mismo, solo de los dwell con ritmo creíble (≤ MAX_WPM): base del
+  // ritmo estimado. Ausentes = se usan dwellMs y words.
+  paceMs?: number;
+  paceWords?: number;
   regressions: number;
   consults: number;
   // Avisos de fatiga disparados ese día.
   fatigue: number;
 };
 
+// Un section_dwell mide palabras como Δratio × palabras de la sección: por
+// encima de MAX_WPM fue un salto o un hojeo, no lectura, y no cuenta para
+// el ritmo (tampoco el histórico ya guardado).
+export function isCredibleDwellPace(ms: number, words: number): boolean {
+  return ms > 0 && words / (ms / 60_000) <= MAX_WPM;
+}
+
 // Palabras por minuto observadas ese día (0 sin muestra suficiente).
-export function dayWpm(day: Pick<DayFocus, "dwellMs" | "words">): number {
-  if (day.dwellMs < 15_000 || day.words < 40) return 0;
-  return Math.round(day.words / (day.dwellMs / 60_000));
+export function dayWpm(
+  day: Pick<DayFocus, "dwellMs" | "words" | "paceMs" | "paceWords">,
+): number {
+  const ms = day.paceMs ?? day.dwellMs;
+  const words = day.paceWords ?? day.words;
+  if (ms < 15_000 || words < 40) return 0;
+  return Math.min(MAX_WPM, Math.round(words / (ms / 60_000)));
 }
 
 export function focusByDay(
@@ -111,6 +127,8 @@ export function focusByDay(
         dayKey,
         dwellMs: 0,
         words: 0,
+        paceMs: 0,
+        paceWords: 0,
         regressions: 0,
         consults: 0,
         fatigue: 0,
@@ -125,6 +143,10 @@ export function focusByDay(
       case "section_dwell":
         day.dwellMs += event.ms;
         day.words += event.words;
+        if (isCredibleDwellPace(event.ms, event.words)) {
+          day.paceMs = (day.paceMs ?? 0) + event.ms;
+          day.paceWords = (day.paceWords ?? 0) + event.words;
+        }
         break;
       case "page_regressed":
         day.regressions += 1;

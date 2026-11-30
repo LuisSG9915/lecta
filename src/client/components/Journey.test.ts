@@ -395,7 +395,118 @@ describe("Journey (Tu recorrido)", () => {
     await act(async () => {
       closeInboxBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    // <Dialog> cierra tras su animación de salida.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
     expect(container?.textContent).not.toContain("Correspondencia");
+  });
+
+  it("Escape dentro del buzón cierra solo el buzón, no Camino", async () => {
+    mockCompanionContext = {
+      enabled: true,
+      name: "Michi",
+      stage: 1,
+      mood: "awake",
+      state: emptyGameState(),
+    } as unknown as typeof mockCompanionContext;
+    const closeMock = vi.fn();
+    await act(async () => {
+      root?.render(h(Journey, { onClose: closeMock, books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
+    await act(async () => {
+      inboxBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.textContent).toContain("Correspondencia");
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+    expect(container?.textContent).not.toContain("Correspondencia");
+    expect(closeMock).not.toHaveBeenCalled();
+  });
+
+  it("descarta la carta de relleno «¡Nuevo rango: Caminante de Papel!» guardada", async () => {
+    mockSession = {
+      "companion:letters:v1": JSON.stringify([
+        {
+          id: "letter-old",
+          date: 1,
+          title: "¡Nuevo rango: Caminante de Papel!",
+          note: "¡Ahora eres oficialmente un «Caminante de Papel»!",
+          signOff: "Con cariño, Michi",
+          read: true,
+          fromCat: true,
+          rankName: "Caminante de Papel",
+        },
+      ]),
+    };
+    mockCompanionContext = {
+      enabled: true,
+      name: "Michi",
+      stage: 1,
+      mood: "awake",
+      state: emptyGameState(),
+    } as unknown as typeof mockCompanionContext;
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
+    await act(async () => {
+      inboxBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const inbox = container?.querySelector(".journey-inbox-list")?.textContent ?? "";
+    expect(inbox).not.toContain("Nuevo rango");
+    expect(inbox).toContain("Hoy caminas el Sendero de tinta");
+  });
+
+  it("rangos: la carta usa el rango real sin anunciarlo como nuevo y la tinta no regala estrategias", async () => {
+    // 60 min → 120 pts de tinta (sin el término inventado de estrategias).
+    mockIntervals = [
+      {
+        id: "int-1",
+        bookHash: "book-1",
+        startedAt: new Date("2026-10-10T10:00:00Z").getTime(),
+        endedAt: new Date("2026-10-10T11:00:00Z").getTime(),
+      },
+    ];
+    mockWords = [];
+    mockCompanionContext = {
+      enabled: true,
+      name: "Michi",
+      stage: 1,
+      mood: "awake",
+      state: emptyGameState(),
+    } as unknown as typeof mockCompanionContext;
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const text = container?.textContent ?? "";
+    expect(text).toContain("Aprendiz de Tinta · 120 pts de tinta");
+    expect(text).toContain("Nivel del compañero 1");
+    // El Sendero ya no repite «Nivel N» con cifras distintas.
+    expect(container?.querySelector(".journey-rank-name")?.textContent).toBe("Aprendiz de Tinta");
+
+    const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
+    await act(async () => {
+      inboxBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const inbox = container?.querySelector(".journey-inbox-list")?.textContent ?? "";
+    expect(inbox).toContain("«Aprendiz de Tinta»");
+    expect(inbox).not.toContain("Caminante de Papel");
+    expect(inbox).not.toContain("Nuevo rango");
   });
 
   it("permite ajustar la meta de lectura diaria desde el santuario", async () => {
@@ -679,7 +790,7 @@ describe("Journey (Tu recorrido)", () => {
     expect(container?.textContent).toContain("Tu análisis");
     expect(container?.textContent).toContain("Récords personales");
     expect(container?.textContent).toContain("Tu horizonte de palabras");
-    expect(container?.textContent).toContain("Sendero de tinta y rango");
+    expect(container?.textContent).toContain("Sendero de tinta");
   });
 
   it("abre los pliegues de serie cuando matchMedia reporta escritorio (≥64rem)", async () => {
