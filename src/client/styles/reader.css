@@ -7516,6 +7516,22 @@ b.lecta-anchor {
   justify-content: flex-end;
   gap: var(--s-1);
 }
+/* Con el teclado en pantalla la ventana se encoge (interactive-widget=
+   resizes-content) y el `top` calculado junto al renglón queda debajo del
+   teclado: la nota se escribía a ciegas (visto en el Z Flip5). En táctil el
+   campo va arriba de la ventana, siempre a la vista. */
+@media (pointer: coarse) {
+  .selection-menu.reader-passage-bar--note {
+    top: calc(env(safe-area-inset-top, 0px) + var(--s-3)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto;
+    max-width: 22rem;
+    margin-inline: auto;
+    transform: none !important;
+    animation: none;
+  }
+}
 
 .toc-ribbon {
   display: flex;
