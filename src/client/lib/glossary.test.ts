@@ -47,7 +47,31 @@ describe("glossary", () => {
 
     const ignoto = terms.find((t) => t.form === "ignoto");
     expect(ignoto?.zipf).toBeNull();
-    expect(ignoto?.isCultism).toBe(true);
+    // Sin ficha: grupo propio, no cultismo.
+    expect(ignoto?.isCultism).toBe(false);
+    expect(ignoto?.isUnlisted).toBe(true);
+
+    // zipf 3.4 ya no es cultismo (corte 3.0).
+    const diafana = terms.find((t) => t.form === "diáfana");
+    expect(diafana?.isCultism).toBe(false);
+    expect(casa?.isUnlisted).toBeUndefined();
+  });
+
+  it("entre homógrafos usa la lectura más común (mayor zipf)", () => {
+    const terms = extractGlossaryTerms({
+      v: 1,
+      wordCount: 10,
+      uniqueForms: 1,
+      forms: ["vino"],
+      entries: [
+        { id: "1", lemma: "venir", pos: "verbo", zipf: 5.6 },
+        { id: "2", lemma: "vino", pos: "sust.", zipf: 2.4 },
+        { id: "3", lemma: "vino", pos: "adj.", zipf: null },
+      ],
+      byForm: { vino: [1, 0, 2] },
+      missing: [],
+    });
+    expect(terms[0]).toMatchObject({ lemma: "venir", zipf: 5.6, isCultism: false });
   });
 
   it("una forma con clítico o en «-mente» usa la ficha de su base", () => {
@@ -80,10 +104,11 @@ describe("glossary", () => {
     // Filtro de cultismos
     const cultisms = filterAndSortGlossary(terms, "", "cultisms", "alpha");
     const forms = cultisms.map((t) => t.form);
-    expect(forms).toContain("inmarcesible");
-    expect(forms).toContain("diáfana");
-    expect(forms).toContain("ignoto");
-    expect(forms).not.toContain("casa");
+    expect(forms).toEqual(["inmarcesible"]);
+
+    // Grupo de formas sin ficha
+    const unlisted = filterAndSortGlossary(terms, "", "unlisted", "alpha");
+    expect(unlisted.map((t) => t.form)).toEqual(["ignoto"]);
 
     // Orden por rareza (menor zipf primero)
     const sortedRarity = filterAndSortGlossary(terms, "", "all", "rarity");
@@ -157,9 +182,11 @@ describe("glossary", () => {
   });
 
   it("formatZipfLabel asigna etiquetas humanas precisas", () => {
-    expect(formatZipfLabel(null)).toBe("Voz particular de la obra");
+    expect(formatZipfLabel(null)).toBe("Frecuencia sin medir");
+    expect(formatZipfLabel(null, true)).toBe("Sin ficha");
     expect(formatZipfLabel(2.1)).toBe("Cultismo muy raro");
-    expect(formatZipfLabel(3.2)).toBe("Término literario");
+    expect(formatZipfLabel(2.7)).toBe("Término literario");
+    expect(formatZipfLabel(3.2)).toBe("Poco frecuente");
     expect(formatZipfLabel(4.2)).toBe("Poco frecuente");
     expect(formatZipfLabel(5.3)).toBe("Frecuente");
   });

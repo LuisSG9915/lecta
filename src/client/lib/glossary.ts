@@ -1,6 +1,7 @@
 import type { BookVocabManifest } from "./catalog";
 import { isLearnablePos } from "../../shared/lexicon";
 import { cliticBaseForms, menteBaseForms } from "../../shared/word-form";
+import { RARE_ZIPF_BELOW } from "../../shared/gamification";
 
 export interface GlossaryTerm {
   form: string;
@@ -8,18 +9,31 @@ export interface GlossaryTerm {
   pos: string | null;
   zipf: number | null;
   isCultism: boolean;
+  // Forma sin ficha en el catálogo (nombres y voces de la obra): grupo
+  // propio, fuera de los cultismos. Ausente = con ficha.
+  isUnlisted?: boolean;
   isSaved: boolean;
   isKnown: boolean;
   isConsulted?: boolean;
 }
 
-export type GlossaryFilter = "cultisms" | "all" | "saved" | "learning" | "consulted";
+export type GlossaryFilter =
+  | "cultisms"
+  | "unlisted"
+  | "all"
+  | "saved"
+  | "learning"
+  | "consulted";
+
+/** Nombre del grupo de formas sin ficha en el catálogo. */
+export const GLOSSARY_UNLISTED_LABEL = "Sin ficha: nombres y voces de la obra";
 export type GlossarySort = "rarity" | "alpha" | "alpha-desc" | "frequency";
 
 /**
- * Umbral de escala Zipf para considerar un término como cultismo o rareza literaria singular.
+ * Umbral de escala Zipf para considerar un término como cultismo o rareza
+ * literaria singular: el mismo corte de «palabra rara» del compañero.
  */
-export const CULTISM_ZIPF_THRESHOLD = 3.8;
+export const CULTISM_ZIPF_THRESHOLD = RARE_ZIPF_BELOW;
 
 /**
  * Extrae la letra inicial en mayúsculas, normalizando tildes pero conservando la Ñ.
@@ -97,8 +111,9 @@ export function extractGlossaryTerms(
       const learnable = matchedEntries.filter((e) => isLearnablePos(e.pos));
       const pool = learnable.length > 0 ? learnable : matchedEntries;
 
-      // Ordenar por menor zipf (la acepción más literaria/rara)
-      pool.sort((a, b) => (a.zipf ?? 99) - (b.zipf ?? 99));
+      // Entre homógrafos manda la lectura más común (mayor zipf): «vino»
+      // no es un cultismo por tener también una acepción rara. Sin zipf, al final.
+      pool.sort((a, b) => (b.zipf ?? -1) - (a.zipf ?? -1));
       const best = pool[0];
 
       if (best) {
@@ -132,14 +147,16 @@ export function extractGlossaryTerms(
       }
     }
 
-    // Término sin ficha en el catálogo: neologismo, voz propia o arcaísmo de la obra
+    // Término sin ficha en el catálogo: nombre propio, neologismo o voz de
+    // la obra. Va a su propio grupo: sin medición no se sabe si es raro.
     const isCap = /^[A-ZÁÉÍÓÚÜÑ]/.test(form.trim());
     terms.push({
       form,
       lemma: form,
       pos: isCap ? "propio" : null,
       zipf: null,
-      isCultism: true, // Términos ausentes del catálogo estándar suelen ser arcaísmos o nombres propios
+      isCultism: false,
+      isUnlisted: true,
       isSaved: savedForms.has(form) || savedForms.has(formLow),
       isKnown: knownLemmas.has(form) || knownLemmas.has(formLow),
       isConsulted: consultedForms.has(form) || consultedForms.has(formLow),
@@ -175,6 +192,8 @@ export function filterAndSortGlossary(
   // Filtrado por categoría
   if (filter === "cultisms") {
     list = list.filter((t) => t.isCultism);
+  } else if (filter === "unlisted") {
+    list = list.filter((t) => t.isUnlisted);
   } else if (filter === "saved") {
     list = list.filter((t) => t.isSaved);
   } else if (filter === "consulted") {
@@ -222,10 +241,12 @@ export function filterAndSortGlossary(
 }
 
 /**
- * Traduce una medición Zipf a una etiqueta humana y serena.
+ * Traduce una medición Zipf a una etiqueta humana y serena. `unlisted`:
+ * la forma no tiene ficha en el catálogo (`GlossaryTerm.isUnlisted`).
  */
-export function formatZipfLabel(zipf: number | null): string {
-  if (zipf == null) return "Voz particular de la obra";
+export function formatZipfLabel(zipf: number | null, unlisted = false): string {
+  if (unlisted) return "Sin ficha";
+  if (zipf == null) return "Frecuencia sin medir";
   if (zipf < 2.5) return "Cultismo muy raro";
   if (zipf < CULTISM_ZIPF_THRESHOLD) return "Término literario";
   if (zipf < 4.8) return "Poco frecuente";

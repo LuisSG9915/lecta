@@ -13,13 +13,14 @@ const testManifest: BookVocabManifest = {
   wordCount: 12500,
   uniqueForms: 6,
   forms: ["abismo", "bálsamo", "cúpula", "diáfano", "efímero", "fatuo"],
+  // Todas bajo el umbral de cultismo (zipf < 3,0), con el mismo orden relativo.
   entries: [
-    { id: "1", lemma: "abismo", pos: "sust.", zipf: 3.2 },
-    { id: "2", lemma: "bálsamo", pos: "sust.", zipf: 3.5 },
-    { id: "3", lemma: "cúpula", pos: "sust.", zipf: 3.1 },
-    { id: "4", lemma: "diáfano", pos: "adj.", zipf: 2.9 },
-    { id: "5", lemma: "efímero", pos: "adj.", zipf: 2.8 },
-    { id: "6", lemma: "fatuo", pos: "adj.", zipf: 2.5 },
+    { id: "1", lemma: "abismo", pos: "sust.", zipf: 2.5 },
+    { id: "2", lemma: "bálsamo", pos: "sust.", zipf: 2.8 },
+    { id: "3", lemma: "cúpula", pos: "sust.", zipf: 2.4 },
+    { id: "4", lemma: "diáfano", pos: "adj.", zipf: 2.2 },
+    { id: "5", lemma: "efímero", pos: "adj.", zipf: 2.1 },
+    { id: "6", lemma: "fatuo", pos: "adj.", zipf: 1.8 },
   ],
   byForm: {
     abismo: [0],

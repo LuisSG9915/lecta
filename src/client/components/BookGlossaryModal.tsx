@@ -4,6 +4,7 @@ import {
   extractGlossaryTerms,
   filterAndSortGlossary,
   formatZipfLabel,
+  GLOSSARY_UNLISTED_LABEL,
   getAvailableLetters,
   type GlossaryFilter,
   type GlossarySort,
@@ -34,6 +35,8 @@ export type BookGlossaryModalProps = {
   bookTitle?: string;
   language?: string;
   onClose: () => void;
+  // false cuando el llamador ya empuja su propia capa de historial (lector).
+  closeOnBack?: boolean;
   onSelectTerm?: (word: string) => void;
   onWordSaved?: (word: SavedWord) => void;
 };
@@ -73,6 +76,7 @@ export default function BookGlossaryModal({
   bookTitle,
   language = "es",
   onClose,
+  closeOnBack = true,
   onSelectTerm,
   onWordSaved,
 }: BookGlossaryModalProps) {
@@ -161,6 +165,10 @@ export default function BookGlossaryModal({
   // Contadores para las pestañas de filtro
   const cultismsCount = useMemo(
     () => terms.filter((t) => t.isCultism).length,
+    [terms],
+  );
+  const unlistedCount = useMemo(
+    () => terms.filter((t) => t.isUnlisted).length,
     [terms],
   );
   const consultedCount = useMemo(
@@ -334,7 +342,12 @@ export default function BookGlossaryModal({
   };
 
   return (
-    <Dialog label="Glosario de la obra" className="dialog--glossary" onClose={onClose}>
+    <Dialog
+      label="Glosario de la obra"
+      className="dialog--glossary"
+      onClose={onClose}
+      closeOnBack={closeOnBack}
+    >
       <div className="glossary-modal">
         {/* Cabecera del diálogo */}
         <header className="glossary-head">
@@ -486,6 +499,22 @@ export default function BookGlossaryModal({
                 >
                   Todo el léxico ({terms.length.toLocaleString("es")})
                 </button>
+                {unlistedCount > 0 ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    className="glossary-tab"
+                    aria-selected={filter === "unlisted"}
+                    data-active={filter === "unlisted" || undefined}
+                    onClick={() => {
+                      triggerHaptic("selection");
+                      setFilter("unlisted");
+                      setPage(1);
+                    }}
+                  >
+                    {GLOSSARY_UNLISTED_LABEL} ({unlistedCount.toLocaleString("es")})
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="tab"
@@ -728,7 +757,7 @@ export default function BookGlossaryModal({
                                   <Icon name="sparkle" size={12} />{" "}
                                 </>
                               ) : null}
-                              {formatZipfLabel(term.zipf)}
+                              {formatZipfLabel(term.zipf, term.isUnlisted)}
                             </span>
                             {term.isSaved ? (
                               <span className="glossary-status-pill glossary-status-pill--saved">
