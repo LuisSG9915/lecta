@@ -22,6 +22,9 @@ export interface UsePageGestureOptions {
   onCenterTap?: () => void;
 }
 
+/** Plazo en que el click sintético de un arrastre todavía puede llegar. */
+const CLICK_SUPPRESS_MS = 350;
+
 interface PointerDragState {
   id: number;
   startX: number;
@@ -242,7 +245,10 @@ export function usePageGesture({
           const sel = window.getSelection()?.toString().trim();
           if (!sel) {
             const target = e.target as HTMLElement | null;
-            if (!target?.closest("a, button, input, [data-word]")) {
+            // Dentro del texto el click del lector (ReaderContent) ya alterna
+            // las barras: si también lo hacía el gesto, el toque las cambiaba
+            // dos veces y no pasaba nada. Aquí solo quedan los márgenes.
+            if (!target?.closest("a, button, input, [data-word]") && !container.contains(target)) {
               const rect = viewport.getBoundingClientRect();
               const zone = tapZone(e.clientX, rect);
               if (zone === "center") {
@@ -253,6 +259,13 @@ export function usePageGesture({
         }
         return;
       }
+
+      // Un arrastre táctil no siempre deja un click detrás: sin este plazo
+      // la bandera sobrevivía y se comía el siguiente toque de borde (en el
+      // móvil, el primer toque tras deslizar no pasaba página).
+      window.setTimeout(() => {
+        shouldSuppressClick.current = false;
+      }, CLICK_SUPPRESS_MS);
 
       try {
         viewport.releasePointerCapture?.(e.pointerId);

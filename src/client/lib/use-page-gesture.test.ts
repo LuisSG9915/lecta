@@ -226,6 +226,21 @@ describe("usePageGesture", () => {
     expect(notPrevented).toBe(false);
   });
 
+  it("no se come el toque siguiente cuando el arrastre no dejó click", () => {
+    vi.useFakeTimers();
+    act(() => {
+      root.render(h(TestHarness, { onTurnPage: vi.fn() }));
+    });
+    Object.defineProperty(viewportOf(), "offsetWidth", { value: 400, configurable: true });
+    drag(300, 100);
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    const tap = new MouseEvent("click", { bubbles: true, cancelable: true });
+    expect(viewportOf().dispatchEvent(tap)).toBe(true);
+  });
+
   it("cancela swipe si el movimiento es predominantemente vertical", () => {
     const onTurn = vi.fn();
     act(() => {
@@ -267,6 +282,21 @@ describe("usePageGesture", () => {
 
     expect(container.getAttribute("data-dragging")).toBeNull();
     expect(onTurn).not.toHaveBeenCalled();
+  });
+
+  it("un toque central sobre el texto no llama a onCenterTap (lo alterna el click del lector)", () => {
+    const onCenterTap = vi.fn();
+    act(() => {
+      root.render(h(TestHarness, { onCenterTap }));
+    });
+    Object.defineProperty(viewportOf(), "getBoundingClientRect", {
+      value: () => ({ left: 0, width: 400, top: 0, height: 600, right: 400, bottom: 600 }),
+    });
+    act(() => {
+      containerOf().dispatchEvent(touch("pointerdown", 200, 200, 100));
+      containerOf().dispatchEvent(touch("pointerup", 200, 200, 150));
+    });
+    expect(onCenterTap).not.toHaveBeenCalled();
   });
 
   it("invoca onCenterTap en tap simple en zona central", () => {

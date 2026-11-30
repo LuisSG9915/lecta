@@ -132,6 +132,20 @@ describe("useReaderShortcutsAndGestures", () => {
     expect(onCenterTap).toHaveBeenCalledTimes(1);
   });
 
+  it("un toque en el centro de la página no alterna los controles desde el gesto", () => {
+    // El click del lector (ReaderContent) ya los alterna: si el gesto también
+    // lo hacía, el doble cambio los dejaba como estaban.
+    const onCenterTap = vi.fn();
+    renderHook({ onCenterTap });
+    const tap = (type: string) =>
+      new PointerEvent(type, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 10, clientY: 10, bubbles: true });
+    act(() => {
+      container.dispatchEvent(tap("pointerdown"));
+      container.dispatchEvent(tap("pointerup"));
+    });
+    expect(onCenterTap).not.toHaveBeenCalled();
+  });
+
   it("C dentro de un input no alterna los controles", () => {
     const onCenterTap = vi.fn();
     renderHook({ onCenterTap });
