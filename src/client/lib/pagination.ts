@@ -200,25 +200,23 @@ export function pageForFragment(
   return pageOfElement(targetEl, l);
 }
 
-// Dónde cae el ancla de un fragmento dentro de la sección (0–1): en scroll
-// por altura, en páginas por columna. null si el fragmento no está.
-export function fragmentFraction(
-  container: HTMLElement,
-  fragment: string,
-  l: PageLayout | null,
-): number | null {
+// Dónde cae el ancla de un fragmento dentro de la sección (0–1): parte del
+// texto de la sección que queda antes de ella. null si el fragmento no está.
+// Por texto y no por geometría: en páginas la medida por columna cambiaba
+// con cada repaginación (la tarjeta de cierre achicaba el visor, la fracción
+// cruzaba el umbral y la tarjeta se ocultaba: bucle). El texto no depende
+// del modo, del ancho ni del alto.
+export function fragmentFraction(container: HTMLElement, fragment: string): number | null {
   const el = container.querySelector<HTMLElement>(
     `[data-frag-id="${CSS.escape(fragment)}"]`,
   );
   if (!el) return null;
-  if (l) {
-    const cols = totalColumns(container.scrollWidth, l);
-    return cols > 1 ? columnOfOffset(el.offsetLeft, l) / (cols - 1) : 0;
-  }
-  const box = container.getBoundingClientRect();
-  const height = box.height || container.scrollHeight;
-  if (!(height > 0)) return null;
-  return clamp01((el.getBoundingClientRect().top - box.top) / height);
+  const total = container.textContent?.length ?? 0;
+  if (!(total > 0)) return null;
+  const range = document.createRange();
+  range.setStart(container, 0);
+  range.setEndBefore(el);
+  return clamp01(range.toString().length / total);
 }
 
 export type PageLike =

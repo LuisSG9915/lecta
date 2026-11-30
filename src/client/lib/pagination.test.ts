@@ -140,24 +140,23 @@ describe("pageTopAnchor y pageForAnchor (párrafo que cruza de página)", () => 
 });
 
 describe("fragmentFraction", () => {
-  const rect = (top: number, height: number) => () => ({ top, height, left: 0, width: 600 }) as DOMRect;
-
-  it("en scroll mide por altura dónde cae el ancla del fragmento", () => {
+  it("mide por texto dónde cae el ancla del fragmento", () => {
     const heading = document.createElement("h2");
     heading.setAttribute("data-frag-id", "x18");
-    heading.getBoundingClientRect = rect(1900, 40);
-    const container = containerWith(block("Texto del XVII", 0), heading);
-    container.getBoundingClientRect = rect(100, 2000);
-    expect(fragmentFraction(container, "x18", null)).toBeCloseTo(0.9);
-    expect(fragmentFraction(container, "nada", null)).toBeNull();
+    heading.textContent = "X";
+    const container = containerWith(block("a".repeat(90), 0), heading, block("b".repeat(9), 0));
+    expect(fragmentFraction(container, "x18")).toBeCloseTo(0.9);
+    expect(fragmentFraction(container, "nada")).toBeNull();
   });
 
-  it("en páginas mide por columna", () => {
+  it("no depende de la geometría: la misma fracción con otra paginación", () => {
     const heading = block("XVIII", 648 * 3);
     heading.setAttribute("data-frag-id", "x18");
     const container = containerWith(block("Texto", 0), heading);
-    Object.defineProperty(container, "scrollWidth", { value: 648 * 4 - 48 });
-    expect(fragmentFraction(container, "x18", { numCols: 1, colW: 600, gap: GAP, boxW: 600 })).toBe(1);
+    const before = fragmentFraction(container, "x18");
+    Object.defineProperty(container, "scrollWidth", { value: 648 * 40 });
+    expect(fragmentFraction(container, "x18")).toBe(before);
+    expect(before).toBeCloseTo(5 / 10);
   });
 });
 

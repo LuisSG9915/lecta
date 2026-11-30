@@ -1281,6 +1281,25 @@ mark.saved-passage--dario {
   overscroll-behavior-x: none;
 }
 
+/* Tarjeta de cierre en páginas: superpuesta al pie del visor, fuera del
+   flujo. En el flujo le quitaba alto al visor, repaginaba y la tarjeta
+   aparecía y desaparecía en bucle (Alma vasca, 360×777). */
+.page-end-card {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 2;
+  max-block-size: 70%;
+  overflow-y: auto;
+  padding-inline: var(--s-3);
+}
+
+.page-end-card .chapter-summary {
+  margin-block-start: 0;
+  background: var(--paper);
+  box-shadow: 0 -8px 16px var(--paper);
+}
+
 .reader[data-layout="pages"] .book-content {
   max-inline-size: none;
   margin-inline: auto;
@@ -3378,9 +3397,13 @@ b.lecta-anchor {
    el visor (el remedido conserva el ancla con su fracción). El toast de
    estado no entra: es pasajero y en páginas repaginaría cada vez. Por lo
    mismo, en páginas tampoco la píldora de fatiga, que sale a mitad de
-   lectura: achicar el visor repaginaría bajo el lector. */
-.reader:not([data-layout="pages"]):has(.reader-prep) .book-content {
-  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+   lectura: achicar el visor repaginaría bajo el lector. En desplazamiento
+   el hueco también va en .reader-body y no en .book-content: la navegación
+   «← anterior / Siguiente →» (.reader-end) va después del texto y quedaba
+   debajo del aviso. */
+.reader:not([data-layout="pages"]):has(.reader-prep) .reader-body {
+  padding-block-end: calc(152px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px));
 }
 
 .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
@@ -3391,8 +3414,9 @@ b.lecta-anchor {
 /* A ≤30rem el aviso pasa a dos renglones (ver .reader-prep): llega más
    arriba, igual que el carril flotante que sube por él. */
 @media (max-width: 30rem) {
-  .reader:not([data-layout="pages"]):has(.reader-prep) .book-content {
-    padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px)) !important;
+  .reader:not([data-layout="pages"]):has(.reader-prep) .reader-body {
+    padding-block-end: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
   }
 
   .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
@@ -6809,6 +6833,20 @@ b.lecta-anchor {
   color: var(--ink);
   white-space: nowrap;
   max-width: 90vw;
+}
+
+/* A 360 px el texto en una línea empujaba «Preparar antes de leer» y la ×
+   fuera de la pantalla (x 371–516): la píldora pasa a dos renglones. */
+@media (max-width: 30rem) {
+  .reader-chapter-prep-pill {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.25rem;
+    inline-size: max-content;
+    white-space: normal;
+    text-align: center;
+    border-radius: var(--r-sheet);
+  }
 }
 
 .reader-chapter-prep-actions {

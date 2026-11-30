@@ -4,6 +4,7 @@ import {
   chapterIdFor,
   chapterOrdinal,
   closedChapterTarget,
+  isHangingTarget,
   reachedRangeEnd,
   suggestedChapterTarget,
   targetAt,
@@ -324,6 +325,28 @@ describe("suggestedChapterTarget", () => {
     expect(
       suggestedChapterTarget(catalog, "Alice's Adventures in Wonderland")?.label,
     ).toBe("CHAPTER I. Down the Rabbit-Hole");
+  });
+
+  it("Gutenberg en inglés: «Stave» de Dickens es capítulo (A Christmas Carol)", () => {
+    // Un solo XHTML; el índice trae la portada interna partida en renglones
+    // («IN PROSE», «CHARLES DICKENS»…) antes de «STAVE ONE.». Sin esto el
+    // libro abría en la portada interna.
+    const catalog = buildChapterCatalog(
+      book(
+        ["wrap.xhtml", "h0.xhtml"],
+        [
+          entry("A CHRISTMAS CAROL", "h0.xhtml#p1"),
+          entry("IN PROSE", "h0.xhtml#p2"),
+          entry("CHARLES DICKENS", "h0.xhtml#p4"),
+          entry("PREFACE", "h0.xhtml#p6"),
+          entry("CONTENTS", "h0.xhtml#p7"),
+          entry("STAVE ONE.", "h0.xhtml#p9"),
+          entry("MARLEY’S GHOST.", "h0.xhtml#p10"),
+          entry("STAVE TWO.", "h0.xhtml#p12"),
+        ],
+      ),
+    );
+    expect(suggestedChapterTarget(catalog, "A Christmas Carol")?.label).toBe("STAVE ONE.");
   });
 
   it("rotulado con acentos y signos también se filtra", () => {
@@ -737,5 +760,18 @@ describe("closedChapterTarget (encabezado del capítulo siguiente al pie de la s
     expect(closedChapterTarget(catalog, xviii, 6, 0.9)).toBe(xviii);
     const solo: ChapterCatalog = { targets: [xviii], ranges: [] };
     expect(closedChapterTarget(solo, xviii, 5, 0.9)).toBe(xviii);
+  });
+
+  it("isHangingTarget: solo un fragmento de esta sección anclado en el tramo final", () => {
+    const xvii = t("s5.xhtml", "XVII", 5);
+    const xviii = t("s5.xhtml#x18", "XVIII", 5, "x18");
+    // «Siguiente» desde el XVIII colgado abre la sección 6 desde arriba: ahí
+    // está su texto (antes saltaba al XIX y se perdía el capítulo entero).
+    expect(isHangingTarget(xviii, 5, 0.96)).toBe(true);
+    expect(isHangingTarget(xviii, 5, 0.4)).toBe(false);
+    expect(isHangingTarget(xviii, 5, null)).toBe(false);
+    expect(isHangingTarget(xviii, 6, 0.96)).toBe(false);
+    expect(isHangingTarget(xvii, 5, 0.96)).toBe(false);
+    expect(isHangingTarget(null, 5, 0.96)).toBe(false);
   });
 });

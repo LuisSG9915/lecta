@@ -263,7 +263,7 @@ import {
   suggestedChapterTarget,
   trackCalibrationOffer,
   targetAt,
-  closedChapterTarget,
+  closedChapterTarget, isHangingTarget,
   chapterIdFor,
   chapterOrdinal,
   type ChapterCatalog,
@@ -1009,7 +1009,9 @@ export default function Reader({
 
   // Dónde cae el ancla de cada destino con fragmento de esta sección (0–1):
   // la tarjeta de cierre la usa para no nombrar un encabezado colgado al pie
-  // (`closedChapterTarget`). Se mide tras pintar, una vez por sección/modo.
+  // (`closedChapterTarget`). Se mide por texto tras pintar, una vez por
+  // sección: no depende de la paginación (antes cambiaba al repaginar y la
+  // tarjeta de cierre entraba en bucle en modo páginas).
   const [fragmentFractions, setFragmentFractions] = useState<{
     sectionIndex: number;
     byId: Map<string, number>;
@@ -1021,17 +1023,15 @@ export default function Reader({
     const raf = requestAnimationFrame(() => {
       const container = containerRef.current;
       if (!container) return;
-      const metrics = settings.layout === "pages" ? pageMetrics : null;
-      if (settings.layout === "pages" && !metrics) return;
       const byId = new Map<string, number>();
       for (const t of withFragment) {
-        const fraction = fragmentFraction(container, t.fragment!, metrics);
+        const fraction = fragmentFraction(container, t.fragment!);
         if (fraction != null) byId.set(t.id, fraction);
       }
       setFragmentFractions({ sectionIndex, byId });
     });
     return () => cancelAnimationFrame(raf);
-  }, [state, sectionIndex, settings.layout, pageMetrics, pageCount, currentSectionTargets]);
+  }, [state, sectionIndex, currentSectionTargets]);
 
   const activeIntraContext = useMemo<IntraSectionContext>(() => {
     if (settings.layout === "pages") {
@@ -1597,7 +1597,16 @@ export default function Reader({
       // Bloque con que arranca la página + cuánto de él quedó en páginas
       // anteriores: sin la fracción, volver a scroll plantaba el inicio
       // del párrafo (o el siguiente, si venía de la página anterior).
-      const top = metrics ? pageTopAnchor(container, metrics, pageRef.current) : null;
+      // El ancla rastreada solo la mueve el lector (paso de página,
+      // salto, restauración): una repaginación ajena (avisos, tarjeta de
+      // cierre, fuentes) no la toca y no debe guardar otra encima.
+      const tracked = pageAnchorOffsetRef.current;
+      const top =
+        pageAnchorRef.current && tracked?.text === pageAnchorRef.current
+          ? tracked
+          : metrics
+            ? pageTopAnchor(container, metrics, pageRef.current)
+            : null;
       anchor = top?.text;
       anchorOffset = top?.offset;
     } else {
@@ -1648,7 +1657,7 @@ export default function Reader({
       // Ignore
     }
     return pos;
-  }, [bookHash, currentRatioNow, latestPositionRef]);
+  }, [bookHash, currentRatioNow, latestPositionRef, pageAnchorRef, pageAnchorOffsetRef]);
   // Espejo de capturePosition en ref estable — extraído a
   // useReaderCapturePositionRef (B7).
   useReaderCapturePositionRef({ capturePosition, capturePositionRef });
@@ -3092,9 +3101,21 @@ export default function Reader({
       ? prevTarget
       : null;
 
+  // Encabezado colgado al pie (Alma vasca: «XVIII» cierra la sección del XVII):
+  // su texto empieza en la sección siguiente, así que «Siguiente» abre esa
+  // sección desde arriba en vez de saltar al destino que sigue (XIX).
+  const currentTargetHanging = isHangingTarget(
+    currentChapterTarget,
+    sectionIndex,
+    currentChapterTarget && fragmentFractions?.sectionIndex === sectionIndex
+      ? (fragmentFractions.byId.get(currentChapterTarget.id) ?? null)
+      : null,
+  );
   const nextRow = nextTargetInSameSection
     ? { index: sectionIndex, fragment: nextTargetInSameSection.fragment, label: nextTargetInSameSection.label }
-    : sectionIndex + 1 < sectionTotal
+    : sectionIndex + 1 < sectionTotal && currentTargetHanging && currentChapterTarget
+      ? { index: sectionIndex + 1, fragment: undefined, label: currentChapterTarget.label }
+      : sectionIndex + 1 < sectionTotal
       ? {
           index: sectionIndex + 1,
           fragment:

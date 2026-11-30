@@ -180,9 +180,9 @@ export function isLikelyChapterLabel(label: string): boolean {
   const norm = normalizeLabel(trimmed);
   if (FRONT_LABELS.has(norm) || BACK_LABELS.has(norm)) return false;
 
-  // 1. Prefijos explícitos
+  // 1. Prefijos explícitos («stave»: las «estrofas» de A Christmas Carol)
   if (
-    /^(?:chapter|capitulo|cap\.|ch\.|part|parte|book|libro|section|seccion|act|acto)\b/i.test(
+    /^(?:chapter|capitulo|cap\.|ch\.|part|parte|book|libro|section|seccion|act|acto|stave)\b/i.test(
       norm,
     )
   )
@@ -523,6 +523,19 @@ export function targetAt(
 // que esta fracción de su sección solo asoma al final de ella.
 export const TAIL_FRAGMENT_THRESHOLD = 0.7;
 
+// ¿El destino es un encabezado colgado? Tiene fragmento en esta sección y su
+// ancla cae en el tramo final (`fraction`, 0–1, medida en el DOM): su texto
+// empieza en la sección siguiente. Sin medición, no.
+export function isHangingTarget(
+  target: ChapterTarget | null,
+  sectionIndex: number,
+  fraction: number | null,
+  threshold = TAIL_FRAGMENT_THRESHOLD,
+): boolean {
+  if (!target?.fragment || target.sectionIndex !== sectionIndex) return false;
+  return fraction != null && fraction > threshold;
+}
+
 // Capítulo que se cierra al llegar al final de la sección. Hay EPUB que
 // ponen el encabezado del capítulo siguiente al final del archivo del
 // anterior (Alma vasca: «XVIII» cierra la sección del XVII y su texto
@@ -538,9 +551,8 @@ export function closedChapterTarget(
   fraction: number | null,
   threshold = TAIL_FRAGMENT_THRESHOLD,
 ): ChapterTarget | null {
-  if (!catalog || !target || !target.fragment) return target;
-  if (target.sectionIndex !== sectionIndex) return target;
-  if (fraction == null || !(fraction > threshold)) return target;
+  if (!catalog || !target) return target;
+  if (!isHangingTarget(target, sectionIndex, fraction, threshold)) return target;
   const index = catalog.targets.findIndex((t) => t.id === target.id);
   if (index <= 0) return target;
   const previous = catalog.targets[index - 1];

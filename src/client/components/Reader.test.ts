@@ -420,6 +420,20 @@ describe("Recalibración de Luminancia, Contraste AAA y Separación de Barras Fl
     expect(css).toMatch(/data-strategy-contrast="high"/);
   });
 
+  it("avisos al pie y píldora superior: no tapan la navegación ni se salen a 360 px", async () => {
+    const fs = await import("node:fs/promises");
+    const path = await import("node:path");
+    const css = await fs.readFile(path.resolve(process.cwd(), "src/client/styles/reader.css"), "utf-8");
+    // En desplazamiento el hueco del aviso va en .reader-body: «← anterior /
+    // Siguiente →» (.reader-end) va después de .book-content.
+    expect(css).toMatch(/\.reader:not\(\[data-layout="pages"\]\):has\(\.reader-prep\) \.reader-body\s*\{[^}]*padding-bottom:\s*calc\(152px/);
+    expect(css).toMatch(/\.reader:not\(\[data-layout="pages"\]\):has\(\.reader-prep\) \.reader-body\s*\{[^}]*padding-bottom:\s*calc\(3\.5rem \+ 7rem/);
+    expect(css).not.toMatch(/\.reader:not\(\[data-layout="pages"\]\):has\(\.reader-prep\) \.book-content/);
+    // «Capítulo rico en vocabulario · N palabras clave» en una línea empujaba
+    // sus botones fuera de la pantalla.
+    expect(css).toMatch(/@media \(max-width: 30rem\)\s*\{\s*\.reader-chapter-prep-pill\s*\{[^}]*flex-wrap:\s*wrap[^}]*white-space:\s*normal/);
+  });
+
   it("verifica las reglas del Coordinador de Capas Flotantes (Paso 2) en reader.css", async () => {
     const fs = await import("node:fs/promises");
     const path = await import("node:path");

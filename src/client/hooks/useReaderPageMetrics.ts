@@ -36,6 +36,14 @@ type Deps = {
   captureDbScope: () => DbScope;
 };
 
+// Sin ancla que localizar, una repaginación conserva la fracción leída y no
+// el índice: la página 212 de 213 no es la 212 de 573 (con eso se guardó un
+// 37 % encima de la última página).
+export function samePlaceAfterRepaginate(page: number, prevTotal: number, total: number): number {
+  if (!(prevTotal > 1) || !(total > 1) || prevTotal === total) return page;
+  return Math.round((Math.min(page, prevTotal - 1) / (prevTotal - 1)) * (total - 1));
+}
+
 export function useReaderPageMetrics(deps: Deps): void {
   const {
     pageMetrics,
@@ -61,21 +69,23 @@ export function useReaderPageMetrics(deps: Deps): void {
       const container = containerRef.current;
       if (!container) return;
       const total = totalPages(container.scrollWidth, metrics);
+      const prevTotal = pageCountRef.current;
       pageCountRef.current = total;
       setPageCount(total);
       const pending = pendingPageRef.current;
       pendingPageRef.current = null;
-      let next = pageRef.current;
+      let next: number;
       let intent = false;
+      let restoredAnchor: { text: string; offset: number } | null = null;
       if (pending) {
         intent = true;
         const flash = pending.flash ?? true;
         if (pending.snippet) next = pageForText(container, pending.snippet, metrics, "snippet", flash) ?? 0;
         else if (pending.fragment) next = pageForFragment(container, pending.fragment, metrics) ?? 0;
         else if (pending.anchor) {
-          next =
-            pageForAnchor(container, pending.anchor, metrics, pending.anchorOffset, flash) ??
-            (pending.ratio != null ? Math.round(pending.ratio * (total - 1)) : 0);
+          const found = pageForAnchor(container, pending.anchor, metrics, pending.anchorOffset, flash);
+          if (found != null) restoredAnchor = { text: pending.anchor, offset: pending.anchorOffset ?? 0 };
+          next = found ?? (pending.ratio != null ? Math.round(pending.ratio * (total - 1)) : 0);
         } else if (pending.at === "end") next = total - 1;
         else if (pending.ratio != null) next = Math.round(pending.ratio * (total - 1));
         else next = 0;
@@ -84,9 +94,22 @@ export function useReaderPageMetrics(deps: Deps): void {
         // el alto) no devuelve el lector a la página donde EMPIEZA el bloque.
         const tracked = pageAnchorOffsetRef?.current;
         const offset = tracked && tracked.text === pageAnchorRef.current ? tracked.offset : undefined;
-        next = pageForAnchor(container, pageAnchorRef.current, metrics, offset) ?? pageRef.current;
+        next =
+          pageForAnchor(container, pageAnchorRef.current, metrics, offset) ??
+          samePlaceAfterRepaginate(pageRef.current, prevTotal, total);
+      } else {
+        next = samePlaceAfterRepaginate(pageRef.current, prevTotal, total);
       }
       setPageIdx(Math.min(next, total - 1), intent);
+      // Restaurar por ancla deja rastreada el ancla guardada, no la que
+      // empieza la página donde se aterrizó: el primer recuento llega a
+      // veces con el visor aún sin asentar (609 px y luego 603) y la página
+      // de ese momento no es la buena. Con el ancla guardada, el remedido
+      // siguiente vuelve al punto leído (antes reabría una página antes).
+      if (restoredAnchor) {
+        pageAnchorRef.current = restoredAnchor.text;
+        if (pageAnchorOffsetRef) pageAnchorOffsetRef.current = restoredAnchor;
+      }
       if (pending) {
         const pos = capturePosition();
         if (pos) void saveBookPosition(pos, captureDbScope());

@@ -14,6 +14,8 @@ artifacts/
 !/fixtures/minimal.epub
 # Libro largo sintético para la prueba de posición (scripts/make-scroll-fixture.mjs)
 !/fixtures/scroll.epub
+# Encabezado colgado al pie de sección (scripts/make-hanging-fixture.mjs)
+!/fixtures/hanging.epub
 
 .DS_Store
 catalog-seed/

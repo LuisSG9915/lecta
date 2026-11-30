@@ -523,10 +523,14 @@ export function ReaderContent(props: ReaderContentProps) {
     aria-busy={state === "opening"}
     aria-label="Contenido de la sección"
   />
+  {/* En páginas la tarjeta de cierre va superpuesta dentro del visor: en el
+      flujo achicaba el visor, repaginaba y la tarjeta se ocultaba (bucle). */}
+  {settings.layout === "pages" && chapterEndCard ? (
+    <div className="page-end-card">{chapterEndCard}</div>
+  ) : null}
   </div>
   {settings.layout === "pages" ? (
     <>
-      {chapterEndCard}
     <div className="page-nav" role="group" aria-label="Progreso de lectura">
       <span className="page-nav-count meta" aria-live="polite">
         {pageCount
