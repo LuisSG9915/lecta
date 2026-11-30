@@ -274,6 +274,52 @@ describe("CommunityShelf", () => {
     expect(host.querySelector(".sheet-scrim")).toBeNull();
   });
 
+  it("no pide guías ni léxico hasta que la sección se acerca a la pantalla", async () => {
+    let notify: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+          notify = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const fetchGuide = vi.fn(async () => guideFor("g1"));
+    const lookupForms = vi.fn(async (forms: string[]) =>
+      Object.fromEntries(forms.map((form) => [form, [entry(form)]])),
+    );
+    try {
+      await act(async () => {
+        root.render(
+          h(CommunityShelf, {
+            fetchBooks: async () => okBooks([book("g1")]),
+            fetchGuide,
+            loadInputs: async () => coverageInputs(),
+            lookupForms,
+          }),
+        );
+        await flush(40);
+      });
+      expect(titles()).toHaveLength(1);
+      expect(fetchGuide).not.toHaveBeenCalled();
+      expect(lookupForms).not.toHaveBeenCalled();
+
+      await act(async () => {
+        notify!([{ isIntersecting: true }]);
+        await flush(40);
+      });
+      await act(async () => {
+        await flush(40);
+      });
+      expect(fetchGuide).toHaveBeenCalledWith("g1", expect.anything());
+      expect(lookupForms).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("«Ver todos» abre la cuadrícula y vuelve al riel", async () => {
     const books = Array.from({ length: 13 }, (_, i) =>
       book(`b${i}`, { title: `Guía ${i}` }),

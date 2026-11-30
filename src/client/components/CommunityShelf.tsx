@@ -127,12 +127,32 @@ export default function CommunityShelf({
   const [shareBookSel, setShareBookSel] = useState<ShelfItem | null>(null);
   const [shareGenre, setShareGenre] = useState("");
   const [sharing, setSharing] = useState(false);
+  // Las guías y su cobertura consultan el léxico (miles de formas por
+  // guía): se piden solo cuando la sección se acerca a la pantalla. Explora
+  // queda varias pantallas bajo la estantería y casi nunca se alcanza.
+  const sectionRef = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
   const attemptedGuideRef = useRef(new Set<string>());
   const attemptedCoverageRef = useRef(new Set<string>());
   const inputsLoaderRef = useRef<{
     load: NonNullable<Props["loadInputs"]>;
     loader: ReturnType<typeof createCoverageInputsLoader>;
   } | null>(null);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (near || !node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near]);
 
   useEffect(() => {
     let cancelled = false;
@@ -249,7 +269,7 @@ export default function CommunityShelf({
   // desplegada) y solo si no hay saveData. La guía se cachea en sesión
   // con la misma llave que usa el modo papel — es el mismo contrato A1.
   useEffect(() => {
-    if (!visible.length) return;
+    if (!near || !visible.length) return;
     const connection = (
       navigator as Navigator & { connection?: { saveData?: boolean } }
     ).connection;
@@ -287,11 +307,12 @@ export default function CommunityShelf({
     return () => {
       cancelled = true;
     };
-  }, [visible, fetchGuide]);
+  }, [near, visible, fetchGuide]);
 
   // Cobertura por guía: formas únicas del índice de capítulos contra el
   // léxico del idioma de la guía, con el mismo perfil que el catálogo.
   useEffect(() => {
+    if (!near) return;
     const targets = visible.filter((book) => guides[book.hash]);
     if (!targets.length) return;
     const connection = (
@@ -330,7 +351,7 @@ export default function CommunityShelf({
     return () => {
       cancelled = true;
     };
-  }, [visible, guides, getInputsLoader, lookupForms]);
+  }, [near, visible, guides, getInputsLoader, lookupForms]);
 
   const attach = async (book: CommunityBook) => {
     setAttaching(book.hash);
@@ -398,7 +419,11 @@ export default function CommunityShelf({
   };
 
   return (
-    <section className="shelf-community" aria-label="Guías de la comunidad">
+    <section
+      ref={sectionRef}
+      className="shelf-community"
+      aria-label="Guías de la comunidad"
+    >
       <h2 className="shelf-community-title">Comunidad</h2>
       <p className="meta shelf-community-hint">
         Guías de vocabulario que otros lectores compartieron — ayuda para
