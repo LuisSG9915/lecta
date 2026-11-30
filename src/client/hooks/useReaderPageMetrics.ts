@@ -1,9 +1,10 @@
 // Recuento de páginas y resolución del destino pendiente cuando cambian las
 // métricas de paginación. Extraído de Reader.tsx (B7).
 import { useEffect } from "react";
-import { totalPages, pageForText, pageForFragment } from "../lib/pagination";
+import { totalPages, pageForText, pageForFragment, pageForAnchor } from "../lib/pagination";
 import type { PageLayout } from "../lib/pagination";
 import type { SavedBookPosition } from "../lib/idb";
+import type { PageAnchorOffset } from "./useReaderAnchoring";
 import type { DbScope } from "../lib/idb";
 import { saveBookPosition } from "../lib/idb";
 
@@ -13,6 +14,7 @@ type PendingPage = {
   snippet?: string;
   fragment?: string;
   anchor?: string;
+  anchorOffset?: number;
   at?: "end";
   ratio?: number;
   flash?: boolean;
@@ -25,6 +27,8 @@ type Deps = {
   pageCountRef: Ref<number>;
   pendingPageRef: Ref<PendingPage>;
   pageAnchorRef: Ref<string | null>;
+  // Fracción del bloque del ancla rastreada (emparejada por texto).
+  pageAnchorOffsetRef?: Ref<PageAnchorOffset>;
   pageRef: Ref<number>;
   setPageCount: (n: number) => void;
   setPageIdx: (next: number, intent?: boolean) => void;
@@ -40,6 +44,7 @@ export function useReaderPageMetrics(deps: Deps): void {
     pageCountRef,
     pendingPageRef,
     pageAnchorRef,
+    pageAnchorOffsetRef,
     pageRef,
     setPageCount,
     setPageIdx,
@@ -69,13 +74,17 @@ export function useReaderPageMetrics(deps: Deps): void {
         else if (pending.fragment) next = pageForFragment(container, pending.fragment, metrics) ?? 0;
         else if (pending.anchor) {
           next =
-            pageForText(container, pending.anchor, metrics, "anchor", flash) ??
+            pageForAnchor(container, pending.anchor, metrics, pending.anchorOffset, flash) ??
             (pending.ratio != null ? Math.round(pending.ratio * (total - 1)) : 0);
         } else if (pending.at === "end") next = total - 1;
         else if (pending.ratio != null) next = Math.round(pending.ratio * (total - 1));
         else next = 0;
       } else if (pageAnchorRef.current) {
-        next = pageForText(container, pageAnchorRef.current, metrics, "anchor", false) ?? pageRef.current;
+        // Con la fracción: un remedido (fuentes, ventana, avisos que cambian
+        // el alto) no devuelve el lector a la página donde EMPIEZA el bloque.
+        const tracked = pageAnchorOffsetRef?.current;
+        const offset = tracked && tracked.text === pageAnchorRef.current ? tracked.offset : undefined;
+        next = pageForAnchor(container, pageAnchorRef.current, metrics, offset) ?? pageRef.current;
       }
       setPageIdx(Math.min(next, total - 1), intent);
       if (pending) {
@@ -90,5 +99,5 @@ export function useReaderPageMetrics(deps: Deps): void {
       if (document.hidden) window.clearTimeout(handle);
       else cancelAnimationFrame(handle);
     };
-  }, [pageMetrics, setPageIdx, capturePosition, layoutRef, containerRef, pageCountRef, pendingPageRef, pageAnchorRef, pageRef, setPageCount, captureDbScope]);
+  }, [pageMetrics, setPageIdx, capturePosition, layoutRef, containerRef, pageCountRef, pendingPageRef, pageAnchorRef, pageAnchorOffsetRef, pageRef, setPageCount, captureDbScope]);
 }

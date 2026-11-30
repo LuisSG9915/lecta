@@ -519,6 +519,34 @@ export function targetAt(
   return covering[0].target;
 }
 
+// Umbral del «encabezado colgado»: un destino cuyo ancla está más abajo
+// que esta fracción de su sección solo asoma al final de ella.
+export const TAIL_FRAGMENT_THRESHOLD = 0.7;
+
+// Capítulo que se cierra al llegar al final de la sección. Hay EPUB que
+// ponen el encabezado del capítulo siguiente al final del archivo del
+// anterior (Alma vasca: «XVIII» cierra la sección del XVII y su texto
+// está en la siguiente). Al bajar al pie, el fragmento activo es ese
+// encabezado y la tarjeta decía «Cerraste XVIII». Si el destino tiene
+// fragmento en esta sección y su ancla está en el tramo final
+// (`fraction`, 0–1, medida en el DOM), lo que se cierra es el destino
+// anterior del índice. Sin medición o sin anterior, el mismo destino.
+export function closedChapterTarget(
+  catalog: ChapterCatalog | null,
+  target: ChapterTarget | null,
+  sectionIndex: number,
+  fraction: number | null,
+  threshold = TAIL_FRAGMENT_THRESHOLD,
+): ChapterTarget | null {
+  if (!catalog || !target || !target.fragment) return target;
+  if (target.sectionIndex !== sectionIndex) return target;
+  if (fraction == null || !(fraction > threshold)) return target;
+  const index = catalog.targets.findIndex((t) => t.id === target.id);
+  if (index <= 0) return target;
+  const previous = catalog.targets[index - 1];
+  return previous.sectionIndex <= sectionIndex ? previous : target;
+}
+
 // ¿El lector llegó al final del rango? Está en su última sección con
 // la vista casi completa (0.98: en desplazamiento el tope real puede
 // no llegar a 1.0) o ya la dejó atrás. No distingue cómo llegó ahí —

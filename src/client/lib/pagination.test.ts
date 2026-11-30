@@ -4,11 +4,14 @@ import {
   anchorAtPage,
   buildFragmentPageMap,
   columnOfOffset,
+  fragmentFraction,
   pageAdvance,
+  pageForAnchor,
   pageForFragment,
   pageForText,
   pageLayout,
   pageOfElement,
+  pageTopAnchor,
   totalPages,
   type PageLayout,
 } from "./pagination";
@@ -89,6 +92,72 @@ describe("anchorAtPage", () => {
     const container = containerWith(block("solo uno", 0));
     expect(anchorAtPage(container, { numCols: 2, colW: 676, gap: GAP, boxW: 1400 }, 3))
       .toBeNull();
+  });
+});
+
+// Bloque partido en columnas: un rectángulo por columna (jsdom no maqueta).
+function splitBlock(text: string, parts: Array<{ left: number; height: number }>) {
+  const el = block(text, parts[0].left);
+  Object.defineProperty(el, "getClientRects", {
+    value: () => parts.map((p) => ({ left: p.left, height: p.height, width: 600 })),
+  });
+  return el;
+}
+
+describe("pageTopAnchor y pageForAnchor (párrafo que cruza de página)", () => {
+  // Una columna por página: la página 1 empieza en x = 648.
+  const one: PageLayout = { numCols: 1, colW: 600, gap: GAP, boxW: 600 };
+  const longBlock = () =>
+    splitBlock("Párrafo largo que empieza en la página uno y sigue", [
+      { left: 0, height: 300 },
+      { left: 648, height: 100 },
+    ]);
+
+  it("la página que empieza a mitad de párrafo ancla ese párrafo con su fracción", () => {
+    const container = containerWith(longBlock(), block("Siguiente párrafo de la página dos", 648));
+    // Antes devolvía «Siguiente párrafo…»: se saltaba el párrafo que venía
+    // de la página anterior.
+    expect(pageTopAnchor(container, one, 1)).toEqual({
+      text: "Párrafo largo que empieza en la página uno y sigue",
+      offset: 0.75,
+    });
+    expect(anchorAtPage(container, one, 1)).toBe(
+      "Párrafo largo que empieza en la página uno y sigue",
+    );
+    expect(pageTopAnchor(container, one, 0)?.offset).toBe(0);
+  });
+
+  it("restaura la página del punto leído dentro del bloque", () => {
+    const container = containerWith(longBlock());
+    const anchor = "Párrafo largo que empieza";
+    expect(pageForAnchor(container, anchor, one)).toBe(0);
+    expect(pageForAnchor(container, anchor, one, 0.5)).toBe(0);
+    // La fracción justo en el borde de la columna pertenece a la siguiente.
+    expect(pageForAnchor(container, anchor, one, 0.75)).toBe(1);
+    expect(pageForAnchor(container, anchor, one, 0.9)).toBe(1);
+    expect(pageForAnchor(container, "no está", one, 0.5)).toBeNull();
+  });
+});
+
+describe("fragmentFraction", () => {
+  const rect = (top: number, height: number) => () => ({ top, height, left: 0, width: 600 }) as DOMRect;
+
+  it("en scroll mide por altura dónde cae el ancla del fragmento", () => {
+    const heading = document.createElement("h2");
+    heading.setAttribute("data-frag-id", "x18");
+    heading.getBoundingClientRect = rect(1900, 40);
+    const container = containerWith(block("Texto del XVII", 0), heading);
+    container.getBoundingClientRect = rect(100, 2000);
+    expect(fragmentFraction(container, "x18", null)).toBeCloseTo(0.9);
+    expect(fragmentFraction(container, "nada", null)).toBeNull();
+  });
+
+  it("en páginas mide por columna", () => {
+    const heading = block("XVIII", 648 * 3);
+    heading.setAttribute("data-frag-id", "x18");
+    const container = containerWith(block("Texto", 0), heading);
+    Object.defineProperty(container, "scrollWidth", { value: 648 * 4 - 48 });
+    expect(fragmentFraction(container, "x18", { numCols: 1, colW: 600, gap: GAP, boxW: 600 })).toBe(1);
   });
 });
 

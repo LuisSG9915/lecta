@@ -20,11 +20,11 @@ import type { BookMeta } from "../lib/cover";
 import { normalizeSearchText } from "../lib/search-text";
 import type { CatalogBook } from "../lib/catalog";
 import {
-  affinityBadgeLabel,
-  affinityTierOf,
+  coverageAffinity,
   coverageIsReliable,
+  COVERAGE_ESTIMATE_LABEL,
   COVERAGE_UNMEASURED_LABEL,
-  type BookCoverage,
+  type RatedCoverage,
 } from "../lib/coverage-display";
 import { playCompanionSound } from "../lib/companion-audio";
 import { catMotionReduced } from "../lib/cat-motion";
@@ -41,11 +41,14 @@ import { dayKeyOf } from "../lib/reading-activity";
 import { loadDailyTip, type TipAction, type TipOutcome } from "../lib/tips";
 import { trackReadingEvent } from "../lib/reading-events";
 import {
-  applyStrategyPreset,
+  applyReadingPreset,
   loadActivityHidden,
   loadReaderSettings,
+  READING_MODE_LABELS,
+  readingModeLabel,
+  readingModeView,
   saveReaderSettings,
-  type StrategyPreset,
+  type ReadingPreset,
 } from "../lib/settings";
 import { BOOK_GENRES } from "../../shared/book-genres";
 import { levelProgress } from "../lib/gamification";
@@ -58,6 +61,22 @@ import BookCover from "./BookCover";
 // primera visita a la pestaña parpadee. El contexto vive en
 // explore-context.ts para que CommunityShelf no arrastre esto.
 const ExploreShelf = lazy(() => import("./ExploreShelf"));
+
+// Mensaje cuando un filtro de la estantería no deja ningún libro.
+const SHELF_FILTER_EMPTY = {
+  reading: "No tienes ningún libro a medio leer.",
+  unread: "No tienes libros por empezar.",
+  finished: "Aún no terminaste ningún libro.",
+  articles: "No tienes artículos guardados.",
+} as const;
+
+// Modos visuales que la tarjeta ofrece, los mismos del dock del lector.
+// Escucha arranca la voz: en la estantería es «Continuar escuchando».
+const HERO_READING_MODES: Exclude<ReadingPreset, "custom">[] = [
+  "clean",
+  "adhd",
+  "guided",
+];
 const DiscoverRail = lazy(() => import("./DiscoverRail"));
 // «Más clásicos»: la búsqueda en el índice propio de Gutenberg carga
 // diferida — solo la pestaña «Libros gratuitos» la usa.
@@ -140,6 +159,8 @@ export type ShelfProps = {
   onOpen?: (book: ShelfItem) => void;
   /** «Continuar escuchando»: abre el libro y retoma el audio donde se dejó. */
   onResumeAudio?: (book: ShelfItem) => void;
+  /** «Preparar el capítulo»: abre el libro y su hoja «Antes de leer». */
+  onPrepareChapter?: (book: ShelfItem) => void;
   onRemove?: (hash: string) => void;
   onAdd?: (file: File) => void;
   onLibraryChange?: () => void;
@@ -263,6 +284,7 @@ export default function Shelf({
   onBooksChange,
   onOpen = () => {},
   onResumeAudio,
+  onPrepareChapter,
   onRemove = () => {},
   onAdd = () => {},
   onLibraryChange = () => {},
@@ -542,7 +564,7 @@ export default function Shelf({
   // falten se analizan de uno en uno y solo con red — nunca compite
   // con abrir un libro.
   const [bookCoverages, setBookCoverages] = useState<
-    Map<string, BookCoverage>
+    Map<string, RatedCoverage>
   >(new Map());
   useEffect(() => {
     const connection = (
@@ -593,7 +615,7 @@ export default function Shelf({
         );
         setBookCoverages((prev) => {
           const next = new Map(prev);
-          next.set(target.hash, coverage);
+          next.set(target.hash, { ...coverage, confidence: inputs.confidence });
           return next;
         });
       }
@@ -773,7 +795,8 @@ export default function Shelf({
     return () => clearTimeout(timer);
   }, []);
 
-  const [heroStrategy, setHeroStrategy] = useState<StrategyPreset | null>(null);
+  // Sube al elegir un modo en la tarjeta: relee los ajustes guardados.
+  const [heroModeVersion, setHeroModeVersion] = useState(0);
   const [catPetQuote, setCatPetQuote] = useState<string | null>(null);
   type ShelfFilter = "all" | "reading" | "unread" | "finished" | "articles";
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>("all");
@@ -792,24 +815,19 @@ export default function Shelf({
   const [catalogQuery, setCatalogQuery] = useState("");
   const [sortBy, setSortBy] = useState<ShelfSortBy>("recent");
 
-  const activeStrategy: StrategyPreset = useMemo(() => {
-    if (heroStrategy) return heroStrategy;
-    if (!current) return "focus";
-    const s = loadReaderSettings(current.hash);
-    return s.strategyPreset ?? "focus";
-  }, [heroStrategy, current]);
-
-  const activeModeLabel = useMemo(() => {
-    if (activeStrategy === "focus") return "Modo Enfoque";
-    if (activeStrategy === "lexical") return "Modo Léxico";
-    if (activeStrategy === "audio") return "Modo Audio";
-    if (activeStrategy === "immersive") return "Lectura Inmersiva";
-    if (!current) return "Modo Estándar";
+  // Modo de lectura del libro de la tarjeta, con los mismos nombres y
+  // ajustes que el dock del lector: el que está activo de verdad (Papel
+  // si no se eligió otro), nunca uno supuesto.
+  const heroMode = useMemo(() => {
+    if (!current) return null;
+    // heroModeVersion obliga a releer tras elegir un modo aquí.
+    void heroModeVersion;
     const settings = loadReaderSettings(current.hash);
-    if (settings.focusMode === "ruler") return "Regla de Foco";
-    if (settings.focusMode === "syntactic") return "Líneas Sintácticas";
-    return "Modo Estándar";
-  }, [activeStrategy, current]);
+    return {
+      active: readingModeView(settings).active,
+      label: readingModeLabel(settings),
+    };
+  }, [heroModeVersion, current]);
 
   const filteredLibrary = useMemo(() => {
     let result = library;
@@ -942,6 +960,9 @@ export default function Shelf({
 
   const heroPosition = current ? positionByHash.get(current.hash) : undefined;
   const heroCoverage = current ? bookCoverages.get(current.hash) : undefined;
+  const heroAffinity = heroCoverage
+    ? coverageAffinity(heroCoverage.percent, heroCoverage.confidence)
+    : null;
 
   const isFirstTimeReader =
     library.length === 0 ||
@@ -1209,7 +1230,7 @@ export default function Shelf({
                       {heroCoverage ? (
                         coverageIsReliable(heroCoverage) ? (
                           <span
-                            className={`shelf-affinity-badge shelf-affinity-badge--${affinityTierOf(heroCoverage.percent)}`}
+                            className={`shelf-affinity-badge${heroAffinity ? ` shelf-affinity-badge--${heroAffinity.tier}` : ""}`}
                             title={`Afinidad léxica: ${heroCoverage.percent}%${
                               heroCoverage.reencuentrosCount
                                 ? ` · Repite ${heroCoverage.reencuentrosCount} de tu Herbario`
@@ -1293,25 +1314,20 @@ export default function Shelf({
 
                   {/* Selector Rápido de Estrategia en la Tarjeta */}
                   <div className="shelf-strategy-selector shelf-hero-strategies" role="group" aria-label="Estrategia para entrar hoy">
-                    {[
-                      { id: "focus", label: "Enfoque Profundo" },
-                      { id: "lexical", label: "Explorador Léxico" },
-                      { id: "audio", label: "Audio-Lectura" },
-                      { id: "immersive", label: "Lectura Limpia" },
-                    ].map((strat) => (
+                    {HERO_READING_MODES.map((mode) => (
                       <button
-                        key={strat.id}
+                        key={mode}
                         type="button"
-                        className={`shelf-strategy-pill${activeStrategy === strat.id ? " shelf-strategy-pill--active" : ""}`}
-                        aria-pressed={activeStrategy === strat.id}
+                        className={`shelf-strategy-pill${heroMode?.active === mode ? " shelf-strategy-pill--active" : ""}`}
+                        aria-pressed={heroMode?.active === mode}
                         onClick={() => {
                           triggerHaptic(8);
-                          setHeroStrategy(strat.id as StrategyPreset);
                           const curSettings = loadReaderSettings(current.hash);
-                          saveReaderSettings(applyStrategyPreset(strat.id as StrategyPreset, curSettings), current.hash);
+                          saveReaderSettings(applyReadingPreset(curSettings, mode), current.hash);
+                          setHeroModeVersion((v) => v + 1);
                         }}
                       >
-                        {strat.label}
+                        {READING_MODE_LABELS[mode]}
                       </button>
                     ))}
                   </div>
@@ -1325,7 +1341,7 @@ export default function Shelf({
                         handleBookClick(current);
                       }}
                     >
-                      Continuar leyendo · {activeModeLabel}
+                      Continuar leyendo{heroMode ? ` · ${heroMode.label}` : ""}
                     </button>
                     {listenLanding && onResumeAudio ? (
                       <button
@@ -1348,11 +1364,11 @@ export default function Shelf({
                       className="btn btn--quiet btn--pre-train"
                       onClick={() => {
                         triggerHaptic(10);
-                        if (onOpenPractice) onOpenPractice();
+                        if (onPrepareChapter && !current.paperOnly) onPrepareChapter(current);
                         else handleBookClick(current);
                       }}
                     >
-                      Pre-entrenar 3 palabras del capítulo
+                      Preparar el capítulo
                     </button>
                     {(wordCounts.get(current.hash) ?? 0) > 0 ? (
                       <span className="meta">
@@ -1603,6 +1619,10 @@ export default function Shelf({
               <p className="shelf-empty-search">
                 No se encontraron libros que coincidan con «{searchQuery}».
               </p>
+            ) : filteredLibrary.length === 0 && effectiveFilter !== "all" ? (
+              <p className="shelf-empty-search">
+                {SHELF_FILTER_EMPTY[effectiveFilter]}
+              </p>
             ) : null}
 
             <ul className="shelf-row">
@@ -1612,6 +1632,9 @@ export default function Shelf({
                 const chapter = position ? position.sectionIndex : -1;
                 const isDownloading = downloadingHash === book.hash;
                 const cov = bookCoverages.get(book.hash);
+                const covAffinity = cov
+                  ? coverageAffinity(cov.percent, cov.confidence)
+                  : null;
                 return (
                   <li
                     key={book.hash}
@@ -1677,14 +1700,14 @@ export default function Shelf({
                       {cov ? (
                         coverageIsReliable(cov) ? (
                           <span
-                            className={`shelf-affinity-badge shelf-affinity-badge--${affinityTierOf(cov.percent)}`}
-                            title={`Afinidad léxica: ~${cov.percent}%${
+                            className={`shelf-affinity-badge${covAffinity ? ` shelf-affinity-badge--${covAffinity.tier}` : ""}`}
+                            title={`${covAffinity ? covAffinity.description : "Tu nivel aún se está midiendo: el porcentaje es aproximado"} · ~${cov.percent}%${
                               cov.reencuentrosCount
                                 ? ` · Repite ${cov.reencuentrosCount} de tu Herbario`
                                 : ""
                             }`}
                           >
-                            {affinityBadgeLabel(cov.percent)}
+                            {covAffinity ? covAffinity.label : COVERAGE_ESTIMATE_LABEL}
                           </span>
                         ) : (
                           <span
@@ -2132,6 +2155,7 @@ export default function Shelf({
                       onGet={onGetCatalogBook}
                       vocabVersion={vocabVersion}
                       query={freeQuery}
+                      libraryCoverages={bookCoverages}
                     />
                   </Suspense>
                   {/* Debajo del riel curado: los clásicos de Gutenberg

@@ -60,19 +60,84 @@ export function pageOfElement(el: HTMLElement, l: PageLayout): number {
   return pageOfColumn(columnOfOffset(el.offsetLeft, l), l);
 }
 
-// Texto del primer bloque de la página: el ancla que se guarda y con
-// la que se restaura tras cambios de fuente o tamaño de ventana.
+// Trozos del bloque en columnas: un párrafo que cruza de columna da un
+// rectángulo por columna. getClientRects incluye el translateX de la
+// página; restar el borde del contenedor (que lleva el mismo transform)
+// lo cancela. Sin rectángulos (jsdom, bloque oculto) cae a offsetLeft.
+function blockFragments(
+  el: HTMLElement,
+  container: HTMLElement,
+  l: PageLayout,
+): Array<{ col: number; h: number }> {
+  const rects = [...el.getClientRects()].filter((r) => r.height > 0 || r.width > 0);
+  if (!rects.length) return [{ col: columnOfOffset(el.offsetLeft, l), h: 1 }];
+  const left = container.getBoundingClientRect().left;
+  return rects.map((r) => ({ col: columnOfOffset(r.left - left, l), h: r.height }));
+}
+
+const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
+
+export type PageTopAnchor = { text: string; offset: number };
+
+// Bloque que contiene el inicio de la página y cuánto de él quedó en las
+// páginas anteriores (fracción 0–1, la misma idea que `anchorOffset` en
+// scroll). Sin la fracción, un párrafo que viene de la página anterior se
+// saltaba y el ancla caía en el siguiente.
+export function pageTopAnchor(
+  container: HTMLElement,
+  l: PageLayout,
+  page: number,
+): PageTopAnchor | null {
+  const first = firstColumnOfPage(page, l);
+  for (const el of blocks(container)) {
+    const parts = blockFragments(el, container, l);
+    if (parts[parts.length - 1].col < first) continue;
+    const text = normalizeBlockText(el.textContent ?? "").slice(0, 120);
+    if (!text) return null;
+    if (parts[0].col >= first) return { text, offset: 0 };
+    const total = parts.reduce((sum, p) => sum + p.h, 0);
+    const before = parts.filter((p) => p.col < first).reduce((sum, p) => sum + p.h, 0);
+    return { text, offset: total > 0 ? clamp01(before / total) : 0 };
+  }
+  return null;
+}
+
+// Texto del bloque con que arranca la página: el ancla que se guarda y
+// con la que se restaura tras cambios de fuente o tamaño de ventana.
 export function anchorAtPage(
   container: HTMLElement,
   l: PageLayout,
   page: number,
 ): string | null {
-  const first = firstColumnOfPage(page, l);
-  for (const el of blocks(container)) {
-    if (columnOfOffset(el.offsetLeft, l) >= first)
-      return normalizeBlockText(el.textContent ?? "").slice(0, 120) || null;
+  return pageTopAnchor(container, l, page)?.text ?? null;
+}
+
+// Página del punto `offset` (fracción leída) dentro del bloque del ancla:
+// recorre los trozos hasta que la altura acumulada pasa de la fracción.
+// Sin offset es la página donde empieza el bloque. null si no está.
+export function pageForAnchor(
+  container: HTMLElement,
+  anchor: string,
+  l: PageLayout,
+  offset?: number,
+  flashEl = false,
+): number | null {
+  const start = pageForText(container, anchor, l, "anchor", flashEl);
+  if (start === null || !offset || offset <= 0) return start;
+  const el = anchorBlock(container, anchor);
+  if (!el) return start;
+  const parts = blockFragments(el, container, l);
+  if (parts.length < 2) return start;
+  const total = parts.reduce((sum, p) => sum + p.h, 0);
+  const target = clamp01(offset) * total;
+  let acc = 0;
+  for (const part of parts) {
+    acc += part.h;
+    // 1 px de tolerancia: la fracción guardada en el borde exacto de una
+    // columna pertenece a la siguiente.
+    if (acc - target > 1) return pageOfColumn(part.col, l);
   }
-  return null;
+  return pageOfColumn(parts[parts.length - 1].col, l);
 }
 
 // Página donde aparece un ancla (inicio de bloque) o un fragmento
@@ -108,6 +173,17 @@ export function pageForText(
   return null;
 }
 
+function anchorBlock(container: HTMLElement, anchor: string): HTMLElement | null {
+  const needle = normalizeBlockText(anchor);
+  const piece = needle.slice(0, Math.min(40, needle.length));
+  if (!piece) return null;
+  for (const el of blocks(container)) {
+    const text = normalizeBlockText(el.textContent ?? "");
+    if (text && (text.startsWith(piece) || piece.startsWith(text))) return el;
+  }
+  return null;
+}
+
 // Página donde vive un fragmento (`#s2` del índice; el sanitizado lo
 // conserva como `data-frag-id`). Devuelve null si no está en la sección.
 export function pageForFragment(
@@ -122,6 +198,27 @@ export function pageForFragment(
   flash(el);
   const targetEl = (el.closest(BLOCK_SELECTOR) as HTMLElement) ?? el;
   return pageOfElement(targetEl, l);
+}
+
+// Dónde cae el ancla de un fragmento dentro de la sección (0–1): en scroll
+// por altura, en páginas por columna. null si el fragmento no está.
+export function fragmentFraction(
+  container: HTMLElement,
+  fragment: string,
+  l: PageLayout | null,
+): number | null {
+  const el = container.querySelector<HTMLElement>(
+    `[data-frag-id="${CSS.escape(fragment)}"]`,
+  );
+  if (!el) return null;
+  if (l) {
+    const cols = totalColumns(container.scrollWidth, l);
+    return cols > 1 ? columnOfOffset(el.offsetLeft, l) / (cols - 1) : 0;
+  }
+  const box = container.getBoundingClientRect();
+  const height = box.height || container.scrollHeight;
+  if (!(height > 0)) return null;
+  return clamp01((el.getBoundingClientRect().top - box.top) / height);
 }
 
 export type PageLike =

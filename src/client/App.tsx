@@ -334,6 +334,10 @@ export default function App() {
     snippet?: string;
     reason?: "quote";
   } | null>(null);
+  // «Preparar el capítulo» desde la Biblioteca: el lector abre «Antes de
+  // leer» del capítulo actual en cuanto queda listo (una vez por clave).
+  const prepRequestKeyRef = useRef(0);
+  const [prepRequest, setPrepRequest] = useState<{ hash: string; key: number } | null>(null);
   // Libro que se abre para mostrar una cita: su apertura no pregunta por
   // la posición de otro dispositivo (el aviso taparía la cita).
   const quoteJumpHashRef = useRef<string | null>(null);
@@ -478,6 +482,7 @@ export default function App() {
     openBookHashRef.current = null;
     setReaderInitialWord(undefined);
     setResumeRequest(null);
+    setPrepRequest(null);
     setPositionSync(null);
     setMessage("");
     const teardown = () => {
@@ -1774,6 +1779,7 @@ export default function App() {
     const stored = await getStoredBook(item.hash, scope).catch(() => undefined);
     if (!stored) {
       setResumeRequest(null);
+      setPrepRequest(null);
       setError("Este libro ya no está en este dispositivo.");
       void refreshLibrary();
       return;
@@ -1964,6 +1970,14 @@ export default function App() {
       });
     }
     openShelfItem(item);
+  };
+
+  // «Preparar el capítulo»: mismo flujo que «Continuar leyendo» con la
+  // intención de abrir la preparación del capítulo al quedar listo.
+  const prepareChapterFromShelf = (item: ShelfItem) => {
+    prepRequestKeyRef.current += 1;
+    setPrepRequest({ hash: item.hash, key: prepRequestKeyRef.current });
+    handleSelectBook(item);
   };
 
   // «Abrir en el libro» desde Citas y Hallazgos. Solo libros que abren en
@@ -2597,6 +2611,7 @@ export default function App() {
               resumeRequest={
                 resumeRequest?.hash === book.hash ? resumeRequest : null
               }
+              prepRequest={prepRequest?.hash === book.hash ? prepRequest : null}
               onArchiveArticle={book.localOnly ? () => void removeBook(book.hash) : undefined}
             />
           </Suspense>
@@ -2709,9 +2724,21 @@ export default function App() {
                     vocabCount={library.length}
                     dueReviewsCount={dueReviewsCount}
                     hasCalibrated={calibrationDone || Boolean(calibrationWords)}
-                    onOpen={openShelfItem}
-                    onResumeAudio={resumeAudioFromShelf}
-                    onSelect={handleSelectBook}
+                    // Las demás aperturas descartan una intención de preparar que
+                    // no llegó a montar el lector (sin archivo, papel, descarga fallida).
+                    onOpen={(item) => {
+                      setPrepRequest(null);
+                      openShelfItem(item);
+                    }}
+                    onResumeAudio={(item) => {
+                      setPrepRequest(null);
+                      resumeAudioFromShelf(item);
+                    }}
+                    onPrepareChapter={prepareChapterFromShelf}
+                    onSelect={(b, initialWord) => {
+                      setPrepRequest(null);
+                      handleSelectBook(b, initialWord);
+                    }}
                     onPaperBook={handlePaperBook}
                     onShareBook={handleShareBook}
                     communitySection={
@@ -2969,7 +2996,12 @@ export default function App() {
         </Suspense>
       ) : null}
       {positionPrompt ? (
-        <Dialog label="Otro dispositivo avanzó más" onClose={dismissPositionPrompt}>
+        <Dialog
+          label="Otro dispositivo avanzó más"
+          onClose={dismissPositionPrompt}
+          // Su capa de historial ya la pone pushOverlay (positionRelease).
+          closeOnBack={false}
+        >
           <div className="sheet-head">
             <strong className="sheet-title">Otro dispositivo avanzó más</strong>
             <button

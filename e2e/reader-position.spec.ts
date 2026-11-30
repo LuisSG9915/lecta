@@ -338,4 +338,122 @@ test.describe("Lecta — la última posición real del lector", () => {
       `tras el gesto de retroceso: antes ${before.offsetPx}px, después ${after.offsetPx}px`,
     ).toBeLessThanOrEqual(24);
   });
+  // Cambiar de modo a mitad de párrafo no puede mover el punto de lectura.
+  // Antes, de scroll a páginas caía en la página donde EMPIEZA el bloque
+  // (una página antes) y de páginas a scroll se saltaba el párrafo que venía
+  // de la página anterior: el ancla de páginas no llevaba fracción.
+  test("cambiar entre scroll y páginas conserva el párrafo y el punto dentro de él", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await disableServiceWorker(page);
+    await importScrollBook(page);
+
+    const setLayout = async (label: "Por páginas" | "Desplazamiento") => {
+      // En páginas la barra superior se oculta al leer: click por DOM.
+      await page
+        .getByRole("button", { name: "Apariencia y ayudas" })
+        .evaluate((el) => (el as HTMLElement).click());
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(page.locator('.reader[data-layout="pages"]')).toHaveCount(
+        label === "Por páginas" ? 1 : 0,
+      );
+      await page.waitForTimeout(800);
+    };
+
+    // Punto leído del bloque (fracción de su alto) visible en la página:
+    // se reparte la fracción sobre los trozos del bloque en columnas.
+    const pointVisibleInPage = (token: string, fraction: number) =>
+      page.evaluate(
+        ({ token, fraction }) => {
+          const el = [
+            ...document.querySelectorAll<HTMLElement>(".book-content p"),
+          ].find((node) => (node.textContent ?? "").trim().startsWith(token));
+          const viewport = document.querySelector<HTMLElement>(".page-viewport");
+          if (!el || !viewport) return { ok: false, why: "sin bloque o visor" };
+          const rects = [...el.getClientRects()].filter((r) => r.height > 0);
+          const total = rects.reduce((sum, r) => sum + r.height, 0);
+          let acc = 0;
+          const target = fraction * total;
+          const box = viewport.getBoundingClientRect();
+          for (const r of rects) {
+            acc += r.height;
+            if (acc >= target) {
+              const mid = r.left + r.width / 2;
+              return {
+                ok: mid >= box.left && mid <= box.right,
+                why: `trozo en x=${Math.round(mid)}, visor ${Math.round(box.left)}–${Math.round(box.right)}, ${rects.length} trozos`,
+              };
+            }
+          }
+          return { ok: false, why: "sin trozos" };
+        },
+        { token, fraction },
+      );
+
+    // Un párrafo que en páginas cruza de una página a otra, y la fracción
+    // de su alto donde cae el corte.
+    await setLayout("Por páginas");
+    const split = await page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>(".book-content")?.getBoundingClientRect();
+      for (const el of document.querySelectorAll<HTMLElement>(".book-content p")) {
+        const rects = [...el.getClientRects()].filter((r) => r.height > 0);
+        if (rects.length < 2 || !box) continue;
+        const total = rects.reduce((sum, r) => sum + r.height, 0);
+        return {
+          token: (el.textContent ?? "").trim().slice(0, 3),
+          breakAt: rects[0].height / total,
+        };
+      }
+      return null;
+    });
+    expect(split, "ningún párrafo cruza de página").not.toBeNull();
+
+    // Scroll → páginas: leer ese párrafo pasado el corte y volver a
+    // páginas. Antes aterrizaba en la página donde EMPIEZA el bloque, sin
+    // el punto leído.
+    await setLayout("Desplazamiento");
+    const readAt = Math.min(0.95, split!.breakAt + 0.15);
+    await page.evaluate(
+      ({ token, readAt }) => {
+        const el = [
+          ...document.querySelectorAll<HTMLElement>(".book-content p"),
+        ].find((node) => (node.textContent ?? "").trim().startsWith(token));
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        window.scrollTo(0, rect.top + window.scrollY + Math.round(rect.height * readAt));
+      },
+      { token: split!.token, readAt },
+    );
+    await page.waitForTimeout(1_500);
+    const before = await readViewTop(page);
+    expect(before.token).toBe(split!.token);
+    await setLayout("Por páginas");
+    const fraction = before.offsetPx / Math.max(1, before.heightPx);
+    const shown = await pointVisibleInPage(split!.token, fraction);
+    expect(shown.ok, `scroll → páginas: ${shown.why}`).toBe(true);
+
+    // Avanzar hasta una página que empiece a mitad de un párrafo (la que
+    // antes se saltaba al volver a scroll).
+    let stored = await storedRow(page);
+    for (let i = 0; i < 12 && !((stored?.anchorOffset ?? 0) > 0.05); i++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(700);
+      stored = await storedRow(page);
+    }
+    expect(stored?.anchorOffset ?? 0, "ninguna página empieza a mitad de párrafo").toBeGreaterThan(0.05);
+    const pageToken = (stored?.anchor ?? "").slice(0, 3);
+
+    // Páginas → scroll: arriba queda ese párrafo, con su fracción.
+    await setLayout("Desplazamiento");
+    await settle(page, 400, 6_000);
+    const after = await readViewTop(page);
+    expect(after.token, `páginas → scroll aterrizó en ${after.token} en vez de ${pageToken}`).toBe(pageToken);
+    const afterFraction = after.offsetPx / Math.max(1, after.heightPx);
+    expect(
+      Math.abs(afterFraction - (stored?.anchorOffset ?? 0)),
+      `fracción: páginas ${stored?.anchorOffset}, scroll ${afterFraction.toFixed(3)}`,
+    ).toBeLessThanOrEqual(0.08);
+  });
 });

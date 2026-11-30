@@ -167,9 +167,9 @@ describe("Zen HUD & Estrategias (B.1 & B.2)", () => {
   it("PRESET_LABELS cubre todas las estrategias de lectura", async () => {
     const { PRESET_LABELS } = await import("./Reader");
     expect(PRESET_LABELS.focus).toBe("Enfoque");
-    expect(PRESET_LABELS.lexical).toBe("Léxico");
-    expect(PRESET_LABELS.immersive).toBe("Inmersivo");
-    expect(PRESET_LABELS.audio).toBe("Audio");
+    expect(PRESET_LABELS.lexical).toBe("Cadencia");
+    expect(PRESET_LABELS.immersive).toBe("Papel");
+    expect(PRESET_LABELS.audio).toBe("Escucha");
     expect(PRESET_LABELS.custom).toBe("Ajustado");
   });
 

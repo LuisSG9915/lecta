@@ -59,7 +59,7 @@
           "file": "src/client/lib/coverage-display.ts",
           "line": 38,
           "window": 1,
-          "expect": "COVERAGE_FLUID_MIN = 94",
+          "expect": "COVERAGE_FLUID_MIN = 95",
           "why": "umbral único de lectura fluida"
         },
         {
@@ -81,7 +81,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/catalog.ts",
-          "line": 371,
+          "line": 455,
           "window": 3,
           "expect": "COVERAGE_FLUID_MIN",
           "why": "la insignia del catálogo usa el mismo umbral"
@@ -117,7 +117,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/settings.ts",
-          "line": 418,
+          "line": 377,
           "window": 15,
           "expect": "chapterPrimingMode: \"auto\"",
           "why": "la preparación está activa por defecto"
@@ -263,7 +263,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 3914,
+          "line": 3979,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
@@ -532,7 +532,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/settings.ts",
-          "line": 388,
+          "line": 349,
           "window": 10,
           "expect": "layout: \"scroll\"",
           "why": "valor por defecto del layout"
@@ -540,7 +540,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/settings.ts",
-          "line": 385,
+          "line": 346,
           "window": 10,
           "expect": "measure: 65",
           "why": "medida de línea por defecto"

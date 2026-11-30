@@ -3,6 +3,7 @@ import {
   buildChapterCatalog,
   chapterIdFor,
   chapterOrdinal,
+  closedChapterTarget,
   reachedRangeEnd,
   suggestedChapterTarget,
   targetAt,
@@ -10,6 +11,7 @@ import {
   type CalibrationTrack,
   type ChapterCatalog,
   type ChapterKind,
+  type ChapterTarget,
 } from "./chapters";
 import type { EpubBook, EpubTocItem } from "./epub";
 
@@ -684,5 +686,56 @@ describe("chapterOrdinal", () => {
     expect(chapterOrdinal(catalog, targets[0])).toBeNull();
     expect(chapterOrdinal(null, targets[2])).toBeNull();
     expect(chapterOrdinal(catalog, null)).toBeNull();
+  });
+});
+
+describe("closedChapterTarget (encabezado del capítulo siguiente al pie de la sección)", () => {
+  const t = (id: string, label: string, sectionIndex: number, fragment?: string): ChapterTarget => ({
+    id,
+    label,
+    href: id,
+    sectionIndex,
+    fragment,
+    depth: 0,
+    kind: "chapter",
+  });
+
+  it("misma sección: «XVIII» colgado al final cierra el XVII", () => {
+    const xvii = t("s5.xhtml", "XVII", 5);
+    const xviii = t("s5.xhtml#x18", "XVIII", 5, "x18");
+    const catalog: ChapterCatalog = {
+      targets: [xvii, xviii],
+      ranges: [
+        { target: xvii, startSection: 5, endSection: 6 },
+        { target: xviii, startSection: 5, endSection: 6 },
+      ],
+    };
+    // Al pie de la sección el fragmento activo es el encabezado colgado.
+    expect(targetAt(catalog.ranges, 5, "x18")).toBe(xviii);
+    expect(closedChapterTarget(catalog, xviii, 5, 0.96)).toBe(xvii);
+    // Un capítulo que empieza a mitad de la sección sí es el que se cierra.
+    expect(closedChapterTarget(catalog, xviii, 5, 0.4)).toBe(xviii);
+    expect(closedChapterTarget(catalog, xviii, 5, null)).toBe(xviii);
+    expect(closedChapterTarget(catalog, xvii, 5, 0.96)).toBe(xvii);
+  });
+
+  it("única entrada de la sección: el XVII empezó en la anterior", () => {
+    const xvii = t("s4.xhtml", "XVII", 4);
+    const xviii = t("s5.xhtml#x18", "XVIII", 5, "x18");
+    const xix = t("s6.xhtml", "XIX", 6);
+    const catalog: ChapterCatalog = {
+      targets: [xvii, xviii, xix],
+      ranges: [
+        { target: xvii, startSection: 4, endSection: 5 },
+        { target: xviii, startSection: 5, endSection: 6 },
+        { target: xix, startSection: 6, endSection: 7 },
+      ],
+    };
+    expect(targetAt(catalog.ranges, 5)).toBe(xviii);
+    expect(closedChapterTarget(catalog, xviii, 5, 0.9)).toBe(xvii);
+    // Fuera de su sección o sin anterior, no se toca.
+    expect(closedChapterTarget(catalog, xviii, 6, 0.9)).toBe(xviii);
+    const solo: ChapterCatalog = { targets: [xviii], ranges: [] };
+    expect(closedChapterTarget(solo, xviii, 5, 0.9)).toBe(xviii);
   });
 });

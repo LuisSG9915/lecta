@@ -359,9 +359,9 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
         priority: true,
       }),
     );
-    expect(onNotice).toHaveBeenCalledWith("Fijada con prioridad en tu Herbario.");
+    expect(onNotice).toHaveBeenCalledWith("Guardada en tu Herbario.");
     expect(host.querySelector(".word-panel-notice-toast")?.textContent).toContain(
-      "Fijada con prioridad en tu Herbario.",
+      "Guardada en tu Herbario.",
     );
 
     const { scheduleReadingSyncPush } = await import("../lib/reading-sync");

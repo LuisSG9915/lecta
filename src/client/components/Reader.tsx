@@ -95,6 +95,8 @@ import {
   applyReadingPreset,
   applyPatchToAllReaderSettings,
   resolveSettingsPatch,
+  READING_MODE_LABELS,
+  readingModeView,
   muteBookForPriming,
   disablePrimingGlobally,
   type ReaderSettings,
@@ -110,8 +112,10 @@ import {
   pageLayout,
   pageAdvance,
   anchorAtPage,
+  pageTopAnchor,
   pageOfElement,
   buildFragmentPageMap,
+  fragmentFraction,
   type PageLayout,
 } from "../lib/pagination";
 import { pushOverlay, type OverlayHandle } from "../lib/history";
@@ -219,6 +223,7 @@ import { useReaderQuoteOverlay } from "../hooks/useReaderQuoteOverlay";
 import { useReaderVisibility } from "../hooks/useReaderVisibility";
 import { useReaderAppBadge } from "../hooks/useReaderAppBadge";
 import { useReaderInitialWord } from "../hooks/useReaderInitialWord";
+import { useReaderPrepIntent } from "../hooks/useReaderPrepIntent";
 import { useReaderReducedMotion } from "../hooks/useReaderReducedMotion";
 import { useReaderScrollRestoration } from "../hooks/useReaderScrollRestoration";
 import { useReaderCapturePositionRef } from "../hooks/useReaderCapturePositionRef";
@@ -258,6 +263,7 @@ import {
   suggestedChapterTarget,
   trackCalibrationOffer,
   targetAt,
+  closedChapterTarget,
   chapterIdFor,
   chapterOrdinal,
   type ChapterCatalog,
@@ -336,6 +342,9 @@ type ReaderProps = {
     snippet?: string;
     reason?: "quote";
   } | null;
+  // «Preparar el capítulo» desde la Biblioteca: al quedar listo, abre
+  // «Antes de leer» del capítulo actual una vez por `key`.
+  prepRequest?: { key: number } | null;
   // El cierre del libro lo decide quien monta el lector (App), y «atrás»
   // del navegador cierra sin pasar por `onBack`. Este hueco deja que el
   // cierre guarde la posición *antes* de desmontar y sincronizar: si el
@@ -409,15 +418,13 @@ export const recordDominated = (words: SavedWord[], lang: string, scope?: DbScop
         );
   })().catch(() => undefined);
 
+// Vocabulario del dock: los valores heredados caen en su modo
+// (immersive → Papel, focus → Enfoque, lexical → Cadencia).
 export const PRESET_LABELS: Record<ReadingStrategyPreset, string> = {
-  clean: "Papel",
-  adhd: "Enfoque",
-  guided: "Cadencia",
-  focus: "Enfoque",
-  lexical: "Léxico",
-  immersive: "Inmersivo",
-  audio: "Audio",
-  custom: "Ajustado",
+  ...READING_MODE_LABELS,
+  focus: READING_MODE_LABELS.adhd,
+  lexical: READING_MODE_LABELS.guided,
+  immersive: READING_MODE_LABELS.clean,
 };
 
 
@@ -440,6 +447,7 @@ export default function Reader({
   readerInitialWord,
   positionSyncVersion = 0,
   resumeRequest = null,
+  prepRequest = null,
   positionFlushRef, onArchiveArticle,
 }: ReaderProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -539,7 +547,7 @@ export default function Reader({
   // «terminó de pintar» se consulta al llegar el render, no al decidir).
   const stateRef = useRef<ReaderState>("idle");
   // Refs de anclaje centralizados en useReaderAnchoring (R1 PR-A).
-  const { pageAnchorRef, pendingPageRef } = useReaderAnchoring();
+  const { pageAnchorRef, pageAnchorOffsetRef, pendingPageRef } = useReaderAnchoring();
   // Intención del último salto — la preparación (T19) la consulta al
   // decidir qué interponer.
   const navIntentRef = useRef<NavIntent>("initial");
@@ -734,6 +742,12 @@ export default function Reader({
 
   // Palabra inicial (deep link) — extraída a useReaderInitialWord (B7).
   useReaderInitialWord({ readerInitialWord, state, setSelection });
+  useReaderPrepIntent({
+    requestKey: prepRequest?.key,
+    ready: state === "ready" && catalog !== null,
+    prepOpen: prep !== null,
+    openPrepManual,
+  });
 
   // La palabra consultada queda resaltada mientras su ficha está
   // abierta: el range del toque se registra con la Custom Highlight
@@ -992,6 +1006,32 @@ export default function Reader({
       .filter((f: string | undefined): f is string => Boolean(f));
     setFragmentPageMap(buildFragmentPageMap(containerRef.current, pageMetrics, fragments));
   }, [settings.layout, pageMetrics, currentSectionTargets]);
+
+  // Dónde cae el ancla de cada destino con fragmento de esta sección (0–1):
+  // la tarjeta de cierre la usa para no nombrar un encabezado colgado al pie
+  // (`closedChapterTarget`). Se mide tras pintar, una vez por sección/modo.
+  const [fragmentFractions, setFragmentFractions] = useState<{
+    sectionIndex: number;
+    byId: Map<string, number>;
+  } | null>(null);
+  useEffect(() => {
+    if (state !== "ready") return;
+    const withFragment = currentSectionTargets.filter((t: ChapterTarget) => Boolean(t.fragment));
+    if (!withFragment.length) return;
+    const raf = requestAnimationFrame(() => {
+      const container = containerRef.current;
+      if (!container) return;
+      const metrics = settings.layout === "pages" ? pageMetrics : null;
+      if (settings.layout === "pages" && !metrics) return;
+      const byId = new Map<string, number>();
+      for (const t of withFragment) {
+        const fraction = fragmentFraction(container, t.fragment!, metrics);
+        if (fraction != null) byId.set(t.id, fraction);
+      }
+      setFragmentFractions({ sectionIndex, byId });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [state, sectionIndex, settings.layout, pageMetrics, pageCount, currentSectionTargets]);
 
   const activeIntraContext = useMemo<IntraSectionContext>(() => {
     if (settings.layout === "pages") {
@@ -1554,9 +1594,12 @@ export default function Reader({
     if (layoutRef.current === "pages") {
       const metrics = metricsRef.current;
       ratio = currentRatioNow();
-      anchor = metrics
-        ? (anchorAtPage(container, metrics, pageRef.current) ?? undefined)
-        : undefined;
+      // Bloque con que arranca la página + cuánto de él quedó en páginas
+      // anteriores: sin la fracción, volver a scroll plantaba el inicio
+      // del párrafo (o el siguiente, si venía de la página anterior).
+      const top = metrics ? pageTopAnchor(container, metrics, pageRef.current) : null;
+      anchor = top?.text;
+      anchorOffset = top?.offset;
     } else {
       ratio = scrollRatioNow();
       // Texto del bloque visible + cuánto de él ya pasó por arriba: sin
@@ -1645,8 +1688,11 @@ export default function Reader({
     setSelButton(null);
     const metrics = metricsRef.current;
     const container = containerRef.current;
-    if (updateAnchor && metrics && container)
-      pageAnchorRef.current = anchorAtPage(container, metrics, clamped);
+    if (updateAnchor && metrics && container) {
+      const top = pageTopAnchor(container, metrics, clamped);
+      pageAnchorRef.current = top?.text ?? null;
+      pageAnchorOffsetRef.current = top;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2316,6 +2362,7 @@ export default function Reader({
     pageCountRef,
     pendingPageRef,
     pageAnchorRef,
+    pageAnchorOffsetRef,
     pageRef,
     setPageCount,
     setPageIdx,
@@ -2347,6 +2394,7 @@ export default function Reader({
     containerRef,
     latestPositionRef,
     pageAnchorRef,
+    pageAnchorOffsetRef,
     pendingPageRef,
     remeasure,
   });
@@ -2507,7 +2555,9 @@ export default function Reader({
     ttsStatus: ttsSnap?.status,
   });
 
-  const onWordSaved = useCallback((word: SavedWord) => {
+  // Registro del guardado sin aviso: la ficha de palabra ya avisa por su
+  // cuenta («Guardada en tu Herbario.») y un segundo toast la repetía.
+  const recordWordSaved = useCallback((word: SavedWord) => {
     ttsRef.current?.noteSavedWord();
     void scheduleCapturedReview(word.form, bookHash, word.context, language).catch(() => {});
     // La marca del texto sigue la etapa real de la tarjeta: una palabra
@@ -2533,8 +2583,13 @@ export default function Reader({
     // Reclasifica la sección visible: la palabra pasa a «guardada»
     // tanto en la tarjeta como en las marcas del texto.
     applyPrediction(sectionIndexRef.current, language);
+  }, [language, applyPrediction, bookHash, ttsRef, flashCatSavedWord]);
+  // Caminos sin aviso propio (glosario, repaso del capítulo, captura por
+  // voz): el lector avisa.
+  const onWordSaved = useCallback((word: SavedWord) => {
+    recordWordSaved(word);
     onStatus(`«${word.form}» ya está en tu Herbario.`);
-  }, [language, applyPrediction, onStatus, bookHash, ttsRef, flashCatSavedWord]);
+  }, [recordWordSaved, onStatus]);
 
 
   const onWordRemoved = (word: SavedWord) => {
@@ -3078,7 +3133,17 @@ export default function Reader({
   // destino del índice sin clasificar — la mayoría de los EPUB no
   // traen landmarks y sin ellos casi todo cae ahí. Solo se excluyen
   // preliminares y ajenos.
-  const endTarget = currentChapterTarget ?? targetAt(catalog?.ranges ?? [], sectionIndex);
+  // Un encabezado colgado al pie de la sección (el del capítulo siguiente)
+  // no es el capítulo que se cierra: `closedChapterTarget` vuelve al anterior.
+  const rawEndTarget = currentChapterTarget ?? targetAt(catalog?.ranges ?? [], sectionIndex);
+  const endTarget = closedChapterTarget(
+    catalog,
+    rawEndTarget,
+    sectionIndex,
+    rawEndTarget && fragmentFractions?.sectionIndex === sectionIndex
+      ? (fragmentFractions.byId.get(rawEndTarget.id) ?? null)
+      : null,
+  );
   // En render no se puede leer catalogRef (rangeFor lo hace): el
   // estado `catalog` refleja el mismo catálogo — línea previa lo usa.
   const endRange =
@@ -3882,7 +3947,7 @@ export default function Reader({
         // Acciones de pasaje en la ficha de palabra: cada una cierra la
         // ficha y ejecuta la acción sobre su palabra o su frase.
         wordPassageActions={wordPassageActions}
-        onWordSaved={onWordSaved}
+        onWordSaved={recordWordSaved}
         onWordRemoved={onWordRemoved}
         onKnowledgeChanged={handleKnowledgeChanged}
         bookSections={bookSections}
@@ -3906,7 +3971,7 @@ export default function Reader({
         readerSettings={settings}
         onApplyOpticalRecipe={handleApplyOpticalRecipe}
         onCloseOpticalRecipe={() => setOpticalRecipeOpen(false)}
-        initialStrategy={settings.strategyPreset}
+        initialStrategy={readingModeView(settings).active}
         onSelectStrategy={(preset) => selectStrategyPreset(preset)}
         onMarkKnown={(lemma, beta) => {
           const currentLang = language || (bookRef.current ? getBookLanguage(bookRef.current) : "es");
@@ -3979,18 +4044,10 @@ export default function Reader({
         postChapterQueue={postChapterQueue}
         bookCompleted={sectionTotal > 0 && sectionIndex + 1 >= sectionTotal}
         exlibrisModal={exlibrisModal}
-        onCloseExlibris={() => {
-          quoteReleaseRef.current?.release();
-          quoteReleaseRef.current = null;
-          setExlibrisModal(null);
-        }}
+        onCloseExlibris={() => setExlibrisModal(null)}
         onOpenDeepSummaryExlibris={() => {
-          if (summaryReleaseRef.current) {
-            quoteReleaseRef.current?.release();
-            quoteReleaseRef.current = summaryReleaseRef.current;
-            summaryReleaseRef.current = null;
-            quoteReleaseRef.current.swap(() => setExlibrisModal(null));
-          }
+          // El Exlibris trae su propia capa de historial (Dialog): la del
+          // resumen se suelta al cerrarlo, no se hereda (serían dos capas).
           setDeepSummary(null);
           openBookExlibris();
         }}
@@ -4001,6 +4058,9 @@ export default function Reader({
             summaryReleaseRef.current = null;
             quoteReleaseRef.current.swap(() => setQuoteCard(null));
           }
+          // Tras cerrar un capítulo vale el capítulo cerrado, no el
+          // encabezado colgado del siguiente (`closedChapterTarget`).
+          const closedLabel = deepSummary?.source === "chapter" ? endTarget?.label : undefined;
           setDeepSummary(null);
 
           const chosenQuote =
@@ -4012,7 +4072,7 @@ export default function Reader({
             text: chosenQuote,
             bookTitle: title,
             author,
-            chapterTitle: currentChapterTarget?.label ?? sectionTitle ?? sectionLabel(sectionIndex),
+            chapterTitle: closedLabel ?? currentChapterTarget?.label ?? sectionTitle ?? sectionLabel(sectionIndex),
             alreadySaved: isQuoteAlreadySaved(chosenQuote),
           });
         }}

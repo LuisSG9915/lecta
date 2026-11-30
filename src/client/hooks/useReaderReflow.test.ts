@@ -49,8 +49,9 @@ describe("useReaderReflow y useReaderScrollBars (transición scroll ↔ páginas
     const latestPositionRef = { current: savedPos };
     const pageAnchorRef = { current: null as string | null };
     const pendingPageRef = {
-      current: null as { anchor?: string; ratio?: number; flash?: boolean } | null,
+      current: null as { anchor?: string; anchorOffset?: number; ratio?: number; flash?: boolean } | null,
     };
+    const pageAnchorOffsetRef = { current: null as { text: string; offset: number } | null };
     const remeasure = vi.fn();
 
     function Harness({ layout }: { layout: "scroll" | "pages" }) {
@@ -66,6 +67,7 @@ describe("useReaderReflow y useReaderScrollBars (transición scroll ↔ páginas
         containerRef,
         latestPositionRef,
         pageAnchorRef,
+        pageAnchorOffsetRef,
         pendingPageRef,
         remeasure,
       });
@@ -88,10 +90,17 @@ describe("useReaderReflow y useReaderScrollBars (transición scroll ↔ páginas
 
     // Síncronamente, antes del rAF, el ancla y el destino pendiente ya están listos.
     expect(pageAnchorRef.current).toBe("P13 · Silencio escalera tarde tarde sombra.");
+    // La fracción intra-párrafo viaja con el ancla: sin ella el paso a
+    // páginas caía en la página donde EMPIEZA el bloque.
     expect(pendingPageRef.current).toEqual({
       anchor: "P13 · Silencio escalera tarde tarde sombra.",
+      anchorOffset: 0.2,
       ratio: 0.55,
       flash: false,
+    });
+    expect(pageAnchorOffsetRef.current).toEqual({
+      text: "P13 · Silencio escalera tarde tarde sombra.",
+      offset: 0.2,
     });
 
     // Incluso si algo intentara pisar latestPositionRef después, el remeasure mantiene destino.

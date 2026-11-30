@@ -63,13 +63,15 @@ vi.mock("../lib/reading-goal", () => ({
 
 vi.mock("../lib/settings", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../lib/settings")>();
+  // Ajustes guardados en memoria: la tarjeta relee lo que guardan sus píldoras.
+  let saved: import("../lib/settings").ReaderSettings | null = null;
   return {
     ...mod,
     loadActivityHidden: vi.fn(() => false),
-    loadReaderSettings: vi.fn(() => ({
-      strategyPreset: "focus",
-    })),
-    saveReaderSettings: vi.fn(),
+    loadReaderSettings: vi.fn(() => saved ?? mod.READER_DEFAULTS),
+    saveReaderSettings: vi.fn((next: import("../lib/settings").ReaderSettings) => {
+      saved = next;
+    }),
   };
 });
 
@@ -260,6 +262,7 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
   it("renderiza la sección Tu Mesa de Lectura con lomo de libro, modo de lectura y compañero", async () => {
     const onOpen = vi.fn();
     const onOpenPractice = vi.fn();
+    const onPrepareChapter = vi.fn();
 
     await act(async () => {
       root.render(
@@ -267,6 +270,7 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
           library: mockLibrary,
           checking: false,
           onOpen,
+          onPrepareChapter,
           onRemove: vi.fn(),
           onAdd: vi.fn(),
           onLibraryChange: vi.fn(),
@@ -293,10 +297,15 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     expect(heroSection?.textContent).toContain("Capítulo 3 de 10 · 45% leído");
     expect(heroSection?.textContent).not.toContain("Quedan ~5 min");
 
-    // Botón continuar con el modo activo (Modo Enfoque)
+    // Botón continuar con el modo que de verdad está activo: sin elegir
+    // ninguno es Papel (los ajustes por defecto), nunca uno supuesto.
     const continueBtn = host.querySelector(".btn--hero-continue") as HTMLButtonElement;
     expect(continueBtn).toBeTruthy();
-    expect(continueBtn.textContent).toContain("Continuar leyendo · Modo Enfoque");
+    expect(continueBtn.textContent).toContain("Continuar leyendo · Papel");
+    const pillLabels = Array.from(host.querySelectorAll(".shelf-strategy-pill")).map(
+      (btn) => btn.textContent,
+    );
+    expect(pillLabels).toEqual(["Papel", "Enfoque", "Cadencia"]);
 
     // CompanionStage en el lado derecho
     expect(host.querySelector("[data-testid='companion-stage']")).toBeTruthy();
@@ -318,29 +327,40 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     });
     expect(onOpenPractice).toHaveBeenCalledTimes(1);
 
-    // Selector rápido de estrategia: cambiar a Explorador Léxico
-    const lexicalPill = Array.from(host.querySelectorAll(".shelf-strategy-pill")).find(
-      (btn) => btn.textContent?.includes("Explorador Léxico"),
+    // Selector rápido: Cadencia aplica los mismos ajustes que el dock.
+    const guidedPill = Array.from(host.querySelectorAll(".shelf-strategy-pill")).find(
+      (btn) => btn.textContent === "Cadencia",
     ) as HTMLButtonElement;
-    expect(lexicalPill).toBeTruthy();
+    expect(guidedPill).toBeTruthy();
 
     await act(async () => {
-      lexicalPill.click();
+      guidedPill.click();
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
 
-    expect(continueBtn.textContent).toContain("Continuar leyendo · Modo Léxico");
+    const { applyReadingPreset, READER_DEFAULTS, saveReaderSettings } = await import(
+      "../lib/settings"
+    );
+    expect(saveReaderSettings).toHaveBeenLastCalledWith(
+      applyReadingPreset(READER_DEFAULTS, "guided"),
+      expect.any(String),
+    );
+    expect(continueBtn.textContent).toContain("Continuar leyendo · Cadencia");
+    expect(guidedPill.getAttribute("aria-pressed")).toBe("true");
 
-    // Botón secundario de pre-entrenar palabras
+    // «Preparar el capítulo»: abre ESTE libro con la intención de
+    // preparar, nunca el Herbario general ni un número inventado.
     const preTrainBtn = host.querySelector(".btn--pre-train") as HTMLButtonElement;
     expect(preTrainBtn).toBeTruthy();
-    expect(preTrainBtn.textContent).toContain("Pre-entrenar 3 palabras del capítulo");
+    expect(preTrainBtn.textContent).toBe("Preparar el capítulo");
 
     await act(async () => {
       preTrainBtn.click();
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
-    expect(onOpenPractice).toHaveBeenCalledTimes(2);
+    expect(onPrepareChapter).toHaveBeenCalledTimes(1);
+    expect(onPrepareChapter.mock.calls[0][0].hash).toBe(mockLibrary[0].hash);
+    expect(onOpenPractice).toHaveBeenCalledTimes(1);
 
     // Rincón del gato e interactividad al acariciar
     const catContainer = host.querySelector(".shelf-hero-companion") as HTMLDivElement;
@@ -380,6 +400,10 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
     expect(host.querySelectorAll(".shelf-row .shelf-book").length).toBe(0);
+    // Un filtro vacío dice por qué no hay nada.
+    expect(host.querySelector(".shelf-empty-search")?.textContent).toBe(
+      "Aún no terminaste ningún libro.",
+    );
   });
 
   it("muestra la insignia de idioma EN para libros en inglés", async () => {

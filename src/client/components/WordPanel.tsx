@@ -830,7 +830,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
         incrementCollectionPendingCount("words");
         scheduleReadingSyncPush("words");
 
-        const msg = "Fijada con prioridad en tu Herbario.";
+        const msg = "Guardada en tu Herbario.";
         onNotice?.(msg);
         setQuickNotice(msg);
         setTimeout(() => setQuickNotice(null), 2500);

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { scrollToAnchor } from "../lib/reading-location";
 import type { SavedBookPosition } from "../lib/idb";
+import type { PageAnchorOffset } from "./useReaderAnchoring";
 
 type Ref<T> = { current: T };
 
@@ -10,6 +11,7 @@ type PendingPage = {
   snippet?: string;
   fragment?: string;
   anchor?: string;
+  anchorOffset?: number;
   at?: "end";
   ratio?: number;
   flash?: boolean;
@@ -27,6 +29,7 @@ type Deps = {
   containerRef: Ref<HTMLElement | null>;
   latestPositionRef: Ref<SavedBookPosition | null>;
   pageAnchorRef: Ref<string | null>;
+  pageAnchorOffsetRef?: Ref<PageAnchorOffset>;
   pendingPageRef?: Ref<PendingPage>;
   remeasure: () => void;
 };
@@ -44,19 +47,30 @@ export function useReaderReflow(deps: Deps): void {
     containerRef,
     latestPositionRef,
     pageAnchorRef,
+    pageAnchorOffsetRef,
     pendingPageRef,
     remeasure,
   } = deps;
+
+  // El ancla de páginas lleva su fracción: sin ella, pasar de scroll a
+  // páginas a mitad de párrafo caía en la página donde EMPIEZA el bloque.
+  const trackAnchor = (target: SavedBookPosition) => {
+    if (!target.anchor) return;
+    pageAnchorRef.current = target.anchor;
+    if (pageAnchorOffsetRef)
+      pageAnchorOffsetRef.current = { text: target.anchor, offset: target.anchorOffset ?? 0 };
+  };
 
   useEffect(() => {
     if (state !== "ready") return;
     const wasPages = layoutRef.current === "pages";
     const saved = latestPositionRef.current;
     if (settingsLayout === "pages" && !wasPages && saved) {
-      if (saved.anchor) pageAnchorRef.current = saved.anchor;
+      trackAnchor(saved);
       if (pendingPageRef) {
         pendingPageRef.current = {
           anchor: saved.anchor,
+          anchorOffset: saved.anchorOffset,
           ratio: saved.ratio,
           flash: false,
         };
@@ -78,7 +92,7 @@ export function useReaderReflow(deps: Deps): void {
           window.scrollTo(0, ratio * Math.max(0, max));
         }
       } else {
-        if (!wasPages && target?.anchor) pageAnchorRef.current = target.anchor;
+        if (!wasPages && target?.anchor) trackAnchor(target);
         remeasure();
       }
     });

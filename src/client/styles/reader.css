@@ -3372,6 +3372,35 @@ b.lecta-anchor {
   padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
+/* Los avisos fijos del capítulo (calibración, ayuda, fatiga: todos llevan
+   .reader-prep) flotan sobre el texto: sin este hueco tapaban las últimas
+   líneas del capítulo. En páginas el hueco va en .reader-body, que achica
+   el visor (el remedido conserva el ancla con su fracción). El toast de
+   estado no entra: es pasajero y en páginas repaginaría cada vez. Por lo
+   mismo, en páginas tampoco la píldora de fatiga, que sale a mitad de
+   lectura: achicar el visor repaginaría bajo el lector. */
+.reader:not([data-layout="pages"]):has(.reader-prep) .book-content {
+  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
+  padding-block-end: calc(152px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+}
+
+/* A ≤30rem el aviso pasa a dos renglones (ver .reader-prep): llega más
+   arriba, igual que el carril flotante que sube por él. */
+@media (max-width: 30rem) {
+  .reader:not([data-layout="pages"]):has(.reader-prep) .book-content {
+    padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
+    padding-block-end: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .tts-chip-header {
   display: flex;
   align-items: center;
