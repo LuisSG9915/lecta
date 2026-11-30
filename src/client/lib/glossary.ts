@@ -1,5 +1,6 @@
 import type { BookVocabManifest } from "./catalog";
 import { isLearnablePos } from "../../shared/lexicon";
+import { cliticBaseForms, menteBaseForms } from "../../shared/word-form";
 
 export interface GlossaryTerm {
   form: string;
@@ -78,7 +79,16 @@ export function extractGlossaryTerms(
     seenForms.add(form);
 
     const formLow = form.toLowerCase();
-    const entryIndices = manifest.byForm[form] ?? manifest.byForm[formLow] ?? [];
+    // Sin ficha propia, la base clítica o de «-mente» que el manifiesto ya
+    // guarda como llave (book-vocab la cuenta como cubierta): «librarlos»
+    // es «librar», no una voz particular de la obra.
+    const ownIndices = manifest.byForm[form] ?? manifest.byForm[formLow] ?? [];
+    const baseForm = ownIndices.length
+      ? undefined
+      : [...cliticBaseForms(formLow), ...menteBaseForms(formLow)].find(
+          (base) => (manifest.byForm[base] ?? []).length > 0,
+        );
+    const entryIndices = baseForm ? manifest.byForm[baseForm] : ownIndices;
     if (entryIndices.length > 0) {
       const matchedEntries = entryIndices
         .map((i) => manifest.entries[i])

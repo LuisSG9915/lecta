@@ -50,6 +50,25 @@ describe("glossary", () => {
     expect(ignoto?.isCultism).toBe(true);
   });
 
+  it("una forma con clítico o en «-mente» usa la ficha de su base", () => {
+    const terms = extractGlossaryTerms({
+      v: 1,
+      wordCount: 10,
+      uniqueForms: 2,
+      forms: ["librarlos", "gravemente"],
+      entries: [
+        { id: "1", lemma: "librar", pos: "verbo", zipf: 4.2 },
+        { id: "2", lemma: "grave", pos: "adj.", zipf: 4.6 },
+      ],
+      byForm: { librar: [0], grave: [1] },
+      missing: [],
+    });
+    expect(terms.map((t) => [t.form, t.lemma, t.isCultism])).toEqual([
+      ["librarlos", "librar", false],
+      ["gravemente", "grave", false],
+    ]);
+  });
+
   it("filterAndSortGlossary filtra por búsqueda y categoría", () => {
     const terms = extractGlossaryTerms(manifest);
 
