@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { WorkerEnv } from "./db";
 import { coach, coachCacheKey, isoWeekKey, readCachedCoach, weekBucket } from "./coach";
-import { buildCoachPrompt, coachClaimsMatch } from "./ai";
+import { buildCoachPrompt, coachClaimsMatch, COACH_PROMPT_VERSION } from "./ai";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
 const loadUserPlanMock = vi.hoisted(() => vi.fn());
@@ -101,7 +101,7 @@ describe("coach: cuota, caché y JSON inválido", () => {
     const env = makeEnv();
     const monday = Date.UTC(2026, 10, 30, 5);
     const prev = isoWeekKey(monday - 7 * 86_400_000);
-    await env.BOOKS!.put(coachCacheKey("u1", prev), JSON.stringify({ text: "semana pasada", source: "ai", createdAt: 1 }));
+    await env.BOOKS!.put(coachCacheKey("u1", prev), JSON.stringify({ text: "semana pasada", source: "ai", createdAt: 1, promptVersion: COACH_PROMPT_VERSION }));
     expect(await readCachedCoach(env, "u1", monday)).toBeNull();
     expect((await readCachedCoach(env, "u1", monday - 7 * 86_400_000))?.text).toBe("semana pasada");
   });
@@ -123,6 +123,64 @@ describe("coach: cuota, caché y JSON inválido", () => {
     spy.mockRestore();
   });
 });
+
+describe("coach: textos de IA guardados con otro prompt", () => {
+  const now = Date.UTC(2026, 10, 25, 15);
+  const key = coachCacheKey("u1", isoWeekKey(now));
+  // Texto real de producción (2026-11-30) generado antes de validar cifras.
+  const fake =
+    "¡Siete días seguidos leyendo Alma vasca! Mantener el hábito diario es lo más difícil y lo has logrado.";
+
+  it("sin versión y con cifras falsas: respaldo determinista guardado toda la semana, sin IA ni cuota", async () => {
+    const env = makeEnv();
+    await env.BOOKS!.put(key, JSON.stringify({ text: fake, source: "ai", createdAt: now - 3_600_000 }));
+    const first = await readCachedCoach(env, "u1", now);
+    expect(first?.source).toBe("fallback");
+    expect(first?.text).not.toMatch(/seguidos/);
+    const saved = JSON.parse(String((env.BOOKS!.put as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1]));
+    expect(saved).toMatchObject({ source: "fallback", promptVersion: COACH_PROMPT_VERSION, keep: true });
+    // Pasado el TTL de los respaldos sigue sirviéndose (la cuota semanal ya se gastó).
+    queryMock.mockClear();
+    const later = await readCachedCoach(env, "u1", now + 2 * COACH_HOUR);
+    expect(later?.source).toBe("fallback");
+    expect(queryMock).not.toHaveBeenCalled();
+    expect(callMock).not.toHaveBeenCalled();
+    expect(consumeMock).not.toHaveBeenCalled();
+  });
+
+  it("la ruta tampoco sirve el texto falso", async () => {
+    const env = makeEnv();
+    await env.BOOKS!.put(
+      coachCacheKey("u1", isoWeekKey(Date.now())),
+      JSON.stringify({ text: fake, source: "ai", createdAt: Date.now() - 60_000, promptVersion: "coach-v1" }),
+    );
+    const res = await app().request("/api/coach/weekly", {}, env);
+    const body = (await res.json()) as { source: string; text: string };
+    expect(body.source).toBe("fallback");
+    expect(body.text).not.toMatch(/seguidos/);
+    expect(callMock).not.toHaveBeenCalled();
+    expect(consumeMock).not.toHaveBeenCalled();
+  });
+
+  it("sin versión pero con cifras que cuadran: se queda como IA y se guarda con la versión vigente", async () => {
+    const env = makeEnv();
+    const ok = "Leíste tres días; guardaste 4 palabras nuevas. Sigue así.";
+    await env.BOOKS!.put(key, JSON.stringify({ text: ok, source: "ai", createdAt: now - 3_600_000 }));
+    expect(await readCachedCoach(env, "u1", now)).toEqual({ text: ok, source: "ai", week: isoWeekKey(now) });
+    queryMock.mockClear();
+    expect((await readCachedCoach(env, "u1", now))?.text).toBe(ok);
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("la base falla al revalidar: null (el correo omite el coach)", async () => {
+    const env = makeEnv();
+    await env.BOOKS!.put(key, JSON.stringify({ text: fake, source: "ai", createdAt: now - 3_600_000 }));
+    queryMock.mockRejectedValue(new Error("db caída"));
+    expect(await readCachedCoach(env, "u1", now)).toBeNull();
+  });
+});
+
+const COACH_HOUR = 3_600_000;
 
 describe("prompt del coach", () => {
   it("solo cifras y título: sin texto de pasaje", () => {

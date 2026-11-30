@@ -10,6 +10,7 @@ import { guardDailyAi } from "./ai-daily";
 import { consumeRateUnits, refundRateUnits } from "./rate-limit";
 import {
   COACH_CALL_OPTIONS,
+  COACH_PROMPT_VERSION,
   COACH_SYSTEM_PROMPT,
   coachClaimsMatch,
   buildCoachPrompt,
@@ -53,6 +54,14 @@ export const COACH_FALLBACK_TTL_MS = 60 * 60 * 1000;
 
 export const coachCacheKey = (userId: string, week: string) => `coach/v1/${userId}/${week}.json`;
 
+/**
+ * Lee el coach guardado de la semana de `now`. Un texto de IA guardado con
+ * otra versión del prompt (o sin versión: anteriores a la validación de
+ * cifras) se revalida UNA vez con las cifras de su semana: si no cuadra se
+ * sirve el respaldo determinista y queda guardado toda la semana (sin IA
+ * nueva ni cuota); si cuadra se vuelve a guardar con la versión vigente.
+ * Error de base al revalidar → `null` (el correo omite el coach).
+ */
 export async function readCachedCoach(
   env: WorkerEnv,
   userId: string,
@@ -60,24 +69,58 @@ export async function readCachedCoach(
 ): Promise<CoachResult | null> {
   if (!env.BOOKS) return null;
   const week = isoWeekKey(now);
+  let data: { text?: unknown; source?: unknown; createdAt?: unknown; promptVersion?: unknown; keep?: unknown };
   try {
     const obj = await env.BOOKS.get(coachCacheKey(userId, week));
     if (!obj) return null;
-    const data = (await obj.json()) as { text?: unknown; source?: unknown; createdAt?: unknown };
-    if (typeof data.text !== "string" || !data.text) return null;
-    if (data.source !== "ai" && now - (Number(data.createdAt) || 0) > COACH_FALLBACK_TTL_MS) return null;
-    return { text: data.text, source: data.source === "ai" ? "ai" : "fallback", week };
+    data = (await obj.json()) as typeof data;
   } catch {
     return null;
   }
+  if (typeof data.text !== "string" || !data.text) return null;
+  const createdAt = Number(data.createdAt) || 0;
+  if (data.source !== "ai") {
+    if (data.keep !== true && now - createdAt > COACH_FALLBACK_TTL_MS) return null;
+    return { text: data.text, source: "fallback", week };
+  }
+  if (data.promptVersion === COACH_PROMPT_VERSION) return { text: data.text, source: "ai", week };
+
+  let input: CoachInput;
+  try {
+    // Cifras de la semana en que se generó (no las de hoy).
+    input = await collectCoachInput(env, userId, createdAt || now, createdAt || undefined);
+  } catch {
+    return null;
+  }
+  if (coachClaimsMatch(data.text, input)) {
+    const result: CoachResult = { text: data.text, source: "ai", week };
+    await writeCachedCoach(env, userId, result, createdAt || now);
+    return result;
+  }
+  const result: CoachResult = { text: deterministicCoachFallback(input), source: "fallback", week };
+  await writeCachedCoach(env, userId, result, createdAt || now, { keep: true });
+  return result;
 }
 
-async function writeCachedCoach(env: WorkerEnv, userId: string, result: CoachResult, now = Date.now()): Promise<void> {
+async function writeCachedCoach(
+  env: WorkerEnv,
+  userId: string,
+  result: CoachResult,
+  now = Date.now(),
+  // `keep`: respaldo que no caduca a la hora (la cuota de la semana ya se gastó).
+  opts: { keep?: boolean } = {},
+): Promise<void> {
   if (!env.BOOKS) return;
   try {
     await env.BOOKS.put(
       coachCacheKey(userId, result.week),
-      JSON.stringify({ text: result.text, source: result.source, createdAt: now }),
+      JSON.stringify({
+        text: result.text,
+        source: result.source,
+        createdAt: now,
+        promptVersion: COACH_PROMPT_VERSION,
+        ...(opts.keep ? { keep: true } : {}),
+      }),
       { httpMetadata: { contentType: "application/json" } },
     );
   } catch {
@@ -98,9 +141,19 @@ async function tolerant(run: () => Promise<Record<string, unknown>[]>) {
   }
 }
 
-/** Cifras agregadas de la semana: nunca contenido de libros. */
-export async function collectCoachInput(env: WorkerEnv, userId: string, now: number): Promise<CoachInput> {
+/**
+ * Cifras agregadas de la semana: nunca contenido de libros. `until` acota
+ * por arriba (revalidar un texto guardado con las cifras de su momento); las
+ * vencidas siempre son las de ahora.
+ */
+export async function collectCoachInput(
+  env: WorkerEnv,
+  userId: string,
+  now: number,
+  until?: number,
+): Promise<CoachInput> {
   const weekStart = now - 7 * DAY_MS;
+  const upTo = (col: string) => (until != null ? ` AND ${col} < ${Math.floor(until)}` : "");
   const out = await withClient(env, async (raw) => {
     const q = raw as unknown as Queryable;
     const act = await tolerant(
@@ -109,7 +162,7 @@ export async function collectCoachInput(env: WorkerEnv, userId: string, now: num
           await q.query(
             `SELECT COUNT(DISTINCT (started_at / 86400000))::INT8 AS days,
                     COALESCE(SUM(ended_at - started_at), 0)::INT8 AS ms
-               FROM lecta_user_activity WHERE user_id = $1 AND started_at >= $2`,
+               FROM lecta_user_activity WHERE user_id = $1 AND started_at >= $2${upTo("started_at")}`,
             [userId, weekStart],
           )
         ).rows,
@@ -119,7 +172,7 @@ export async function collectCoachInput(env: WorkerEnv, userId: string, now: num
         (
           await q.query(
             `SELECT COUNT(*)::INT8 AS n FROM lecta_user_words
-              WHERE user_id = $1 AND saved_at >= $2 AND deleted = false`,
+              WHERE user_id = $1 AND saved_at >= $2 AND deleted = false${upTo("saved_at")}`,
             [userId, weekStart],
           )
         ).rows,
@@ -128,7 +181,7 @@ export async function collectCoachInput(env: WorkerEnv, userId: string, now: num
       async () =>
         (
           await q.query(
-            `SELECT COUNT(*)::INT8 AS n FROM lecta_user_reviews WHERE user_id = $1 AND created_at >= $2`,
+            `SELECT COUNT(*)::INT8 AS n FROM lecta_user_reviews WHERE user_id = $1 AND created_at >= $2${upTo("created_at")}`,
             [userId, weekStart],
           )
         ).rows,
