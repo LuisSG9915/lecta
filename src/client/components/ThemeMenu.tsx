@@ -438,7 +438,7 @@ export function ThemeMenu({
 
       <div className="theme-row theme-row-toggle">
         <div className="theme-toggle-text">
-          <span className="theme-label">Traducción al inglés por párrafo</span>
+          <span className="theme-label">Traducción al español por párrafo</span>
           <span className="theme-toggle-hint">
             Muestra una traducción discreta debajo de cada párrafo en libros en inglés
           </span>
@@ -455,7 +455,7 @@ export function ThemeMenu({
               bilingualScaffoldingMode: next ? "auto" : "off",
             });
           }}
-          ariaLabel="Traducción al inglés por párrafo"
+          ariaLabel="Traducción al español por párrafo"
         />
       </div>
 

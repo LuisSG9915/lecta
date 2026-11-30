@@ -87,7 +87,7 @@ describe("ThemeMenu", () => {
     expect(host.textContent).toContain("Agrupar frases por idea");
     expect(host.textContent).toContain("Separa el texto en pausas naturales para facilitar la comprensión");
 
-    expect(host.textContent).toContain("Traducción al inglés por párrafo");
+    expect(host.textContent).toContain("Traducción al español por párrafo");
     expect(host.textContent).toContain("Muestra una traducción discreta debajo de cada párrafo");
 
     expect(host.textContent).toContain("Sugerir palabras del capítulo");
