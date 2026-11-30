@@ -714,6 +714,35 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
     );
   });
 
+  it("guardar desde la ficha suma el evento «saved» con el zipf de la palabra", async () => {
+    const { award } = await import("../lib/game");
+    vi.mocked(award).mockClear();
+
+    render(
+      h(WordPanel, {
+        word: "perenne",
+        context: "Un verde perenne.",
+        language: "es",
+        bookHash: "book123",
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+        zipfFor: () => 2.4,
+      }),
+    );
+    await flush();
+
+    await act(async () => {
+      click(host.querySelector<HTMLButtonElement>(".btn--pin-notebook")!);
+    });
+    await flush();
+
+    expect(award).toHaveBeenCalledWith(
+      { kind: "saved", zipf: 2.4 },
+      expect.anything(),
+      expect.objectContaining({ id: expect.stringMatching(/^saved:es:perenne:/) }),
+    );
+  });
+
   it("renderiza la cabecera responsiva de 2 filas con botón × fijo en la fila superior", async () => {
     const onClose = vi.fn();
     render(

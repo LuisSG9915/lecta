@@ -37,6 +37,7 @@ import { loadUseAi } from "../lib/ai-pref";
 import { loadNativeLanguage } from "../lib/settings";
 import { setFreeAiRemaining } from "../lib/account-plan";
 import { triggerHaptic } from "../lib/haptics";
+import { award, localDayKey } from "../lib/game";
 import { speakWord } from "../lib/speech";
 import { betaFromZipf } from "../lib/profile-models";
 import { markLevel } from "../lib/word-level";
@@ -812,6 +813,19 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
         setSavedEntry(saved);
         onSaved?.(saved);
+
+        // Puntos y sellos de «Palabras guardadas» / «raras»: el mismo evento
+        // que el glosario y el modo papel (se había perdido al rehacer la ficha).
+        const awardedAt = Date.now();
+        void award(
+          { kind: "saved", zipf: zipfFor?.(cleanWord) ?? null },
+          scope,
+          {
+            id: `saved:${saved.key}:${saved.updatedAt ?? saved.savedAt}`,
+            at: awardedAt,
+            dayKey: localDayKey(awardedAt),
+          },
+        ).catch(() => undefined);
 
         incrementCollectionPendingCount("words");
         scheduleReadingSyncPush("words");
