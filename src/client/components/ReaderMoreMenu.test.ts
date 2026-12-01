@@ -128,8 +128,8 @@ describe("ReaderMoreMenu", () => {
     expect(items.length).toBe(6);
 
     expect(items[0].textContent).toContain("Buscar en el libro");
-    expect(items[1].textContent).toContain("Personajes y glosario");
-    expect(items[2].textContent).toContain("Cuaderno de notas");
+    expect(items[1].textContent).toContain("Glosario de la obra");
+    expect(items[2].textContent).toContain("Herbario");
     expect(items[3].textContent).toContain("Crear tarjeta de cita");
     expect(items[4].textContent).toContain("Exportar notas y vocabulario");
     expect(items[5].textContent).toContain("Pantalla completa");

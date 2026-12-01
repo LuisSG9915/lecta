@@ -299,7 +299,7 @@ export default function ReaderMoreMenu({
         <kbd className="reader-more-shortcut">Ctrl+F</kbd>
       </button>
 
-      {/* 2. Personajes y glosario */}
+      {/* 2. Glosario de la obra */}
       {onOpenGlossary ? (
         <button
           type="button"
@@ -308,11 +308,11 @@ export default function ReaderMoreMenu({
           onClick={() => handleAction(onOpenGlossary)}
         >
           <Icon name="notebook" size={18} />
-          <span className="reader-more-label">Personajes y glosario</span>
+          <span className="reader-more-label">Glosario de la obra</span>
         </button>
       ) : null}
 
-      {/* 3. Cuaderno de notas y citas */}
+      {/* 3. Herbario (notas y citas) */}
       {onOpenNotebook ? (
         <button
           type="button"
@@ -321,7 +321,7 @@ export default function ReaderMoreMenu({
           onClick={() => handleAction(onOpenNotebook)}
         >
           <Icon name="notebook" size={18} />
-          <span className="reader-more-label">Cuaderno de notas</span>
+          <span className="reader-more-label">Herbario</span>
         </button>
       ) : null}
 
