@@ -154,6 +154,8 @@ export const ORDERS = [
 
 export const GROUP_PAGE = 50;
 export const UNDO_MS = 5000;
+/** El aviso «Deshacer» de una palabra quitada dura más que los demás avisos. */
+export const UNDO_NOTICE_MS = 10000;
 
 // Sanitiza valores de estabilidad provenientes de tarjetas importadas o remotas
 export function safeStability(s: unknown): number {

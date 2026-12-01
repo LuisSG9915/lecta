@@ -9,6 +9,8 @@ export interface NoticeProps {
   onAction?: () => void;
   onDismissMessage?: () => void;
   onDismissError?: () => void;
+  /** Cuánto dura el mensaje antes de cerrarse (por defecto 5000 ms). */
+  durationMs?: number;
 }
 
 export default function Notice({
@@ -18,6 +20,7 @@ export default function Notice({
   onAction,
   onDismissMessage,
   onDismissError,
+  durationMs = 5000,
 }: NoticeProps) {
   const dismissMessageRef = useRef(onDismissMessage);
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function Notice({
         if (!isPausedRef.current) {
           dismissMessageRef.current?.();
         }
-      }, 5000);
+      }, durationMs);
     };
 
     startTimer();
@@ -47,7 +50,7 @@ export default function Notice({
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [message]);
+  }, [message, durationMs]);
 
   const handlePause = () => {
     isPausedRef.current = true;
@@ -59,7 +62,7 @@ export default function Notice({
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       dismissMessageRef.current?.();
-    }, 5000);
+    }, durationMs);
   };
 
   if (!message && !error) return null;

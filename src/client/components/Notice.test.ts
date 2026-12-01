@@ -54,6 +54,19 @@ describe("Notice", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it("durationMs alarga el aviso sin tocar el valor por defecto", () => {
+    const onDismiss = vi.fn();
+    render({ message: "Quitada", onDismissMessage: onDismiss, durationMs: 10000 });
+    act(() => {
+      vi.advanceTimersByTime(9999);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it("role='status' pausa el temporizador con foco o hover", () => {
     const onDismiss = vi.fn();
     render({ message: "Guardado", onDismissMessage: onDismiss });

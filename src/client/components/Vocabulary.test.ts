@@ -2119,6 +2119,70 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
     });
   });
 
+  describe("Herbario · lote 5", () => {
+    it("D6: el aviso de quitar nombra el lema de la tarjeta y dura 10 s", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        listWordsMock.mockResolvedValue([
+          word({ form: "detúvose", lemma: "detener", meaning: "parar" }),
+        ]);
+        await render();
+        await act(async () => {
+          (host.querySelector(".nb-word-row") as HTMLButtonElement).click();
+          for (let i = 0; i < 4; i++) await Promise.resolve();
+        });
+        await click("Quitar");
+        expect(text()).toContain("«detener» se quitó del Herbario.");
+        await act(async () => {
+          vi.advanceTimersByTime(9000);
+        });
+        expect(button("Deshacer")).toBeTruthy();
+        await act(async () => {
+          vi.advanceTimersByTime(1500);
+        });
+        expect(button("Deshacer")).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("D1: «atrás» en una sesión la termina como «Terminar por hoy»", async () => {
+      listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
+      await render();
+      await click("Aprender 1 palabra nueva");
+      expect(host.querySelector(".notebook")?.getAttribute("data-session")).toBe("learn");
+      const id = (history.state as { lecta?: number } | null)?.lecta ?? 0;
+      expect(id).toBeGreaterThan(0);
+      await act(async () => {
+        history.replaceState(
+          { lecta: id - 1, s: (history.state as { s?: string } | null)?.s },
+          "",
+        );
+        window.dispatchEvent(new Event("popstate"));
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+      });
+      expect(host.querySelector(".notebook")?.getAttribute("data-session")).toBeNull();
+      expect(host.querySelector(".nb-hero-card")).toBeTruthy();
+    });
+
+    it("F8: «Ver todas» quita el filtro y baja a la lista", async () => {
+      const scroll = vi.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
+        await render();
+        await click("Ver todas (1) →");
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 5));
+        });
+        expect(scroll).toHaveBeenCalled();
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    });
+  });
+
   describe("U3 · un solo aviso de deshacer", () => {
     it("al quitar una palabra solo hay un «Deshacer»", async () => {
       listWordsMock.mockResolvedValue([word({ form: "casa", meaning: "hogar" })]);

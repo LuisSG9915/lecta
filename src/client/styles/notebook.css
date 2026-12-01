@@ -1219,7 +1219,7 @@
   margin-block: var(--s-3) var(--s-2);
 }
 
-.nb-tools-row .nb-filters {
+.nb-tools-row > .nb-filters {
   flex: 1 1 18rem;
   margin-block: 0;
   align-items: center;

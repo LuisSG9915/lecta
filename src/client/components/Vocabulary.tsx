@@ -31,6 +31,7 @@ import {
 const QuoteCardModal = lazy(() => import("./QuoteCardModal"));
 import BookGlossaryModal from "./BookGlossaryModal";
 import Notice from "./Notice";
+import { useCloseOnBack } from "../hooks/useCloseOnBack";
 import {
   isLearnPending,
   LEARN_SESSION_SIZE,
@@ -48,6 +49,7 @@ import {
   ratingString,
   GROUP_PAGE,
   UNDO_MS,
+  UNDO_NOTICE_MS,
   retentionCheckAged,
   isEligible,
 } from "../lib/notebook-model";
@@ -178,6 +180,7 @@ export function Vocabulary({
   );
 
   const workshopAnchorRef = useRef<HTMLDivElement>(null);
+  const wordsTabsRef = useRef<HTMLDivElement>(null);
   // Palabras del taller ya acreditadas en este montaje: superar el
   // reto califica una sola vez — reintentarlo en la misma sesión no
   // debe inflar la estabilidad FSRS como si fueran repasos espaciados.
@@ -238,6 +241,19 @@ export function Vocabulary({
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))
       .slice(0, 8);
   }, [all]);
+
+  // «Ver todas»: ya se está en «Mi Herbario», así que además de la pestaña
+  // quita el filtro y baja a la lista.
+  const showAllWords = () => {
+    setTab("words");
+    setFilter("all");
+    setTimeout(() => {
+      const el = wordsTabsRef.current;
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 0);
+  };
 
   const handleRecentChipClick = (word: SavedWord) => {
     if (tab !== "words") setTab("words");
@@ -481,7 +497,7 @@ export function Vocabulary({
       notifyVocabChange();
       window.clearTimeout(undoTimer.current);
       setUndo({ word });
-      undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
+      undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_NOTICE_MS);
     } catch {
       setSaveError(`No se pudo quitar «${word.form}». Intenta de nuevo.`);
     }
@@ -725,6 +741,13 @@ export function Vocabulary({
     else learnSession.setLearn({ ...learn, done: true });
   };
 
+  // «Atrás» del sistema = «Terminar por hoy»: la sesión tiene su propia capa.
+  useCloseOnBack(sessionKind !== undefined, () => {
+    if (exitBusy) return;
+    if (sessionKind === "queue") void review.exitSession();
+    else exitLearn();
+  });
+
   return (
     <div
       ref={ref}
@@ -739,7 +762,8 @@ export function Vocabulary({
     >
       {undo ? (
         <Notice
-          message={`«${undo.word.form}» se quitó del Herbario.`}
+          message={`«${undo.word.lemma || undo.word.form}» se quitó del Herbario.`}
+          durationMs={UNDO_NOTICE_MS}
           actionLabel="Deshacer"
           onAction={() => void restore()}
           onDismissMessage={() => setUndo(null)}
@@ -842,7 +866,7 @@ export function Vocabulary({
                   <button
                     type="button"
                     className="btn--quiet nb-recent-all-btn"
-                    onClick={() => setTab("words")}
+                    onClick={showAllWords}
                     aria-label={`Ver todas las ${all.length} palabras en Mi Herbario`}
                   >
                     {`Ver todas (${all.length}) →`}
@@ -903,7 +927,7 @@ export function Vocabulary({
               </div>
             )}
 
-            <div className="segmented nb-tabs" role="group" aria-label="Secciones del Herbario">
+            <div ref={wordsTabsRef} className="segmented nb-tabs" role="group" aria-label="Secciones del Herbario">
               <button
                 type="button"
                 data-active={tab === "words" || undefined}
