@@ -250,3 +250,22 @@ describe("buildFragmentPageMap", () => {
   });
 });
 
+
+describe("pageForFragment sin destello", () => {
+  it("flash: false mide sin marcar el bloque y buildFragmentPageMap no lo marca", async () => {
+    const { pageForFragment, buildFragmentPageMap } = await import("./pagination");
+    if (!globalThis.CSS?.escape) (globalThis as { CSS?: unknown }).CSS = { escape: (v: string) => v };
+    const c = document.createElement("div");
+    const h2 = document.createElement("h2");
+    h2.textContent = "XX";
+    h2.setAttribute("data-frag-id", "xx");
+    c.append(h2);
+    const l = { numCols: 1, colW: 100, gap: 0, boxW: 100 };
+    expect(pageForFragment(c, "xx", l, { flash: false })).toBe(0);
+    expect(h2.classList.contains("search-flash")).toBe(false);
+    buildFragmentPageMap(c, l, ["xx"]);
+    expect(h2.classList.contains("search-flash")).toBe(false);
+    pageForFragment(c, "xx", l);
+    expect(h2.classList.contains("search-flash")).toBe(true);
+  });
+});

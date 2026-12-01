@@ -186,18 +186,32 @@ function anchorBlock(container: HTMLElement, anchor: string): HTMLElement | null
 
 // Página donde vive un fragmento (`#s2` del índice; el sanitizado lo
 // conserva como `data-frag-id`). Devuelve null si no está en la sección.
+// `flash: false` mide sin destello (`buildFragmentPageMap`, remedidos).
 export function pageForFragment(
   container: HTMLElement,
   fragment: string,
   l: PageLayout,
+  opts: { flash?: boolean } = {},
 ): number | null {
   const el = container.querySelector<HTMLElement>(
     `[data-frag-id="${CSS.escape(fragment)}"]`,
   );
   if (!el) return null;
-  flash(el);
+  if (opts.flash ?? true) flash(el);
   const targetEl = (el.closest(BLOCK_SELECTOR) as HTMLElement) ?? el;
   return pageOfElement(targetEl, l);
+}
+
+// Ancla (texto del bloque, fracción 0) del bloque que contiene el fragmento:
+// con ella un remedido sigue al destino y no a la página que lo contenía.
+export function fragmentAnchor(container: HTMLElement, fragment: string): PageTopAnchor | null {
+  const el = container.querySelector<HTMLElement>(
+    `[data-frag-id="${CSS.escape(fragment)}"]`,
+  );
+  if (!el) return null;
+  const block = (el.closest(BLOCK_SELECTOR) as HTMLElement) ?? el;
+  const text = normalizeBlockText(block.textContent ?? "").slice(0, 120);
+  return text ? { text, offset: 0 } : null;
 }
 
 // Dónde cae el ancla de un fragmento dentro de la sección (0–1): parte del
@@ -246,7 +260,7 @@ export function buildFragmentPageMap(
     const fragments = Array.isArray(arg3) ? arg3 : [];
     for (const frag of fragments) {
       if (!frag) continue;
-      const page = pageForFragment(container, frag, layout);
+      const page = pageForFragment(container, frag, layout, { flash: false });
       if (page !== null) {
         map.set(frag, page);
       }

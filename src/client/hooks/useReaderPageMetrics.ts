@@ -1,7 +1,7 @@
 // Recuento de páginas y resolución del destino pendiente cuando cambian las
 // métricas de paginación. Extraído de Reader.tsx (B7).
-import { useEffect } from "react";
-import { totalPages, pageForText, pageForFragment, pageForAnchor } from "../lib/pagination";
+import { useEffect, useRef } from "react";
+import { totalPages, pageForText, pageForFragment, pageForAnchor, fragmentAnchor } from "../lib/pagination";
 import type { PageLayout } from "../lib/pagination";
 import type { SavedBookPosition } from "../lib/idb";
 import type { PageAnchorOffset } from "./useReaderAnchoring";
@@ -60,6 +60,12 @@ export function useReaderPageMetrics(deps: Deps): void {
     captureDbScope,
   } = deps;
 
+  // Destino de un salto por fragmento (índice, enlace interno): el ancla es
+  // el bloque DESTINO, no el que abre la página donde cayó; si el ancla
+  // rastreada sigue siendo la suya, el remedido (imágenes que se colocan)
+  // vuelve a resolver el fragmento en vez de buscar ese texto.
+  const fragmentTargetRef = useRef<{ fragment: string; text: string } | null>(null);
+
   useEffect(() => {
     const metrics = pageMetrics;
     if (!metrics || layoutRef.current !== "pages") return;
@@ -77,11 +83,18 @@ export function useReaderPageMetrics(deps: Deps): void {
       let next: number;
       let intent = false;
       let restoredAnchor: { text: string; offset: number } | null = null;
+      const target = fragmentTargetRef.current;
+      fragmentTargetRef.current = null;
       if (pending) {
         intent = true;
         const flash = pending.flash ?? true;
         if (pending.snippet) next = pageForText(container, pending.snippet, metrics, "snippet", flash) ?? 0;
-        else if (pending.fragment) next = pageForFragment(container, pending.fragment, metrics) ?? 0;
+        else if (pending.fragment) {
+          const found = pageForFragment(container, pending.fragment, metrics, { flash });
+          if (found != null) restoredAnchor = fragmentAnchor(container, pending.fragment);
+          if (restoredAnchor) fragmentTargetRef.current = { fragment: pending.fragment, text: restoredAnchor.text };
+          next = found ?? 0;
+        }
         else if (pending.anchor) {
           const found = pageForAnchor(container, pending.anchor, metrics, pending.anchorOffset, flash);
           if (found != null) restoredAnchor = { text: pending.anchor, offset: pending.anchorOffset ?? 0 };
@@ -89,6 +102,12 @@ export function useReaderPageMetrics(deps: Deps): void {
         } else if (pending.at === "end") next = total - 1;
         else if (pending.ratio != null) next = Math.round(pending.ratio * (total - 1));
         else next = 0;
+      } else if (target && pageAnchorRef.current === target.text) {
+        const found = pageForFragment(container, target.fragment, metrics, { flash: false });
+        if (found != null) {
+          fragmentTargetRef.current = target;
+          next = found;
+        } else next = samePlaceAfterRepaginate(pageRef.current, prevTotal, total);
       } else if (pageAnchorRef.current) {
         // Con la fracción: un remedido (fuentes, ventana, avisos que cambian
         // el alto) no devuelve el lector a la página donde EMPIEZA el bloque.

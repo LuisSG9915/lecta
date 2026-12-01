@@ -1370,10 +1370,26 @@ mark.saved-passage--dario {
   }
 }
 
-/* Evitar cortes feos: tablas, citas, código e imágenes prefieren no
-   partirse entre columnas cuando caben enteras en una. */
-.reader[data-layout="pages"] .book-content :is(table, pre, figure, blockquote, img, svg) {
+/* Evitar cortes feos: código, figuras e imágenes prefieren no partirse
+   entre columnas cuando caben enteras en una. Tablas y citas SÍ fluyen:
+   con `avoid` una tabla más alta que el visor se recortaba y sus últimas
+   filas no se veían nunca; lo que no se parte es cada fila. */
+.reader[data-layout="pages"] .book-content :is(pre, figure, img, svg) {
   break-inside: avoid;
+}
+
+.reader[data-layout="pages"] .book-content :is(table, blockquote) {
+  break-inside: auto;
+}
+
+.reader[data-layout="pages"] .book-content tr {
+  break-inside: avoid;
+}
+
+/* En páginas el visor ya recorta: que el documento no se desplace (un foco
+   o scrollIntoView lo movía 71 px y cortaba la primera línea). */
+:root:has(.reader[data-layout="pages"]) {
+  overflow: hidden;
 }
 
 /* En páginas la imagen nunca supera la altura real de la columna
@@ -8184,4 +8200,20 @@ b.lecta-anchor {
   margin-block-start: var(--s-2);
   font-size: var(--fs-xs);
   color: var(--ink-soft);
+}
+
+/* Pantalla baja (móvil en horizontal, ~360 px de alto): en páginas el aviso
+   de calibración no reserva hueco y el dock se compacta, para que queden
+   más que 1–2 renglones de texto. */
+@media (max-height: 30rem) {
+  .reader[data-layout="pages"] .reader-body,
+  .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
+    padding-block-end: calc(3rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .reader-dock {
+    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.4rem);
+    padding: 0.15rem 0.5rem 0.15rem 0.75rem;
+  }
 }
