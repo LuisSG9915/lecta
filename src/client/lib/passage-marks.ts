@@ -18,7 +18,14 @@ type NodeMap = { node: Text; offset: number }[];
 // Los nodos se concatenan sin separador — como hace textContent — así
 // un pasaje que cruza <em>/<strong> o hasta dos párrafos se encuentra.
 function foldContainer(root: HTMLElement): { folded: string; map: NodeMap } {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // La traducción por párrafo no es texto del libro: un pasaje que cruza dos
+  // párrafos se sigue encontrando con ella abierta en medio.
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest(".paragraph-translation")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
 
@@ -166,7 +173,7 @@ export function applyPassageMarks(
       if (
         !node.isConnected ||
         node.parentElement?.closest(
-          `.saved-word, .predicted-word, .section-preview-slot`,
+          `.saved-word, .predicted-word, .section-preview-slot, .paragraph-translation`,
         )
       )
         continue;

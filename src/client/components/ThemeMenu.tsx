@@ -34,6 +34,8 @@ export interface ThemeMenuProps {
   onToggleFocusRuler?: (val: boolean) => void;
   onToggleParagraphFocus?: (val: boolean) => void;
   onToggleBilingualScaffolding?: (val: boolean) => void;
+  /** Idioma del libro abierto: la traducción por párrafo es solo inglés → español. */
+  bookLanguage?: string;
 }
 
 // Las ids salen de READER_FONTS: antes iban escritas a mano con otros nombres
@@ -63,6 +65,7 @@ export function ThemeMenu({
   onToggleFocusRuler,
   onToggleParagraphFocus,
   onToggleBilingualScaffolding,
+  bookLanguage,
 }: ThemeMenuProps) {
   // Ancho de página (55–75ch) solo cambia algo si la pantalla es más ancha
   // que la medida: en un móvil de 360 px los tres botones daban lo mismo.
@@ -442,28 +445,29 @@ export function ThemeMenu({
         />
       </div>
 
-      <div className="theme-row theme-row-toggle">
-        <div className="theme-toggle-text">
-          <span className="theme-label">Traducción al español por párrafo</span>
-          <span className="theme-toggle-hint">
-            Muestra una traducción discreta debajo de cada párrafo en libros en inglés
-          </span>
+      {!bookLanguage || bookLanguage === "en" ? (
+        <div className="theme-row theme-row-toggle">
+          <div className="theme-toggle-text">
+            <span className="theme-label">Traducción al español por párrafo</span>
+            <span className="theme-toggle-hint">
+              En libros en inglés, toca «ES» al final de un párrafo para ver su traducción debajo
+            </span>
+          </div>
+          <Toggle
+            // Mismo predicado que el lector (useReaderParagraphTranslation): el
+            // modo heredado «auto» no enciende el interruptor.
+            checked={Boolean(settings.bilingueEnabled)}
+            onChange={(next) => {
+              onToggleBilingualScaffolding?.(next);
+              handlePatch({
+                bilingueEnabled: next,
+                bilingualScaffoldingMode: next ? "auto" : "off",
+              });
+            }}
+            ariaLabel="Traducción al español por párrafo"
+          />
         </div>
-        <Toggle
-          checked={Boolean(
-            settings.bilingueEnabled ??
-              (settings.bilingualScaffoldingMode && settings.bilingualScaffoldingMode !== "off"),
-          )}
-          onChange={(next) => {
-            onToggleBilingualScaffolding?.(next);
-            handlePatch({
-              bilingueEnabled: next,
-              bilingualScaffoldingMode: next ? "auto" : "off",
-            });
-          }}
-          ariaLabel="Traducción al español por párrafo"
-        />
-      </div>
+      ) : null}
 
       <div className="theme-row theme-row-toggle">
         <div className="theme-toggle-text">

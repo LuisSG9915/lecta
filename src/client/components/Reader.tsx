@@ -68,7 +68,14 @@ import {
   chapterMinutesLeft,
   minutesLeft,
   updateWpm,
+  DEFAULT_WPM,
 } from "../lib/progress";
+import {
+  chapterOffsetsInDocument,
+  chapterWordsInSection,
+  saveChapterPlace,
+  splitTextByChapters,
+} from "../lib/chapter-labels";
 import { award } from "../lib/game";
 import type { KnownWord, SavedAnnotation } from "../lib/idb";
 import {
@@ -160,7 +167,7 @@ import {
   refreshProfile,
 } from "../lib/reader-evidence";
 import { useReaderBookSections } from "../hooks/useReaderBookSections";
-import { translateParagraphResult } from "../lib/translate";
+import { isInsideTranslationUi } from "../lib/paragraph-translation";
 import { useReaderTranslateHint } from "../hooks/useReaderTranslateHint";
 import {
   type EpisodicWordItem,
@@ -212,6 +219,7 @@ import { useReaderChapterSummary } from "../hooks/useReaderChapterSummary";
 import { useReaderTargetEntered } from "../hooks/useReaderTargetEntered";
 import { useReaderParagraphFocus } from "../hooks/useReaderParagraphFocus";
 import { useReaderSyntacticLines } from "../hooks/useReaderSyntacticLines";
+import { useReaderParagraphTranslation } from "../hooks/useReaderParagraphTranslation";
 import { useReaderScrollBars } from "../hooks/useReaderScrollBars";
 import { useReaderRefMirrors } from "../hooks/useReaderRefMirrors";
 import { useReaderRecallStep } from "../hooks/useReaderRecallStep";
@@ -681,6 +689,26 @@ export default function Reader({
     [],
   );
 
+  // «Antes de leer» muestra el capítulo donde está el lector y su tiempo con
+  // palabras reales y el ritmo medido (refs: el hook corre antes que ambos).
+  const currentChapterTargetRef = useRef<ChapterTarget | null>(null);
+  const wpmRef = useRef(DEFAULT_WPM);
+  const describePrepTarget = useCallback((target: ChapterTarget) => {
+    const cat = catalogRef.current;
+    const current = currentChapterTargetRef.current;
+    const shown = current && current.sectionIndex === target.sectionIndex ? current : target;
+    const container = containerRef.current;
+    const book = bookRef.current;
+    let minutes: number | null = null;
+    if (cat && container && book && shown.sectionIndex === sectionIndexRef.current) {
+      const words = chapterWordsInSection(cat, shown, container);
+      const range = cat.ranges.find((r) => r.target.id === shown.id) ?? null;
+      const sizes = book.sections.map((sec) => Math.max(0, sec.size || 0));
+      if (words) minutes = Math.max(1, chapterMinutesLeft(sizes, shown.sectionIndex, range, words, 0, wpmRef.current));
+    }
+    return { label: shown.label, minutes };
+  }, []);
+
   const {
     prep,
     setPrep,
@@ -738,6 +766,7 @@ export default function Reader({
       setSheet(null);
       setSelection(null);
     },
+    describeTarget: describePrepTarget,
   });
 
   // Palabra inicial (deep link) — extraída a useReaderInitialWord (B7).
@@ -838,7 +867,6 @@ export default function Reader({
     settingsTab,
     setSettingsTab,
     activeBilingualParagraph,
-    setActiveBilingualParagraph,
   } = useReaderUiState();
 
   const focusTelemetryRef = useRef({
@@ -1477,66 +1505,6 @@ export default function Reader({
     state,
   });
 
-  // Track 5 & Track 11: Doble toque para traducir párrafo (modo bilingüe fluido en inglés)
-  const toggleParagraphTranslation = async (p: HTMLElement) => {
-    if (language !== "en") return;
-    const existing = p.querySelector(".paragraph-inline-translation");
-    if (existing) {
-      existing.remove();
-      setActiveBilingualParagraph(null);
-      return;
-    }
-    if (p.querySelector(".paragraph-translating-indicator")) return;
-
-    const originalText = (p.textContent ?? "").replace(/\s+/g, " ").trim();
-    if (!originalText) return;
-
-    const indicator = document.createElement("span");
-    indicator.className = "paragraph-translating-indicator";
-    indicator.textContent = " Traduciendo…";
-    p.appendChild(indicator);
-
-    try {
-      const result = await translateParagraphResult(originalText, "en", "es", captureDbScope());
-      indicator.remove();
-      if (!result.ok) {
-        setToastMessage(
-          result.reason === "plan"
-            ? "Traducir párrafos es de Lecta+. Toca una palabra para ver su significado."
-            : result.reason === "auth"
-              ? "Inicia sesión para traducir párrafos."
-              : "No se pudo traducir ahora.",
-        );
-        return;
-      }
-      const translation = result.translation;
-      if (translation && translation !== originalText) {
-        const span = document.createElement("span");
-        span.className = "paragraph-inline-translation";
-        span.lang = "es";
-        const em = document.createElement("em");
-        em.textContent = translation;
-        span.appendChild(em);
-        p.appendChild(span);
-        setActiveBilingualParagraph({
-          originalText,
-          translatedText: translation,
-        });
-      }
-    } catch {
-      indicator.remove();
-    }
-  };
-
-  const handleContainerDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (language !== "en") return;
-    const target = event.target as HTMLElement;
-    const p = target.closest<HTMLElement>("p, blockquote");
-    if (p && containerRef.current?.contains(p)) {
-      void toggleParagraphTranslation(p);
-    }
-  };
-
   const openSheet = (kind: SheetKind) => {
     const close = () => {
       overlayReleaseRef.current = null;
@@ -1642,6 +1610,8 @@ export default function Reader({
       updatedAt: Date.now(),
     };
     latestPositionRef.current = pos;
+    // «Capítulo N de M» de la estantería: el del índice, no la sección.
+    saveChapterPlace(bookHash, catalogRef.current, currentChapterTargetRef.current, index, anchor);
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.setItem(
@@ -1931,6 +1901,7 @@ export default function Reader({
     stopTts,
     handleStartAudio5Min,
   } = useReaderTts({
+    currentChapterLabel: currentChapterTarget?.label ?? null,
     isHardSentence: (text) =>
       (text.match(/[\p{L}\p{M}'-]+/gu) ?? []).some((token) => {
         const lower = token.toLowerCase();
@@ -2427,6 +2398,32 @@ export default function Reader({
     ttsRef,
     remeasure,
   });
+
+  // Traducción por párrafo bajo demanda (interruptor del menú Aa) y doble
+  // toque en libros en inglés: un solo camino — useReaderParagraphTranslation.
+  const toggleParagraphTranslation = useReaderParagraphTranslation({
+    state,
+    sectionIndex,
+    language,
+    enabled: Boolean(settings.bilingueEnabled),
+    signedIn,
+    containerRef,
+    layoutRef,
+    ttsRef,
+    remeasure,
+    captureDbScope,
+    setToastMessage,
+  });
+
+  const handleContainerDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (language !== "en") return;
+    const target = event.target as HTMLElement;
+    if (isInsideTranslationUi(target)) return;
+    const p = target.closest<HTMLElement>("p, blockquote");
+    if (p && containerRef.current?.contains(p)) {
+      void toggleParagraphTranslation(p);
+    }
+  };
 
   // Reenfoque del párrafo en modo foco — extraído a useReaderParagraphFocus (B7).
   useReaderParagraphFocus({
@@ -3165,6 +3162,12 @@ export default function Reader({
       ? (fragmentFractions.byId.get(rawEndTarget.id) ?? null)
       : null,
   );
+  // Capítulo visible para la hoja «Antes de leer» y la estantería: el que
+  // se cierra (un encabezado colgado al pie no cuenta todavía).
+  useEffect(() => {
+    currentChapterTargetRef.current = endTarget;
+    wpmRef.current = wpm;
+  }, [endTarget, wpm]);
   // En render no se puede leer catalogRef (rangeFor lo hace): el
   // estado `catalog` refleja el mismo catálogo — línea previa lo usa.
   const endRange =
@@ -3346,21 +3349,27 @@ export default function Reader({
     const loaded: Array<{ index: number; title: string; plainText: string }> = [];
     for (let index = 0; index <= Math.min(last, sections.length - 1); index += 1) {
       let plainText: string;
+      const own = catalog?.targets?.filter((t) => t.sectionIndex === index) ?? [];
+      let offsets: Array<{ title: string; offset: number }> = [];
       try {
-        plainText = (await sections[index].createDocument()).body?.textContent ?? "";
+        const doc = await sections[index].createDocument();
+        plainText = doc.body?.textContent ?? "";
+        // Varios capítulos en la sección: «desde XVII», no la primera entrada.
+        if (own.length > 1) offsets = chapterOffsetsInDocument(doc, own);
       } catch {
         plainText = "";
       }
+      if (offsets.length || index === last) plainText = plainText.replace(/\s+/g, " ");
       if (index === last) {
         const head = castReadAnchor?.replace(/\s+/g, " ").trim().slice(0, 60) ?? "";
-        const flat = plainText.replace(/\s+/g, " ");
-        const at = head ? flat.indexOf(head) : -1;
+        const at = head ? plainText.indexOf(head) : -1;
         // Sin el bloque visible localizado, el capítulo actual no cuenta.
-        plainText = at >= 0 ? flat.slice(0, at + (castReadAnchor?.length ?? head.length)) : "";
+        plainText = at >= 0 ? plainText.slice(0, at + (castReadAnchor?.length ?? head.length)) : "";
       }
-      const title =
-        catalog?.targets?.find((t) => t.sectionIndex === index)?.label ?? `Capítulo ${index + 1}`;
-      loaded.push({ index, title, plainText });
+      const title = own[0]?.label ?? `Capítulo ${index + 1}`;
+      // El índice sigue siendo la sección: el salto («Ver») va a ella.
+      for (const piece of splitTextByChapters(plainText, title, offsets))
+        loaded.push({ index, title: piece.title, plainText: piece.text });
     }
     return loaded;
   }, [bookSections, castBoundary, castReadAnchor, catalog]);
@@ -3546,7 +3555,11 @@ export default function Reader({
         sectionIndex={sectionIndex}
         sectionTotal={sectionTotal}
         sectionWords={sectionWords}
-        sectionTitle={sectionTitle}
+        sectionTitle={
+          // El pie de páginas nombra el capítulo actual (sin el encabezado
+          // colgado al pie); con el encabezado visible se queda la sección.
+          showChapterTitle ? sectionTitle : (endTarget?.label ?? sectionTitle)
+        }
         sectionHasImages={sectionHasImages}
         showChapterTitle={showChapterTitle}
         strategyPaused={strategyPaused}

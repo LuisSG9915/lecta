@@ -152,6 +152,7 @@ export default function ReaderSettingsSheet({
         <ThemeMenu
           value={theme}
           onChange={onThemeChange}
+          bookLanguage={language}
           settings={settings}
           onUpdateSettings={updateSettings}
           activePreset={detectActiveReadingPreset(settings)}

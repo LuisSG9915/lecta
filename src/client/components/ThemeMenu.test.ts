@@ -39,6 +39,26 @@ describe("ThemeMenu", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("la traducción por párrafo solo se ofrece en libros en inglés", () => {
+    act(() => {
+      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn(), bookLanguage: "es" }));
+    });
+    expect(host.textContent).not.toContain("Traducción al español por párrafo");
+    act(() => {
+      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn(), bookLanguage: "en" }));
+    });
+    expect(host.textContent).toContain("Traducción al español por párrafo");
+  });
+
+  it("el modo bilingüe heredado «auto» no muestra encendido un interruptor que el lector ignora", () => {
+    const legacy = parseReaderSettings(JSON.stringify({ bilingualScaffoldingMode: "auto" }));
+    act(() => {
+      root.render(h(ThemeMenu, { settings: legacy, onUpdateSettings: vi.fn(), bookLanguage: "en" }));
+    });
+    const toggle = host.querySelector('[role="switch"][aria-label="Traducción al español por párrafo"]');
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("oculta «Ancho de página» en pantallas estrechas, donde no cambia nada", () => {
     act(() => {
       root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn() }));
@@ -107,7 +127,7 @@ describe("ThemeMenu", () => {
     expect(host.textContent).toContain("Separa el texto en pausas naturales para facilitar la comprensión");
 
     expect(host.textContent).toContain("Traducción al español por párrafo");
-    expect(host.textContent).toContain("Muestra una traducción discreta debajo de cada párrafo");
+    expect(host.textContent).toContain("toca «ES» al final de un párrafo para ver su traducción debajo");
 
     expect(host.textContent).toContain("Sugerir palabras del capítulo");
     expect(host.textContent).toContain("Muestra un resumen de vocabulario clave al comenzar un nuevo capítulo");

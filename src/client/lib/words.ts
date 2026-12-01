@@ -72,6 +72,8 @@ export function extractWordAtPoint(
   const caret = caretAtPoint(clientX, clientY);
   const node = caret?.startContainer;
   if (!caret || !node || node.nodeType !== Node.TEXT_NODE || !root.contains(node)) return null;
+  // La traducción por párrafo (español bajo un libro en inglés) no se consulta.
+  if (node.parentElement?.closest(".paragraph-translation")) return null;
 
   const text = node.textContent ?? "";
   const offset = caret.startOffset;

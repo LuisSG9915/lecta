@@ -1173,6 +1173,14 @@ mark.saved-passage--dario {
   flex: none;
 }
 
+/* Con el dock visible el aviso quedaba debajo (dock z 40 hasta ~103 px del
+   borde en 360×777): sube por encima del dock. Solo mueve la franja fija;
+   el hueco de .reader-body no cambia, así que en páginas nada repagina al
+   mostrar u ocultar las barras. */
+.reader[data-dock-ghost="false"] .reader-prep {
+  inset-block-end: calc(6.75rem + env(safe-area-inset-bottom));
+}
+
 /* A 360 px el botón dejaba ~70 px al texto («Ajusta qué …»): en pantallas
    estrechas el aviso pasa a dos renglones y se lee entero. */
 @media (max-width: 30rem) {
@@ -1190,6 +1198,10 @@ mark.saved-passage--dario {
      (chip «Volver…», marcapasos): el carril sube por encima. */
   .reader:has(.reader-prep) .reader-floating-lane {
     bottom: calc(3.5rem + 7rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .reader[data-dock-ghost="false"]:has(.reader-prep) .reader-floating-lane {
+    bottom: calc(6.75rem + 7rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1298,6 +1310,44 @@ mark.saved-passage--dario {
   margin-block-start: 0;
   background: var(--paper);
   box-shadow: 0 -8px 16px var(--paper);
+}
+
+/* Plegar la tarjeta a una franja deja leer las líneas que tapa. Es solo
+   visibilidad: la tarjeta sigue fuera del flujo, el visor no cambia de alto
+   y nada repagina. */
+.page-end-card-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0 var(--s-2);
+  border: 0;
+  background: var(--paper);
+  box-shadow: 0 -8px 16px var(--paper);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.page-end-card-toggle:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: -2px;
+}
+
+.page-end-card-chevron {
+  transform: rotate(90deg);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.page-end-card[data-collapsed="true"] .page-end-card-chevron {
+  transform: rotate(-90deg);
+}
+
+.page-end-card[data-collapsed="false"] .chapter-summary {
+  box-shadow: none;
 }
 
 .reader[data-layout="pages"] .book-content {
@@ -6387,6 +6437,82 @@ b.lecta-anchor {
 .lecta-bilingue__translation em,
 .paragraph-inline-translation em {
   font-style: italic;
+}
+
+/* Traducción por párrafo bajo demanda (useReaderParagraphTranslation): un
+   <div> hermano del párrafo, fuera del texto del libro. No se selecciona
+   (no se guarda como cita ni se mezcla en un pasaje). */
+.book-content .paragraph-translation {
+  margin-block: 0.35em 0.9em;
+  padding-inline-start: 0.75em;
+  border-inline-start: 2px solid var(--accent-primary, var(--vermilion));
+  color: var(--ink-soft);
+  font-size: 0.92em;
+  font-style: italic;
+  line-height: 1.55;
+  text-indent: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  break-inside: avoid;
+}
+
+.book-content .paragraph-translation[data-state="loading"],
+.book-content .paragraph-translation[data-state="plan"] {
+  font-style: normal;
+}
+
+.book-content .paragraph-translation .plan-note {
+  display: block;
+  margin: 0;
+}
+
+/* Control «ES» al final del párrafo: sin nodos de texto (el rótulo es CSS),
+   así el texto del párrafo no cambia. */
+.book-content .paragraph-translate-btn {
+  position: relative;
+  display: inline-block;
+  margin: 0 0 0 0.45em;
+  padding: 0 0.3em;
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 45%, transparent);
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-ui, sans-serif);
+  font-size: 0.62em;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-indent: 0;
+  vertical-align: 0.15em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.book-content .paragraph-translate-btn::before {
+  content: "ES";
+}
+
+/* Zona táctil: 44 px hacia el margen, y en alto sin pasar del renglón para
+   no tapar la última palabra ni el renglón de arriba (presión = consulta). */
+.book-content .paragraph-translate-btn::after {
+  content: "";
+  position: absolute;
+  inset-block: -0.4em;
+  inset-inline-start: -0.15em;
+  inline-size: 44px;
+}
+
+.book-content .paragraph-translate-btn:hover,
+.book-content .paragraph-translate-btn:focus-visible,
+.book-content .paragraph-translate-btn[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--accent-primary, var(--vermilion));
+  border-color: currentColor;
+}
+
+.book-content p[data-translating="true"] .paragraph-translate-btn {
+  color: var(--accent-primary, var(--vermilion));
 }
 
 .lecta-bilingue__toolbar {

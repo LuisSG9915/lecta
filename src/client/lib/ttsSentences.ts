@@ -15,7 +15,7 @@ import type { NodePath, SentenceLayoutItem } from "./ttsTypes";
 // marcas TTS previas — un mapa reconstruido tras render_change debe
 // encontrar el texto original, no los envoltorios.
 const SKIP_SELECTOR =
-  "script, style, [hidden], [aria-hidden='true'], .section-preview-slot";
+  "script, style, [hidden], [aria-hidden='true'], .section-preview-slot, .paragraph-translation";
 
 // Ruta de índices de childNodes desde `root` hasta `node` — la forma
 // de volver a encontrarlo tras un re-render del contenedor.

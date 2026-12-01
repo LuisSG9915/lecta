@@ -1577,6 +1577,87 @@ describe("Fase 4: Pruebas de Integración End-to-End en Reader.test.ts", () => {
     expect(onInternalLinkClick).toHaveBeenCalledWith("#fn1");
   });
 
+  it("6.1a El control «ES» traduce su párrafo y no pasa página ni alterna barras", async () => {
+    const { createElement: h, act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { ReaderContent } = await import("./reader/ReaderContent");
+    const { READER_DEFAULTS } = await import("../lib/settings");
+
+    const toggleParagraphTranslation = vi.fn();
+    const goPage = vi.fn();
+    const setBarsVisible = vi.fn();
+    root = createRoot(host);
+
+    await act(async () => {
+      root.render(
+        h(ReaderContent, {
+          containerRef: { current: document.createElement("div") },
+          viewportRef: { current: document.createElement("div") },
+          lastPointRef: { current: null },
+          settings: { ...READER_DEFAULTS, layout: "pages" },
+          state: "ready",
+          sectionIndex: 0,
+          sectionTotal: 5,
+          sectionWords: 100,
+          title: "Libro de prueba",
+          sectionTitle: "Capítulo 1",
+          sectionHasImages: false,
+          showChapterTitle: true,
+          strategyPaused: false,
+          page: 0,
+          pageCount: 1,
+          pageAdvance: () => 0,
+          pageMetrics: null,
+          ttsSnap: { status: "stopped" },
+          selection: null,
+          onCloseSelection: vi.fn(),
+          setBarsVisible,
+          setShowLongPressHint: vi.fn(),
+          showLongPressHint: false,
+          recapBubbleVisible: false,
+          recapBubbleLoading: false,
+          recapBubbleBullets: [],
+          setRecapBubbleVisible: vi.fn(),
+          sceneRecap: null,
+          chapterEndCard: null,
+          nextRow: null,
+          prevRow: null,
+          language: "en",
+          noteActivity: vi.fn(),
+          navigate: vi.fn(),
+          goPage,
+          navNextSection: vi.fn(),
+          navPrevSection: vi.fn(),
+          openSelection: vi.fn(),
+          extractWordAtPoint: () => null,
+          handleContainerDoubleClick: vi.fn(),
+          handleTriggerReturnRecap: vi.fn(),
+          toggleParagraphTranslation,
+          lastTapRef: { current: { time: 0, element: null } },
+          lastPointerTypeRef: { current: "touch" },
+          pacerIndexRef: { current: 0 },
+          onBack: vi.fn(),
+        }),
+      );
+    });
+
+    const bookContent = host.querySelector<HTMLDivElement>(".book-content");
+    const p = document.createElement("p");
+    p.textContent = "It was the best of times, it was the worst of times.";
+    const button = document.createElement("button");
+    button.className = "paragraph-translate-btn";
+    p.appendChild(button);
+    bookContent?.appendChild(p);
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+
+    expect(toggleParagraphTranslation).toHaveBeenCalledWith(p);
+    expect(goPage).not.toHaveBeenCalled();
+    expect(setBarsVisible).not.toHaveBeenCalled();
+  });
+
   it("6.1b Táctil: presión sostenida abre la ficha; el toque solo alterna barras", async () => {
     const { createElement: h, act } = await import("react");
     const { createRoot } = await import("react-dom/client");

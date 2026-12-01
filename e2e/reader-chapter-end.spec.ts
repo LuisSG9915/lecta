@@ -144,6 +144,23 @@ test.describe("Lecta — cierre de capítulo en modo páginas", () => {
     });
     expect(new Set(samples).size, `el lector osciló: ${[...new Set(samples)].join(" ; ")}`).toBe(1);
 
+    // Plegar la tarjeta deja leer las líneas que tapa sin repaginar: el visor
+    // y el recuento no cambian, y desplegarla la devuelve.
+    const countAtEnd = await pageCount(page);
+    const toggle = page.locator(".page-end-card-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect((await toggle.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toBeHidden();
+    await page.waitForTimeout(500);
+    expect(await viewportHeight(), "plegar cambió el alto del visor").toBe(heightBefore);
+    expect(await pageCount(page)).toBe(countAtEnd);
+    await toggle.click();
+    await expect(card).toBeVisible();
+    expect(await viewportHeight(), "desplegar cambió el alto del visor").toBe(heightBefore);
+    expect(await pageCount(page)).toBe(countAtEnd);
+
     // Reabrir desde la estantería: la última página, no un punto intermedio
     // (el total puede cambiar: al reabrir hay avisos que le quitan alto al visor).
     await page.waitForTimeout(800);

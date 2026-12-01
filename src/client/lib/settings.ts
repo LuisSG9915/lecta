@@ -305,6 +305,11 @@ export interface ReaderSettings {
   pacerWpm: number;
   /** Preset de lectura activo ('clean' | 'adhd' | 'guided' | 'custom'). */
   readingPreset?: ReadingPreset;
+  /**
+   * Modo que había antes de encender «Un párrafo a la vez» por su cuenta:
+   * al apagarlo se vuelve a ese modo en vez de quedar en Enfoque/Ajustado.
+   */
+  presetBeforeParagraphFocus?: ReadingPreset;
   /** Guía de color / guía cromática. */
   colorGuide?: boolean;
   /** Modo de preparación adaptativa de vocabulario antes de cada capítulo (Track 6) */
@@ -655,6 +660,20 @@ export function resolveSettingsPatch(
           : detected);
     next.readingPreset = readingPreset;
     next.strategyPreset = patch.strategyPreset ?? readingPreset;
+  }
+  // «Un párrafo a la vez» suelto (sin elegir modo): encenderlo recuerda el
+  // modo de antes y apagarlo lo devuelve. Elegir un modo olvida el recuerdo.
+  if (patch.readingPreset !== undefined) {
+    delete next.presetBeforeParagraphFocus;
+  } else if (patch.paragraphFocus === true && !current.paragraphFocus) {
+    next.presetBeforeParagraphFocus = current.readingPreset ?? detectActiveReadingPreset(current);
+  } else if (patch.paragraphFocus === false && current.paragraphFocus) {
+    const before = current.presetBeforeParagraphFocus;
+    delete next.presetBeforeParagraphFocus;
+    if (before !== undefined && patch.strategyPreset === undefined) {
+      next.readingPreset = before;
+      next.strategyPreset = before;
+    }
   }
   return next;
 }
@@ -1028,6 +1047,9 @@ export function parseReaderSettings(raw: string | null): ReaderSettings {
                 : "auto",
           }
         : {}),
+      // Sin esto el interruptor «Traducción al español por párrafo» volvía a
+      // apagarse al recargar.
+      ...(typeof v.bilingueEnabled === "boolean" ? { bilingueEnabled: v.bilingueEnabled } : {}),
       ...(v.mutedBilingualBookIds !== undefined
         ? {
             mutedBilingualBookIds: Array.isArray(v.mutedBilingualBookIds)
@@ -1036,6 +1058,12 @@ export function parseReaderSettings(raw: string | null): ReaderSettings {
           }
         : {}),
       ...(v.readingPreset !== undefined ? { readingPreset: v.readingPreset } : {}),
+      ...(v.presetBeforeParagraphFocus === "clean" ||
+      v.presetBeforeParagraphFocus === "adhd" ||
+      v.presetBeforeParagraphFocus === "guided" ||
+      v.presetBeforeParagraphFocus === "custom"
+        ? { presetBeforeParagraphFocus: v.presetBeforeParagraphFocus }
+        : {}),
       ...(v.textSpacing === "normal" ||
       v.textSpacing === "relaxed" ||
       v.textSpacing === "wide"

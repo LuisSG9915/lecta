@@ -76,6 +76,12 @@ describe("parseReaderSettings", () => {
     expect(parseReaderSettings(null)).toEqual(READER_DEFAULTS);
   });
 
+  it("conserva el interruptor de traducción por párrafo al recargar", () => {
+    expect(parseReaderSettings(JSON.stringify({ bilingueEnabled: true })).bilingueEnabled).toBe(true);
+    expect(parseReaderSettings(JSON.stringify({ bilingueEnabled: false })).bilingueEnabled).toBeFalsy();
+    expect(parseReaderSettings(JSON.stringify({ bilingueEnabled: "sí" })).bilingueEnabled).toBeFalsy();
+  });
+
   it("tolera JSON corrupto o con forma distinta", () => {
     expect(parseReaderSettings("{no")).toEqual(READER_DEFAULTS);
     expect(parseReaderSettings('"sans"')).toEqual(READER_DEFAULTS);
@@ -760,6 +766,30 @@ describe("resolveSettingsPatch: el modo elegido sobrevive a tocar una pieza", ()
     const next = resolveSettingsPatch(cadencia, { visualPacer: true });
     expect(next.readingPreset).toBe("guided");
     expect(next.strategyPreset).toBe("guided");
+  });
+
+  it("«Un párrafo a la vez» encendido y apagado desde Papel vuelve a Papel", () => {
+    const papel = applyReadingPreset(READER_DEFAULTS, "clean");
+    const on = resolveSettingsPatch(papel, { paragraphFocus: true });
+    expect(readingModeView(on).active).toBe("adhd");
+    const off = resolveSettingsPatch(on, { paragraphFocus: false });
+    expect(off.readingPreset).toBe("clean");
+    expect(off.strategyPreset).toBe("clean");
+    expect(readingModeView(off).active).toBe("clean");
+    expect(off.presetBeforeParagraphFocus).toBeUndefined();
+  });
+
+  it("el recuerdo sobrevive a guardar y cargar, y elegir un modo lo olvida", () => {
+    localStorage.clear();
+    const on = resolveSettingsPatch(applyReadingPreset(READER_DEFAULTS, "clean"), {
+      paragraphFocus: true,
+    });
+    saveReaderSettings(on, "hp");
+    const loaded = loadReaderSettings("hp");
+    expect(loaded.presetBeforeParagraphFocus).toBe("clean");
+    expect(resolveSettingsPatch(loaded, { paragraphFocus: false }).readingPreset).toBe("clean");
+    const cadencia = resolveSettingsPatch(on, applyReadingPreset(on, "guided"));
+    expect(cadencia.presetBeforeParagraphFocus).toBeUndefined();
   });
 });
 

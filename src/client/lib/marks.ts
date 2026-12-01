@@ -5,7 +5,7 @@ const PREDICTED_CLASS = "predicted-word";
 const RESOLVED_CLASS = "resolved-word";
 // La tarjeta «Antes de leer» vive dentro del contenedor del texto
 // (un portal): su contenido no es parte del libro y nunca se marca.
-const SKIP_SELECTOR = `.${SAVED_CLASS}, .lecta-saved-word, .${PREDICTED_CLASS}, .lecta-unknown-word, .${RESOLVED_CLASS}, .lecta-resolved-word, .section-preview-slot`;
+const SKIP_SELECTOR = `.${SAVED_CLASS}, .lecta-saved-word, .${PREDICTED_CLASS}, .lecta-unknown-word, .${RESOLVED_CLASS}, .lecta-resolved-word, .section-preview-slot, .paragraph-translation`;
 
 // Marca las formas en el texto del libro: las guardadas llevan
 // «saved-word lecta-saved-word» (con data-level para el desvanecimiento progresivo

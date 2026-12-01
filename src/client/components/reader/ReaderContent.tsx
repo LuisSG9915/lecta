@@ -3,7 +3,7 @@
 //
 // Extraída de Reader.tsx (Fase 7) sin cambiar comportamiento. Es presentacional:
 // recibe estado y callbacks, no posee estado propio.
-import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { isTouchInput, validateTapIntent } from "../../lib/tap-intent-guard";
 import type { ReaderSelectionButton } from "./ReaderSelectionBar";
 import { ReaderRecapBubble } from "../ReaderRecapBubble";
@@ -18,6 +18,7 @@ import type { WordHit } from "../../lib/words";
 import type { EpisodicWordItem } from "../../lib/practice";
 import { MidChapterRecallCard } from "./MidChapterRecallCard";
 import ReaderChapterHeader from "./ReaderChapterHeader";
+import Icon from "../Icon";
 
 export type ReaderSectionRow = { index: number; fragment?: string; label: string };
 
@@ -97,6 +98,34 @@ const LONG_PRESS_SLOP_PX = 12;
 // Margen para que el sistema cree su selección nativa (con tiradores)
 // antes de seleccionar la palabra por código.
 const NATIVE_SELECTION_GRACE_MS = 300;
+
+/**
+ * Tarjeta de cierre superpuesta en páginas, plegable a una franja para leer
+ * las últimas líneas que tapa. Plegar no cambia el alto del visor (la tarjeta
+ * va fuera del flujo) y el estado vive en el componente: con `key` por
+ * capítulo, el siguiente capítulo la abre desplegada.
+ */
+export function PageEndCard({ children }: { children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const bodyId = useId();
+  return (
+    <div className="page-end-card" data-collapsed={collapsed ? "true" : "false"}>
+      <button
+        type="button"
+        className="page-end-card-toggle"
+        aria-expanded={!collapsed}
+        aria-controls={bodyId}
+        onClick={() => setCollapsed((v) => !v)}
+      >
+        <span>{collapsed ? "Mostrar cierre del capítulo" : "Plegar para leer el final"}</span>
+        <Icon name="chevron-right" size={16} className="page-end-card-chevron" />
+      </button>
+      <div id={bodyId} className="page-end-card-body" hidden={collapsed}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function ReaderContent(props: ReaderContentProps) {
   const { setSelButton } = props;
@@ -291,6 +320,16 @@ export function ReaderContent(props: ReaderContentProps) {
     onClick={(event: MouseEvent<HTMLDivElement>) => {
       const container = containerRef.current;
       if (!container) return;
+      // Control «Traducir este párrafo»: pide o pliega la traducción y nada
+      // más (ni barras, ni página, ni doble toque). Tocar la traducción
+      // misma no consulta palabras (words.ts) y sigue al resto del gesto.
+      const translateButton = (event.target as HTMLElement).closest<HTMLElement>(".paragraph-translate-btn");
+      if (translateButton) {
+        event.stopPropagation();
+        const paragraph = translateButton.closest<HTMLElement>("p");
+        if (paragraph && container.contains(paragraph)) void toggleParagraphTranslation(paragraph);
+        return;
+      }
       // Release de una presión sostenida: no es un toque — sin barras ni cierre.
       if (pressConsumedRef.current) {
         pressConsumedRef.current = false;
@@ -346,7 +385,7 @@ export function ReaderContent(props: ReaderContentProps) {
       if (isTouch) {
         // En táctil (modelo Kindle):
         // Track 5: Detección de doble toque en táctil para traducir párrafo si el libro está en inglés
-        if (language === "en") {
+        if (language === "en" && !(event.target as HTMLElement).closest(".paragraph-translation")) {
           const target = event.target as HTMLElement;
           const p = target.closest<HTMLElement>("p, blockquote");
           const now = Date.now();
@@ -457,6 +496,9 @@ export function ReaderContent(props: ReaderContentProps) {
       lastPointerTypeRef.current = event.pointerType;
       pointerDownPosRef.current = { clientX: event.clientX, clientY: event.clientY };
       pressConsumedRef.current = false;
+      // Sobre el control de traducción no hay presión sostenida (consultaría
+      // la última palabra del párrafo).
+      if ((event.target as HTMLElement).closest(".paragraph-translate-btn")) return;
       if (showLongPressHint) {
         setShowLongPressHint(false);
         void saveSessionValue("hint:longPress:v1", "1", captureDbScope()).catch(() => undefined);
@@ -526,7 +568,7 @@ export function ReaderContent(props: ReaderContentProps) {
   {/* En páginas la tarjeta de cierre va superpuesta dentro del visor: en el
       flujo achicaba el visor, repaginaba y la tarjeta se ocultaba (bucle). */}
   {settings.layout === "pages" && chapterEndCard ? (
-    <div className="page-end-card">{chapterEndCard}</div>
+    <PageEndCard key={sectionIndex}>{chapterEndCard}</PageEndCard>
   ) : null}
   </div>
   {settings.layout === "pages" ? (

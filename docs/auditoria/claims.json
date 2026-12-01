@@ -133,7 +133,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReaderChapterPrep.ts",
-          "line": 399,
+          "line": 406,
           "window": 6,
           "expect": "opening = \"notice\"",
           "why": "la apertura automática se degrada a aviso no intrusivo"
@@ -263,7 +263,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 4000,
+          "line": 4013,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
