@@ -4,7 +4,13 @@
 // y reproducción; lo que se muestra es el destino del índice donde está el
 // lector (o la frase que suena).
 
-import { chapterOrdinal, targetAt, type ChapterCatalog, type ChapterTarget } from "./chapters";
+import {
+  chapterOrdinal,
+  normalizeLabel,
+  targetAt,
+  type ChapterCatalog,
+  type ChapterTarget,
+} from "./chapters";
 import { tocFragElements } from "./scroll-fragments";
 import { countWords } from "./progress";
 import { CHAPTER_PLACE_PREFIX, type StoredChapterPlace } from "./chapter-place";
@@ -107,6 +113,49 @@ export function splitTextByChapters(
   }
   if (text.length > start) pieces.push({ title, text: text.slice(start) });
   return pieces.filter((p) => p.text.trim());
+}
+
+// Tramos que «Personajes» nunca lee: índice, créditos y colofón. En Alma
+// vasca la página de créditos daba «Conde Peñalver» (la calle de la
+// editorial) y el índice final repetía todos los títulos.
+const CAST_SKIP_LABELS = new Set([
+  "indice",
+  "indice de contenido",
+  "index",
+  "contents",
+  "table of contents",
+  "tabla de contenidos",
+  "contenido",
+  "sumario",
+  "colofon",
+  "colophon",
+  "creditos",
+  "credits",
+  "copyright",
+  "legal",
+]);
+
+/**
+ * ¿«Personajes» salta este tramo? Los preliminares (secciones y tramos
+ * antes del primer capítulo real del índice: portada, créditos) y las
+ * entradas de índice o colofón. `title` es la etiqueta del tramo dentro de
+ * la sección (la de `splitTextByChapters`); sin ella decide solo la sección.
+ * Sin capítulo real en el índice no salta nada por posición.
+ */
+export function castSkipsPiece(
+  catalog: ChapterCatalog | null,
+  sectionIndex: number,
+  title?: string,
+): boolean {
+  if (!catalog?.targets.length) return false;
+  if (title && CAST_SKIP_LABELS.has(normalizeLabel(title))) return true;
+  const bodyAt = catalog.targets.findIndex((t) => t.kind === "chapter");
+  if (bodyAt < 0) return false;
+  const body = catalog.targets[bodyAt];
+  if (sectionIndex !== body.sectionIndex) return sectionIndex < body.sectionIndex;
+  if (title === undefined) return false;
+  const at = catalog.targets.findIndex((t) => t.sectionIndex === sectionIndex && t.label === title);
+  return at >= 0 && at < bodyAt;
 }
 
 /**

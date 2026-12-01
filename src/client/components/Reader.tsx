@@ -71,6 +71,7 @@ import {
   DEFAULT_WPM,
 } from "../lib/progress";
 import {
+  castSkipsPiece,
   chapterOffsetsInDocument,
   chapterWordsInSection,
   saveChapterPlace,
@@ -385,7 +386,6 @@ import {
   useReaderChapterPrep,
   markSectionPreviewed,
   shouldAutoShowPreview,
-  relabelPrepSheet,
 } from "../hooks/useReaderChapterPrep";
 export { markSectionPreviewed, shouldAutoShowPreview };
 
@@ -720,6 +720,7 @@ export default function Reader({
     showPreview,
     setShowPreview,
     closePrepLayer,
+    relabelPrep,
     evaluatePreparation,
     analyzeSection,
     triggerL2Precache,
@@ -1141,6 +1142,7 @@ export default function Reader({
     catPassageExplanation,
     setCatPassageExplanation,
     sectionLabel,
+    ribbonLabel,
     saveBookmarkHere,
     toggleRibbonHere,
     ribbonHere,
@@ -1166,6 +1168,7 @@ export default function Reader({
     tocRows,
     tocRowsRef,
     currentChapterTarget,
+    catalog,
     sectionTitle,
     title,
     author,
@@ -3173,8 +3176,8 @@ export default function Reader({
   // «Antes de leer» abierta antes de que la posición fijara el capítulo:
   // se renombra con el capítulo real (ver relabelPrepSheet).
   useEffect(() => {
-    setPrep((current) => (current ? relabelPrepSheet(current, describePrepTarget(current.target)) : current));
-  }, [endTarget, setPrep, describePrepTarget]);
+    relabelPrep();
+  }, [endTarget, relabelPrep]);
   // En render no se puede leer catalogRef (rangeFor lo hace): el
   // estado `catalog` refleja el mismo catálogo — línea previa lo usa.
   const endRange =
@@ -3355,6 +3358,8 @@ export default function Reader({
     const last = castBoundary?.chapterIndex ?? 0;
     const loaded: Array<{ index: number; title: string; plainText: string }> = [];
     for (let index = 0; index <= Math.min(last, sections.length - 1); index += 1) {
+      // Preliminares fuera (portada, créditos, índice): ver castSkipsPiece.
+      if (castSkipsPiece(catalog, index)) continue;
       let plainText: string;
       const own = catalog?.targets?.filter((t) => t.sectionIndex === index) ?? [];
       let offsets: Array<{ title: string; offset: number }> = [];
@@ -3376,7 +3381,8 @@ export default function Reader({
       const title = own[0]?.label ?? `Capítulo ${index + 1}`;
       // El índice sigue siendo la sección: el salto («Ver») va a ella.
       for (const piece of splitTextByChapters(plainText, title, offsets))
-        loaded.push({ index, title: piece.title, plainText: piece.text });
+        if (!castSkipsPiece(catalog, index, piece.title))
+          loaded.push({ index, title: piece.title, plainText: piece.text });
     }
     return loaded;
   }, [bookSections, castBoundary, castReadAnchor, catalog]);
@@ -3831,6 +3837,7 @@ export default function Reader({
         searchHits={searchHits}
         sectionLabel={sectionLabel}
         bookmark={bookmark}
+        ribbonLabel={ribbonLabel}
         passages={passages}
         saveBookmarkHere={saveBookmarkHere}
         removeMark={removeMark}

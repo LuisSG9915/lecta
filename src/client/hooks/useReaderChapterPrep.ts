@@ -374,6 +374,18 @@ export function useReaderChapterPrep({
     ],
   );
 
+  // Renombra la hoja abierta con el capítulo visible (ver relabelPrepSheet).
+  // Pasa por prepRef: el análisis que termina después parte de prepRef y,
+  // con solo setPrep, devolvía la etiqueta de la apertura («ALMA VASCA»).
+  const relabelPrep = useCallback(() => {
+    const current = prepRef.current;
+    if (!current || !describeTarget) return;
+    const next = relabelPrepSheet(current, describeTarget(current.target));
+    if (next === current) return;
+    prepRef.current = next;
+    setPrep(next);
+  }, [describeTarget]);
+
   const evaluatePreparation = useCallback(
     async (
       index: number,
@@ -818,6 +830,7 @@ export function useReaderChapterPrep({
     prepRowsFor,
     closePrepLayer,
     openPrepSheet,
+    relabelPrep,
     evaluatePreparation,
     runSectionAnalysis,
     analyzeSection,

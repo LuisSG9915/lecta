@@ -51,6 +51,8 @@ export interface ReaderSearchAndTocSheetProps {
   searchHits: SearchHit[];
   sectionLabel: (index: number) => string;
   bookmark?: SavedAnnotation;
+  /** Capítulo de la cinta (sin él, la sección). */
+  ribbonLabel?: (mark: SavedAnnotation) => string;
   passages: SavedAnnotation[];
   saveBookmarkHere: () => Promise<void>;
   removeMark: (key: string) => Promise<void>;
@@ -84,6 +86,7 @@ export function ReaderSearchAndTocSheet({
   searchHits,
   sectionLabel,
   bookmark,
+  ribbonLabel,
   passages,
   saveBookmarkHere,
   removeMark,
@@ -115,7 +118,7 @@ export function ReaderSearchAndTocSheet({
         {bookmark ? (
           <div className="toc-ribbon">
             <span>
-              Tu cinta: <strong>{sectionLabel(bookmark.sectionIndex)}</strong>
+              Tu cinta: <strong>{ribbonLabel ? ribbonLabel(bookmark) : sectionLabel(bookmark.sectionIndex)}</strong>
             </span>
             <button
               type="button"
@@ -274,7 +277,7 @@ export function ReaderSearchAndTocSheet({
         {bookmark ? (
           <div className="mark-bookmark">
             <p>
-              Marcador en <strong>{sectionLabel(bookmark.sectionIndex)}</strong>
+              Marcador en <strong>{ribbonLabel ? ribbonLabel(bookmark) : sectionLabel(bookmark.sectionIndex)}</strong>
             </p>
             <div className="mark-actions">
               <button

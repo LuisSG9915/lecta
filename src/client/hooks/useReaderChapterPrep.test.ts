@@ -206,6 +206,46 @@ describe("useReaderChapterPrep", () => {
       expect(handle.current.prep?.target.label).toBe("XVII");
       expect(handle.current.prep?.estimatedMinutes).toBe(4);
     });
+
+    it("el análisis que termina después de renombrar no devuelve la etiqueta de la apertura", async () => {
+      // Biblioteca → «Preparar el capítulo»: la hoja se abre con la primera
+      // entrada («ALMA VASCA»), la posición fija el capítulo I y se renombra;
+      // al terminar el análisis volvía «ALMA VASCA», ~1 min.
+      isFeatureFlagEnabledMock.mockReturnValue(true);
+      isPrimingMutedMock.mockReturnValue(false);
+      const section = { id: "s", label: "ALMA VASCA", href: "s.xhtml", sectionIndex: 0, depth: 0, kind: "chapter" as const };
+      const catalog = { targets: [section], ranges: [{ target: section, startSection: 0, endSection: 1 }] };
+      let finish!: (value: unknown) => void;
+      const analyzer = {
+        cached: vi.fn(() => undefined),
+        analyze: vi.fn(() => new Promise((resolve) => (finish = resolve))),
+      } as unknown as ChapterAnalyzer;
+      let shown = { label: "ALMA VASCA", minutes: 1 as number | null };
+      const handle = renderPrep({
+        catalogRef: { current: catalog as unknown as ChapterCatalog },
+        analyzerRef: { current: analyzer },
+        bookRef: { current: { sections: [] } as never },
+        currentChapterTarget: section,
+        pushOverlay: vi.fn(() => ({ swap: vi.fn(), release: vi.fn() }) as never),
+        describeTarget: () => shown,
+      });
+      await act(async () => {
+        handle.current.openPrepManual();
+        for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      });
+      expect(handle.current.prep?.target.label).toBe("ALMA VASCA");
+      shown = { label: "I LA INMENSIDAD VERDE", minutes: 12 };
+      act(() => handle.current.relabelPrep());
+      expect(handle.current.prep?.target.label).toBe("I LA INMENSIDAD VERDE");
+      await act(async () => {
+        finish({ state: "error" });
+        for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      });
+      expect(handle.current.prep?.analysis).toBe("error");
+      expect(handle.current.prep?.target.label).toBe("I LA INMENSIDAD VERDE");
+      expect(handle.current.prep?.estimatedMinutes).toBe(12);
+      expect(handle.current.prep?.target.id).toBe("s");
+    });
   });
 });
 

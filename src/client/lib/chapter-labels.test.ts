@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ChapterCatalog, ChapterTarget } from "./chapters";
 import {
+  castSkipsPiece,
   chapterOffsetsInDocument,
   chapterPlaceText,
   chapterTargetForElement,
@@ -106,5 +107,46 @@ describe("resumeStatusText", () => {
 
   it("sin capítulo guardado cuenta secciones", () => {
     expect(resumeStatusText("h", { sectionIndex: 1, anchor: "uno" })).toBe("Volviste al capítulo 2.");
+  });
+});
+
+describe("castSkipsPiece", () => {
+  // Alma vasca: sección 0 = portada, sección 1 = «ALMA VASCA» (créditos:
+  // «Conde Peñalver», «Elías Salaverría, pint.») + I…XVIII, sección 2 =
+  // XIX…XXII + «INDICE». «Personajes» sacaba nombres de los créditos.
+  const at = (id: string, label: string, sectionIndex: number, kind: ChapterTarget["kind"], fragment?: string) =>
+    ({ id, label, href: "x", sectionIndex, fragment, depth: 0, kind }) as ChapterTarget;
+  const targets = [
+    at("a", "ALMA VASCA", 1, "frontmatter", "a"),
+    at("i", "I LA INMENSIDAD VERDE", 1, "chapter", "i"),
+    at("ii", "II EL CEREMONIOSO TAMBORIL", 1, "chapter", "ii"),
+    at("xix", "XIX LA PREOCUPACIÓN", 2, "chapter", "xix"),
+    at("ind", "INDICE", 2, "chapter", "ind"),
+  ];
+  const catalog: ChapterCatalog = {
+    targets,
+    ranges: targets.map((target) => ({ target, startSection: target.sectionIndex, endSection: target.sectionIndex + 1 })),
+  };
+
+  it("salta las secciones y tramos antes del primer capítulo real", () => {
+    expect(castSkipsPiece(catalog, 0)).toBe(true);
+    expect(castSkipsPiece(catalog, 1)).toBe(false);
+    expect(castSkipsPiece(catalog, 1, "ALMA VASCA")).toBe(true);
+    expect(castSkipsPiece(catalog, 1, "I LA INMENSIDAD VERDE")).toBe(false);
+    expect(castSkipsPiece(catalog, 1, "II EL CEREMONIOSO TAMBORIL")).toBe(false);
+  });
+
+  it("salta el índice y el colofón del final", () => {
+    expect(castSkipsPiece(catalog, 2, "XIX LA PREOCUPACIÓN")).toBe(false);
+    expect(castSkipsPiece(catalog, 2, "INDICE")).toBe(true);
+    expect(castSkipsPiece(catalog, 3, "Colofón")).toBe(true);
+  });
+
+  it("sin capítulo real en el índice no salta nada por posición", () => {
+    const loose = targets.map((target) => ({ ...target, kind: "uncertain" as const }));
+    const unsure: ChapterCatalog = { targets: loose, ranges: catalog.ranges };
+    expect(castSkipsPiece(unsure, 0)).toBe(false);
+    expect(castSkipsPiece(unsure, 1, "ALMA VASCA")).toBe(false);
+    expect(castSkipsPiece(null, 0)).toBe(false);
   });
 });

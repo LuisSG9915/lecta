@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { EpubBook } from "../lib/epub";
-import type { ChapterTarget } from "../lib/chapters";
+import type { ChapterCatalog, ChapterTarget } from "../lib/chapters";
+import { chapterTargetForElement } from "../lib/chapter-labels";
 import type { PageLayout } from "../lib/pagination";
 import { anchorAtPage } from "../lib/pagination";
 import { anchorAtViewTop, findAnchorElement } from "../lib/reading-location";
@@ -47,6 +48,8 @@ export interface UseReaderAnnotationsAndSearchOptions {
   tocRows: { label: string; index: number }[];
   tocRowsRef: MutableRefObject<{ label: string; index: number }[]>;
   currentChapterTarget: ChapterTarget | null;
+  /** Índice del libro: nombra la cinta por su capítulo. */
+  catalog?: ChapterCatalog | null;
   sectionTitle?: string;
   title: string;
   author: string;
@@ -71,6 +74,7 @@ export function useReaderAnnotationsAndSearch({
   tocRows,
   tocRowsRef,
   currentChapterTarget,
+  catalog = null,
   sectionTitle,
   title,
   author,
@@ -189,6 +193,21 @@ export function useReaderAnnotationsAndSearch({
   );
 
   const ribbonHere = bookmark?.sectionIndex === sectionIndex;
+  // «Tu cinta: …» nombra el capítulo de la cinta, no la sección: en la
+  // sección pintada se resuelve con su bloque ancla (marcado con
+  // data-ribbon); fuera de ella queda la etiqueta de la sección.
+  const ribbonLabel = useCallback(
+    (mark: SavedAnnotation) => {
+      const container = containerRef.current;
+      if (container && mark.sectionIndex === sectionIndex && mark.anchor) {
+        const el = findAnchorElement(container, mark.anchor);
+        const target = el ? chapterTargetForElement(catalog, sectionIndex, container, el) : null;
+        if (target) return target.label;
+      }
+      return sectionLabel(mark.sectionIndex);
+    },
+    [containerRef, sectionIndex, catalog, sectionLabel],
+  );
   const toggleRibbonHere = useCallback(async () => {
     triggerHaptic("selection");
     if (bookmark && bookmark.sectionIndex === sectionIndex) {
@@ -519,6 +538,7 @@ export function useReaderAnnotationsAndSearch({
     catPassageExplanation,
     setCatPassageExplanation,
     sectionLabel,
+    ribbonLabel,
     refreshAnnotations,
     pushAnnotation,
     saveBookmarkHere,

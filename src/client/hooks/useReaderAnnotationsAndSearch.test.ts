@@ -280,4 +280,28 @@ describe("useReaderAnnotationsAndSearch", () => {
     expect(explanation?.data?.toneAndNuance).toBe("Lírico");
     expect(explanation?.data?.catTip).toBe("Presta atención a la metáfora.");
   });
+
+  it("la cinta se nombra por su capítulo, no por la sección (Alma vasca)", () => {
+    // Una sola sección con capítulos por ancla: «Tu cinta: ALMA VASCA»
+    // aunque la cinta estuviera en el capítulo II.
+    const content = document.createElement("div");
+    content.innerHTML =
+      '<h1>ALMA VASCA</h1><p>Portada de la edición.</p>' +
+      '<h2 data-frag-id="i">I</h2><p>Uno dos tres.</p>' +
+      '<h2 data-frag-id="ii">II</h2><p>A primera hora de la mañana, el pueblo.</p>';
+    const target = (id: string, label: string, fragment?: string) =>
+      ({ id, label, href: "s.xhtml", sectionIndex: 0, depth: 0, kind: "chapter", fragment }) as const;
+    const targets = [target("s", "ALMA VASCA"), target("s#i", "I LA INMENSIDAD VERDE", "i"), target("s#ii", "II EL CEREMONIOSO TAMBORIL", "ii")];
+    const handle = renderHook({
+      containerRef: { current: content },
+      tocRows: [{ label: "ALMA VASCA", index: 0 }],
+      catalog: { targets: [...targets], ranges: targets.map((t) => ({ target: t, startSection: 0, endSection: 1 })) },
+    });
+    const mark = (sectionIndex: number, anchor: string) =>
+      ({ key: "b", kind: "bookmark", bookHash: "hash-libro-1", sectionIndex, anchor }) as unknown as SavedAnnotation;
+    expect(handle.current.ribbonLabel(mark(0, "A primera hora de la mañana"))).toBe("II EL CEREMONIOSO TAMBORIL");
+    expect(handle.current.ribbonLabel(mark(0, "Uno dos tres"))).toBe("I LA INMENSIDAD VERDE");
+    // Otra sección (no pintada): la etiqueta de la sección.
+    expect(handle.current.ribbonLabel(mark(1, "A primera hora"))).toBe("Sección 2");
+  });
 });
