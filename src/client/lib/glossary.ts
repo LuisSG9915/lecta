@@ -15,6 +15,17 @@ export interface GlossaryTerm {
   isSaved: boolean;
   isKnown: boolean;
   isConsulted?: boolean;
+  // Formas de la obra que agrupa la entrada (`groupGlossaryByLemma`).
+  // Ausente = término de una sola forma, la de `form`.
+  forms?: string[];
+  // Forma de la obra que se consulta y se guarda en el Herbario (el lema
+  // solo se muestra). Ausente = `form`.
+  bookForm?: string;
+}
+
+/** Forma de la obra con la que se consulta y se guarda la entrada. */
+export function glossaryBookForm(term: GlossaryTerm): string {
+  return term.bookForm ?? term.form;
 }
 
 export type GlossaryFilter =
@@ -24,6 +35,9 @@ export type GlossaryFilter =
   | "saved"
   | "learning"
   | "consulted";
+
+/** Nombre visible del grupo de voces raras (filtro interno «cultisms»). */
+export const GLOSSARY_RARE_LABEL = "Voces poco comunes";
 
 /** Nombre del grupo de formas sin ficha en el catálogo. */
 export const GLOSSARY_UNLISTED_LABEL = "Sin ficha: nombres y voces de la obra";
@@ -167,6 +181,54 @@ export function extractGlossaryTerms(
 }
 
 /**
+ * Une las formas de un mismo lema en una sola entrada: «báquica», «báquicas»
+ * y «báquico» son la voz «báquico». `form` pasa a ser el lema (lo que se
+ * muestra, se busca en el diccionario y se guarda) y `forms` las formas de la
+ * obra. Las formas sin ficha no tienen lema medido: solo se unen las que
+ * comparten forma (sin distinguir mayúsculas). Manda la lectura más común
+ * (mayor zipf), igual que entre homógrafos; los estados valen si cualquier
+ * forma los tiene.
+ */
+export function groupGlossaryByLemma(terms: GlossaryTerm[]): GlossaryTerm[] {
+  const groups = new Map<string, GlossaryTerm>();
+  for (const t of terms) {
+    const key = t.isUnlisted
+      ? `u:${t.form.toLowerCase()}`
+      : `l:${t.lemma.toLowerCase()}`;
+    const prev = groups.get(key);
+    if (!prev) {
+      groups.set(key, {
+        ...t,
+        form: t.isUnlisted ? t.form : t.lemma,
+        forms: [t.form],
+      });
+      continue;
+    }
+    const forms = prev.forms ?? [prev.form];
+    if (!forms.includes(t.form)) forms.push(t.form);
+    const better = (t.zipf ?? -1) > (prev.zipf ?? -1);
+    groups.set(key, {
+      ...prev,
+      pos: better ? t.pos : prev.pos,
+      zipf: better ? t.zipf : prev.zipf,
+      isCultism: better ? t.isCultism : prev.isCultism,
+      isSaved: prev.isSaved || t.isSaved,
+      isKnown: prev.isKnown || t.isKnown,
+      isConsulted: Boolean(prev.isConsulted || t.isConsulted),
+      forms,
+    });
+  }
+  for (const g of groups.values()) {
+    const forms = g.forms ?? [g.form];
+    // El lema si aparece tal cual en la obra; si no, la primera forma del
+    // manifiesto. Nunca una forma que la obra no trae.
+    g.bookForm = forms.includes(g.form) ? g.form : forms[0];
+    forms.sort((a, b) => a.localeCompare(b, "es"));
+  }
+  return [...groups.values()];
+}
+
+/**
  * Filtra y ordena los términos del glosario según búsqueda, categoría y criterio de orden,
  * con soporte opcional para letra inicial y categoría gramatical.
  */
@@ -185,7 +247,10 @@ export function filterAndSortGlossary(
   // Filtrado por búsqueda
   if (q.length > 0) {
     list = list.filter(
-      (t) => t.form.toLowerCase().includes(q) || t.lemma.toLowerCase().includes(q),
+      (t) =>
+        t.form.toLowerCase().includes(q) ||
+        t.lemma.toLowerCase().includes(q) ||
+        (t.forms ?? []).some((f) => f.toLowerCase().includes(q)),
     );
   }
 
@@ -247,8 +312,8 @@ export function filterAndSortGlossary(
 export function formatZipfLabel(zipf: number | null, unlisted = false): string {
   if (unlisted) return "Sin ficha";
   if (zipf == null) return "Frecuencia sin medir";
-  if (zipf < 2.5) return "Cultismo muy raro";
-  if (zipf < CULTISM_ZIPF_THRESHOLD) return "Término literario";
+  if (zipf < 2.5) return "Muy rara";
+  if (zipf < CULTISM_ZIPF_THRESHOLD) return "Rara";
   if (zipf < 4.8) return "Poco frecuente";
   return "Frecuente";
 }

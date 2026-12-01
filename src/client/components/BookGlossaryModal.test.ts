@@ -192,6 +192,64 @@ describe("BookGlossaryModal", () => {
     expect(host.textContent).toContain("Ejemplo literario");
   });
 
+  it("agrupa las formas por lema en «Voces poco comunes»", async () => {
+    const { loadBookVocab } = await import("../lib/book-vocab");
+    vi.mocked(loadBookVocab).mockResolvedValueOnce({
+      v: 1,
+      wordCount: 900,
+      uniqueForms: 4,
+      forms: ["báquica", "báquicas", "báquico", "abismo"],
+      entries: [
+        { id: "1", lemma: "báquico", pos: "adj.", zipf: 1.9 },
+        { id: "2", lemma: "abismo", pos: "sust.", zipf: 2.5 },
+      ],
+      byForm: { "báquica": [0], "báquicas": [0], "báquico": [0], abismo: [1] },
+      missing: [],
+    });
+
+    await render();
+
+    const tabs = Array.from(host.querySelectorAll(".glossary-tab")).map((t) => t.textContent);
+    expect(tabs[0]).toContain("Voces poco comunes (2)");
+    expect(tabs[1]).toContain("Todo el léxico (2)");
+    expect(host.querySelectorAll(".glossary-card")).toHaveLength(2);
+    expect(host.textContent).toContain("En la obra: báquica, báquicas, báquico");
+    expect(host.textContent).not.toMatch(/cultismo/i);
+  });
+
+  it("guarda en el Herbario una forma de la obra con su lema", async () => {
+    const { loadBookVocab } = await import("../lib/book-vocab");
+    const { saveWordWithKnowledge } = await import("../lib/idb");
+    const { lookupWord } = await import("../lib/lexicon");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+    vi.mocked(lookupWord).mockClear();
+    vi.mocked(loadBookVocab).mockResolvedValueOnce({
+      v: 1,
+      wordCount: 900,
+      uniqueForms: 2,
+      forms: ["báquicas", "báquica"],
+      entries: [{ id: "1", lemma: "báquico", pos: "adj.", zipf: 1.9 }],
+      byForm: { "báquica": [0], "báquicas": [0] },
+      missing: [],
+    });
+
+    await render();
+    expect(host.querySelector(".glossary-term-form")?.textContent).toBe("báquico");
+
+    await act(async () => {
+      (host.querySelector(".glossary-card-summary") as HTMLButtonElement).click();
+    });
+    expect(vi.mocked(lookupWord).mock.calls[0]?.[0]).toBe("báquicas");
+
+    await act(async () => {
+      (host.querySelector(".glossary-save-btn") as HTMLButtonElement).click();
+    });
+    const arg = vi.mocked(saveWordWithKnowledge).mock.calls[0]?.[0] as {
+      word: { form: string; lemma: string };
+    };
+    expect(arg.word.form).toBe("báquicas");
+  });
+
   it("gestiona la paginación correctamente en colecciones grandes", async () => {
     const manyForms = Array.from({ length: 120 }, (_, i) => `palabra_${String(i).padStart(3, "0")}`);
     const largeManifest: BookVocabManifest = {

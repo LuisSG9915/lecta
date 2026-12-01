@@ -4,8 +4,11 @@ import {
   extractGlossaryTerms,
   filterAndSortGlossary,
   formatZipfLabel,
+  GLOSSARY_RARE_LABEL,
   GLOSSARY_UNLISTED_LABEL,
   getAvailableLetters,
+  glossaryBookForm,
+  groupGlossaryByLemma,
   type GlossaryFilter,
   type GlossarySort,
   type GlossaryTerm,
@@ -141,7 +144,10 @@ export default function BookGlossaryModal({
             .map((k) => k.lemma.toLowerCase()),
         );
 
-        const extracted = extractGlossaryTerms(manifest, savedForms, knownLemmas, consultedSet);
+        // Una entrada por lema: los contadores cuentan lo que lista cada pestaña.
+        const extracted = groupGlossaryByLemma(
+          extractGlossaryTerms(manifest, savedForms, knownLemmas, consultedSet),
+        );
         setTerms(extracted);
         setTotalForms(manifest.uniqueForms || manifest.forms.length);
         setTotalWordCount(manifest.wordCount || 0);
@@ -240,7 +246,7 @@ export default function BookGlossaryModal({
 
       void (async () => {
         const scope = captureDbScope();
-        const res = await lookupWord(term.form, language, scope);
+        const res = await lookupWord(glossaryBookForm(term), language, scope);
         if (res.ok && res.found) {
           setDefinitions((prev) => ({
             ...prev,
@@ -280,7 +286,7 @@ export default function BookGlossaryModal({
       let sense = entry?.senses?.[0];
 
       if (!entry) {
-        const res = await lookupWord(term.form, language, scope).catch(() => null);
+        const res = await lookupWord(glossaryBookForm(term), language, scope).catch(() => null);
         if (res?.ok && res.found) {
           entry = res.entries?.[0];
           sense = entry?.senses?.[0];
@@ -290,7 +296,7 @@ export default function BookGlossaryModal({
       const { word: savedWord } = await saveWordWithKnowledge(
         {
           word: {
-            form: term.form,
+            form: glossaryBookForm(term),
             lemma: entry?.lemma || term.lemma,
             pos: entry?.pos || term.pos,
             meaning: sense?.definition,
@@ -375,7 +381,7 @@ export default function BookGlossaryModal({
               Analizando el universo léxico del libro...
             </p>
             <p className="meta">
-              Identificando cultismos literarios, singularidades léxicas y frecuencias.
+              Identificando voces poco comunes, singularidades léxicas y frecuencias.
             </p>
           </div>
         ) : error ? (
@@ -417,7 +423,7 @@ export default function BookGlossaryModal({
                     <Icon name="sparkle" size={16} />
                   </span>
                   <span className="glossary-stat-value">{cultismsCount.toLocaleString("es")}</span>
-                  <span className="glossary-stat-label">cultismos</span>
+                  <span className="glossary-stat-label">voces poco comunes</span>
                 </div>
                 <div className="glossary-stat-chip glossary-stat-chip--saved">
                   <span className="glossary-stat-icon" aria-hidden="true">
@@ -483,7 +489,7 @@ export default function BookGlossaryModal({
                     setPage(1);
                   }}
                 >
-                  <Icon name="sparkle" size={13} /> Cultismos ({cultismsCount.toLocaleString("es")})
+                  <Icon name="sparkle" size={13} /> {GLOSSARY_RARE_LABEL} ({cultismsCount.toLocaleString("es")})
                 </button>
                 <button
                   type="button"
@@ -710,10 +716,13 @@ export default function BookGlossaryModal({
                   {displayedTerms.map((term) => {
                     const isExpanded = expandedTerm === term.form;
                     const def = definitions[term.form];
+                    // Formas de la obra, solo si alguna difiere del lema mostrado.
+                    const bookForms = term.forms ?? [];
+                    const otherForms = bookForms.some((f) => f !== term.form) ? bookForms : [];
 
                     return (
                       <article
-                        key={term.form}
+                        key={`${term.isUnlisted ? "u" : "l"}:${term.form}`}
                         className="glossary-card"
                         data-expanded={isExpanded || undefined}
                         data-cultism={term.isCultism || undefined}
@@ -729,9 +738,12 @@ export default function BookGlossaryModal({
                             <strong className="glossary-term-form">
                               {term.form}
                             </strong>
-                            {term.lemma && term.lemma !== term.form ? (
+                            {otherForms.length > 0 ? (
                               <span className="glossary-term-lemma meta">
-                                ← {term.lemma}
+                                En la obra:{" "}
+                                {otherForms.length > 3
+                                  ? `${otherForms.slice(0, 3).join(", ")} y ${otherForms.length - 3} más`
+                                  : otherForms.join(", ")}
                               </span>
                             ) : null}
                           </div>
@@ -834,7 +846,7 @@ export default function BookGlossaryModal({
                                 <button
                                   type="button"
                                   className="btn--quiet glossary-study-btn"
-                                  onClick={() => handleOpenStudy(term.form)}
+                                  onClick={() => handleOpenStudy(glossaryBookForm(term))}
                                 >
                                   Abrir ficha de estudio →
                                 </button>

@@ -5,6 +5,8 @@ import {
   formatZipfLabel,
   getAvailableLetters,
   getInitialLetter,
+  glossaryBookForm,
+  groupGlossaryByLemma,
   normalizePosCategory,
 } from "./glossary";
 import type { BookVocabManifest } from "./catalog";
@@ -91,6 +93,66 @@ describe("glossary", () => {
       ["librarlos", "librar", false],
       ["gravemente", "grave", false],
     ]);
+  });
+
+  describe("groupGlossaryByLemma", () => {
+    // Manifiesto de prueba: tres formas de «báquico», dos de «casa», una voz
+    // sin ficha en dos grafías y otra sin ficha distinta.
+    const lemmaManifest: BookVocabManifest = {
+      v: 1,
+      wordCount: 500,
+      uniqueForms: 8,
+      forms: ["báquica", "báquicas", "báquico", "casa", "casas", "Ignoto", "ignoto", "churretes"],
+      entries: [
+        { id: "1", lemma: "báquico", pos: "adj.", zipf: 1.9 },
+        { id: "2", lemma: "casa", pos: "sust.", zipf: 5.2 },
+      ],
+      byForm: { "báquica": [0], "báquicas": [0], "báquico": [0], casa: [1], casas: [1] },
+      missing: ["Ignoto", "ignoto", "churretes"],
+    };
+
+    it("una entrada por lema; las sin ficha solo se unen por forma", () => {
+      const raw = extractGlossaryTerms(lemmaManifest, new Set(["casas"]));
+      expect(raw).toHaveLength(8);
+      const grouped = groupGlossaryByLemma(raw);
+      expect(grouped.map((t) => [t.form, t.forms])).toEqual([
+        ["báquico", ["báquica", "báquicas", "báquico"]],
+        ["casa", ["casa", "casas"]],
+        ["Ignoto", ["ignoto", "Ignoto"]],
+        ["churretes", ["churretes"]],
+      ]);
+      // La voz rara cuenta una vez, no tres.
+      expect(filterAndSortGlossary(grouped, "", "cultisms", "alpha")).toHaveLength(1);
+      expect(filterAndSortGlossary(grouped, "", "unlisted", "alpha")).toHaveLength(2);
+      // Guardar una forma marca el lema entero.
+      expect(grouped.find((t) => t.form === "casa")?.isSaved).toBe(true);
+      expect(filterAndSortGlossary(grouped, "", "saved", "alpha")).toHaveLength(1);
+    });
+
+    it("consulta y guarda una forma que aparece en la obra, no el lema", () => {
+      const grouped = groupGlossaryByLemma(
+        extractGlossaryTerms({
+          ...lemmaManifest,
+          forms: ["báquicas", "báquica", "casa", "casas"],
+        }),
+      );
+      const baquico = grouped.find((t) => t.lemma === "báquico")!;
+      expect(baquico.form).toBe("báquico");
+      // «báquico» no está en la obra: la primera forma del manifiesto.
+      expect(glossaryBookForm(baquico)).toBe("báquicas");
+      // El lema está en la obra: se usa tal cual.
+      expect(glossaryBookForm(grouped.find((t) => t.lemma === "casa")!)).toBe("casa");
+    });
+
+    it("la búsqueda encuentra la entrada por lema y por forma", () => {
+      const grouped = groupGlossaryByLemma(extractGlossaryTerms(lemmaManifest));
+      expect(filterAndSortGlossary(grouped, "báquicas", "all", "alpha").map((t) => t.form))
+        .toEqual(["báquico"]);
+      expect(filterAndSortGlossary(grouped, "báquico", "all", "alpha").map((t) => t.form))
+        .toEqual(["báquico"]);
+      expect(filterAndSortGlossary(grouped, "", "all", "alpha", "B").map((t) => t.form))
+        .toEqual(["báquico"]);
+    });
   });
 
   it("filterAndSortGlossary filtra por búsqueda y categoría", () => {
@@ -184,8 +246,8 @@ describe("glossary", () => {
   it("formatZipfLabel asigna etiquetas humanas precisas", () => {
     expect(formatZipfLabel(null)).toBe("Frecuencia sin medir");
     expect(formatZipfLabel(null, true)).toBe("Sin ficha");
-    expect(formatZipfLabel(2.1)).toBe("Cultismo muy raro");
-    expect(formatZipfLabel(2.7)).toBe("Término literario");
+    expect(formatZipfLabel(2.1)).toBe("Muy rara");
+    expect(formatZipfLabel(2.7)).toBe("Rara");
     expect(formatZipfLabel(3.2)).toBe("Poco frecuente");
     expect(formatZipfLabel(4.2)).toBe("Poco frecuente");
     expect(formatZipfLabel(5.3)).toBe("Frecuente");
