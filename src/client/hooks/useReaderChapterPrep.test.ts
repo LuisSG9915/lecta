@@ -7,6 +7,8 @@ import {
   markSectionPreviewed,
   useReaderChapterPrep,
   type UseReaderChapterPrepOptions,
+  relabelPrepSheet,
+  type PrepSheetState,
 } from "./useReaderChapterPrep";
 import { DEFAULT_SETTINGS, type ReaderSettings } from "../lib/settings";
 import type { ChapterCatalog } from "../lib/chapters";
@@ -204,5 +206,26 @@ describe("useReaderChapterPrep", () => {
       expect(handle.current.prep?.target.label).toBe("XVII");
       expect(handle.current.prep?.estimatedMinutes).toBe(4);
     });
+  });
+});
+
+describe("relabelPrepSheet", () => {
+  // «Preparar el capítulo» desde la Biblioteca abre la hoja antes de que la
+  // posición restaurada fije el capítulo: llegaba «ALMA VASCA», ~1 min.
+  const opened = {
+    target: { id: "t0", label: "ALMA VASCA", sectionIndex: 1 },
+    estimatedMinutes: 1,
+  } as unknown as PrepSheetState;
+
+  it("renombra la hoja con el capítulo real y recalcula su tiempo", () => {
+    const next = relabelPrepSheet(opened, { label: "I LA INMENSIDAD VERDE", minutes: 12 });
+    expect(next.target.label).toBe("I LA INMENSIDAD VERDE");
+    expect(next.target.id).toBe("t0");
+    expect(next.estimatedMinutes).toBe(12);
+  });
+
+  it("sin cambios devuelve el mismo objeto y sin tiempo conserva el que había", () => {
+    expect(relabelPrepSheet(opened, { label: "ALMA VASCA", minutes: 1 })).toBe(opened);
+    expect(relabelPrepSheet(opened, { label: "ALMA VASCA", minutes: null })).toBe(opened);
   });
 });

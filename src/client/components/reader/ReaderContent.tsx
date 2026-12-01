@@ -32,6 +32,8 @@ export interface ReaderContentProps {
   sectionWords: number;
   title: string;
   sectionTitle: string;
+  /** Pie de páginas: el capítulo actual (sin el encabezado colgado). Sin él, la sección. */
+  pageLabel?: string;
   sectionHasImages: boolean;
   showChapterTitle: boolean;
   strategyPaused: boolean;
@@ -181,6 +183,7 @@ export function ReaderContent(props: ReaderContentProps) {
   sectionTotal,
   sectionWords,
   sectionTitle,
+  pageLabel,
   sectionHasImages,
   showChapterTitle,
   strategyPaused,
@@ -576,7 +579,7 @@ export function ReaderContent(props: ReaderContentProps) {
     <div className="page-nav" role="group" aria-label="Progreso de lectura">
       <span className="page-nav-count meta" aria-live="polite">
         {pageCount
-          ? `${sectionTitle ? `${sectionTitle} · ` : ""}${page + 1} / ${pageCount}`
+          ? `${(pageLabel ?? sectionTitle) ? `${pageLabel ?? sectionTitle} · ` : ""}${page + 1} / ${pageCount}`
           : ""}
       </span>
       {pageCount > 1 ? (

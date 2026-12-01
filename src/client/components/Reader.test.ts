@@ -1658,6 +1658,75 @@ describe("Fase 4: Pruebas de Integración End-to-End en Reader.test.ts", () => {
     expect(setBarsVisible).not.toHaveBeenCalled();
   });
 
+  it("6.1c El pie de páginas nombra el capítulo actual; el encabezado sigue con la sección", async () => {
+    const { createElement: h, act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { ReaderContent } = await import("./reader/ReaderContent");
+    const { READER_DEFAULTS } = await import("../lib/settings");
+
+    const toggleParagraphTranslation = vi.fn();
+    const goPage = vi.fn();
+    const setBarsVisible = vi.fn();
+    root = createRoot(host);
+
+    await act(async () => {
+      root.render(
+        h(ReaderContent, {
+          containerRef: { current: document.createElement("div") },
+          viewportRef: { current: document.createElement("div") },
+          lastPointRef: { current: null },
+          settings: { ...READER_DEFAULTS, layout: "pages" },
+          state: "ready",
+          sectionIndex: 0,
+          sectionTotal: 5,
+          sectionWords: 100,
+          title: "Libro de prueba",
+          sectionTitle: "ALMA VASCA",
+          pageLabel: "I LA INMENSIDAD VERDE",
+          sectionHasImages: false,
+          showChapterTitle: true,
+          strategyPaused: false,
+          page: 8,
+          pageCount: 218,
+          pageAdvance: () => 0,
+          pageMetrics: null,
+          ttsSnap: { status: "stopped" },
+          selection: null,
+          onCloseSelection: vi.fn(),
+          setBarsVisible,
+          setShowLongPressHint: vi.fn(),
+          showLongPressHint: false,
+          recapBubbleVisible: false,
+          recapBubbleLoading: false,
+          recapBubbleBullets: [],
+          setRecapBubbleVisible: vi.fn(),
+          sceneRecap: null,
+          chapterEndCard: null,
+          nextRow: null,
+          prevRow: null,
+          language: "en",
+          noteActivity: vi.fn(),
+          navigate: vi.fn(),
+          goPage,
+          navNextSection: vi.fn(),
+          navPrevSection: vi.fn(),
+          openSelection: vi.fn(),
+          extractWordAtPoint: () => null,
+          handleContainerDoubleClick: vi.fn(),
+          handleTriggerReturnRecap: vi.fn(),
+          toggleParagraphTranslation,
+          lastTapRef: { current: { time: 0, element: null } },
+          lastPointerTypeRef: { current: "touch" },
+          pacerIndexRef: { current: 0 },
+          onBack: vi.fn(),
+        }),
+      );
+    });
+
+    expect(host.querySelector(".page-nav-count")?.textContent).toBe("I LA INMENSIDAD VERDE · 9 / 218");
+    expect(host.querySelector(".chapter-title")?.textContent).toBe("ALMA VASCA");
+  });
+
   it("6.1b Táctil: presión sostenida abre la ficha; el toque solo alterna barras", async () => {
     const { createElement: h, act } = await import("react");
     const { createRoot } = await import("react-dom/client");

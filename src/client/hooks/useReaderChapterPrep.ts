@@ -87,6 +87,24 @@ export interface PrepSheetState {
   estimatedMinutes?: number;
 }
 
+// La hoja abierta desde la Biblioteca («Preparar el capítulo») se pide en
+// cuanto el lector está listo, antes de que la posición restaurada fije el
+// capítulo visible: se abría con la primera entrada de la sección («ALMA
+// VASCA», ~1 min). Al conocerse el capítulo real se renombra la hoja y se
+// recalcula su tiempo; sin cambios devuelve el mismo objeto.
+export function relabelPrepSheet(
+  prep: PrepSheetState,
+  shown: { label: string; minutes: number | null },
+): PrepSheetState {
+  const minutes = shown.minutes ?? prep.estimatedMinutes;
+  if (prep.target.label === shown.label && prep.estimatedMinutes === minutes) return prep;
+  return {
+    ...prep,
+    target: { ...prep.target, label: shown.label },
+    ...(minutes ? { estimatedMinutes: minutes } : {}),
+  };
+}
+
 export interface PrepNoticeState {
   target: ChapterTarget;
   summary: boolean;

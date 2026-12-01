@@ -76,6 +76,7 @@ import {
   saveChapterPlace,
   splitTextByChapters,
 } from "../lib/chapter-labels";
+import { resumeStatusText } from "../lib/chapter-place";
 import { award } from "../lib/game";
 import type { KnownWord, SavedAnnotation } from "../lib/idb";
 import {
@@ -384,6 +385,7 @@ import {
   useReaderChapterPrep,
   markSectionPreviewed,
   shouldAutoShowPreview,
+  relabelPrepSheet,
 } from "../hooks/useReaderChapterPrep";
 export { markSectionPreviewed, shouldAutoShowPreview };
 
@@ -2209,7 +2211,7 @@ export default function Reader({
         if (!disposed) {
           onStatus(
             entry.kind === "resume" && entry.sectionIndex > 0
-              ? `Volviste al capítulo ${entry.sectionIndex + 1}.`
+              ? resumeStatusText(bookHash, entry)
               : "",
           );
         }
@@ -3168,6 +3170,11 @@ export default function Reader({
     currentChapterTargetRef.current = endTarget;
     wpmRef.current = wpm;
   }, [endTarget, wpm]);
+  // «Antes de leer» abierta antes de que la posición fijara el capítulo:
+  // se renombra con el capítulo real (ver relabelPrepSheet).
+  useEffect(() => {
+    setPrep((current) => (current ? relabelPrepSheet(current, describePrepTarget(current.target)) : current));
+  }, [endTarget, setPrep, describePrepTarget]);
   // En render no se puede leer catalogRef (rangeFor lo hace): el
   // estado `catalog` refleja el mismo catálogo — línea previa lo usa.
   const endRange =
@@ -3555,10 +3562,11 @@ export default function Reader({
         sectionIndex={sectionIndex}
         sectionTotal={sectionTotal}
         sectionWords={sectionWords}
-        sectionTitle={
+        sectionTitle={sectionTitle}
+        pageLabel={
           // El pie de páginas nombra el capítulo actual (sin el encabezado
-          // colgado al pie); con el encabezado visible se queda la sección.
-          showChapterTitle ? sectionTitle : (endTarget?.label ?? sectionTitle)
+          // colgado al pie); el encabezado de la sección sigue con la sección.
+          endTarget?.label ?? sectionTitle
         }
         sectionHasImages={sectionHasImages}
         showChapterTitle={showChapterTitle}
