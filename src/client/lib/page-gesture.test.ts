@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claimSwipe,
+  isLinkedImageSideTap,
   rubberBand,
   settleDuration,
   swipeOutcome,
@@ -106,5 +107,33 @@ describe("settleDuration", () => {
     const durFull = settleDuration(300, 0);
     expect(durZero).toBeGreaterThanOrEqual(160);
     expect(durFull).toBeLessThanOrEqual(320);
+  });
+});
+
+describe("isLinkedImageSideTap", () => {
+  const rect = { left: 0, width: 400 };
+  const build = () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<a href="#lamina"><img id="img" alt=""></a>' +
+      '<p>Texto con <a href="#n1" id="nota">nota</a>.</p><img id="suelta" alt="">';
+    return root;
+  };
+
+  it("una ilustración enlazada en un borde pasa página", () => {
+    const root = build();
+    const img = root.querySelector("#img");
+    expect(isLinkedImageSideTap(img, 20, rect)).toBe(true);
+    expect(isLinkedImageSideTap(img, 380, rect)).toBe(true);
+    expect(isLinkedImageSideTap(img, 200, rect)).toBe(false);
+    // El enlace que solo envuelve la lámina también cuenta.
+    expect(isLinkedImageSideTap(img?.closest("a") ?? null, 20, rect)).toBe(true);
+  });
+
+  it("los enlaces de texto y las imágenes sin enlace no cuentan", () => {
+    const root = build();
+    expect(isLinkedImageSideTap(root.querySelector("#nota"), 20, rect)).toBe(false);
+    expect(isLinkedImageSideTap(root.querySelector("#suelta"), 20, rect)).toBe(false);
+    expect(isLinkedImageSideTap(null, 20, rect)).toBe(false);
   });
 });

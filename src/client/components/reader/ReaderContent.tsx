@@ -11,7 +11,7 @@ import type { ReaderSettings } from "../../lib/settings";
 import type { PageLayout } from "../../lib/pagination";
 import { saveCharacterMemoryEnabled, type SceneReturnRecap } from "../../lib/page-recap";
 import { focusBlock } from "../../lib/paragraph-focus";
-import { tapZone } from "../../lib/page-gesture";
+import { isLinkedImageSideTap, tapZone } from "../../lib/page-gesture";
 import { triggerHaptic } from "../../lib/haptics";
 import { captureDbScope, saveSessionValue } from "../../lib/idb";
 import type { WordHit } from "../../lib/words";
@@ -358,9 +358,21 @@ export function ReaderContent(props: ReaderContentProps) {
           }
         }
       }
+      // En páginas, una ilustración enlazada en un borde pasa página (ver
+      // isLinkedImageSideTap); los enlaces de texto siguen funcionando.
+      const linkedImage =
+        settings.layout === "pages" &&
+        isLinkedImageSideTap(
+          event.target as Element,
+          event.clientX,
+          (viewportRef.current ?? container).getBoundingClientRect(),
+        );
+      if (linkedImage) event.preventDefault();
       // Los enlaces internos del EPUB (notas al pie, referencias)
       // navegan dentro de la obra guardando el punto de retorno.
-      const internalLink = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-epub-link='internal']");
+      const internalLink = linkedImage
+        ? null
+        : (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-epub-link='internal']");
       if (internalLink) {
         event.preventDefault();
         event.stopPropagation();
@@ -370,7 +382,7 @@ export function ReaderContent(props: ReaderContentProps) {
         }
         return;
       }
-      if ((event.target as HTMLElement).closest("a")) {
+      if (!linkedImage && (event.target as HTMLElement).closest("a")) {
         event.preventDefault();
         return;
       }

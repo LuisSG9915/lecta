@@ -21,6 +21,28 @@ export function tapZone(x: number, rect: { left: number; width: number }): TapZo
 }
 
 /**
+ * ¿El toque cae sobre una ilustración enlazada en un borde del visor? En
+ * páginas el borde pasa página aunque la imagen sea un enlace (Alma vasca,
+ * cap. XIX: cada lámina enlaza a su versión grande y el toque lateral la
+ * abría). Los enlaces de texto (notas) no cuentan: siguen funcionando.
+ */
+export function isLinkedImageSideTap(
+  target: Element | null,
+  x: number,
+  rect: { left: number; width: number },
+): boolean {
+  const link = target?.closest("a");
+  if (!link) return false;
+  // La imagen misma, o el enlace que solo la envuelve (su caja puede ser
+  // algo más ancha que la lámina).
+  const image =
+    target?.closest("img, svg, image, picture") ??
+    (link.textContent?.trim() ? null : link.querySelector("img, svg, image, picture"));
+  if (!image) return false;
+  return tapZone(x, rect) !== "center";
+}
+
+/**
  * Evalúa si el movimiento califica como gesto horizontal de cambio de página.
  * Reclama cuando |dx| > 10px y |dx| > 1.3·|dy|.
  * Cancela si el gesto se orienta predominantemente vertical o no cumple el ángulo.
