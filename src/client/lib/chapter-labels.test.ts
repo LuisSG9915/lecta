@@ -8,6 +8,7 @@ import {
   saveChapterPlace,
   splitTextByChapters,
 } from "./chapter-labels";
+import { resumeStatusText } from "./chapter-place";
 
 // Alma vasca: una sola sección con la entrada «ALMA VASCA» y los capítulos
 // como anclas dentro de ella.
@@ -82,5 +83,28 @@ describe("chapterPlaceText", () => {
   it("cae a secciones si la posición vino de otro sitio", () => {
     saveChapterPlace("h", CATALOG, TARGETS[2], 0, "cinco");
     expect(chapterPlaceText("h", { sectionIndex: 0, anchor: "otro" }, 30)).toBe("Capítulo 1 de 30");
+  });
+});
+
+describe("arranque de la estantería", () => {
+  it("Shelf toma «Capítulo N de M» de chapter-place, que no arrastra chapters.ts", async () => {
+    const fs = await import("node:fs");
+    const shelf = fs.readFileSync(`${process.cwd()}/src/client/components/Shelf.tsx`, "utf8");
+    expect(shelf).not.toMatch(/^import[^\n]*lib\/chapter-labels"/m);
+    const place = fs.readFileSync(`${process.cwd()}/src/client/lib/chapter-place.ts`, "utf8");
+    expect(place).not.toMatch(/^import /m);
+  });
+});
+
+describe("resumeStatusText", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("al reabrir nombra el capítulo del índice, no la sección EPUB", () => {
+    saveChapterPlace("h", CATALOG, TARGETS[1], 0, "uno");
+    expect(resumeStatusText("h", { sectionIndex: 0, anchor: "uno" })).toBe("Volviste al capítulo 2 de 3.");
+  });
+
+  it("sin capítulo guardado cuenta secciones", () => {
+    expect(resumeStatusText("h", { sectionIndex: 1, anchor: "uno" })).toBe("Volviste al capítulo 2.");
   });
 });

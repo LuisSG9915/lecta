@@ -97,7 +97,7 @@ import type { ArticleImportMeta } from "./ArticleImportSheet";
 import { hasLectaPlus } from "../../shared/plan";
 import { needsCoatChoice, useUserPlan } from "../lib/account-plan";
 import { loadTtsLandingPosition } from "../lib/tts-landing";
-import { chapterPlaceText } from "../lib/chapter-labels";
+import { chapterPlaceText } from "../lib/chapter-place";
 import { loadTtsSettings } from "../lib/ttsSettings";
 import { startSilentKeepAlive } from "../lib/ttsMediaSession";
 import { SUBTITLE_ZONE_ENABLED } from "../lib/screen-zone";

@@ -7,6 +7,7 @@
 import { chapterOrdinal, targetAt, type ChapterCatalog, type ChapterTarget } from "./chapters";
 import { tocFragElements } from "./scroll-fragments";
 import { countWords } from "./progress";
+import { CHAPTER_PLACE_PREFIX, type StoredChapterPlace } from "./chapter-place";
 
 const sameSectionTargets = (catalog: ChapterCatalog, sectionIndex: number) =>
   catalog.targets.filter((t) => t.sectionIndex === sectionIndex);
@@ -151,18 +152,7 @@ export function displayedTargetAt(
   return targetAt(catalog.ranges, sectionIndex);
 }
 
-// «Capítulo N de M» de la estantería: se guarda aparte de la posición
-// (que viaja al servidor) en el almacén local del dispositivo. Solo vale
-// mientras coincidan sección y ancla con la posición guardada; una
-// posición de otro dispositivo cae al conteo por secciones.
-export type StoredChapterPlace = {
-  sectionIndex: number;
-  anchor?: string;
-  n: number;
-  total: number;
-};
-
-const PLACE_PREFIX = "lecta:chapter_place:";
+export { chapterPlaceText, loadChapterPlace, type StoredChapterPlace } from "./chapter-place";
 
 export function saveChapterPlace(
   bookHash: string,
@@ -176,41 +166,12 @@ export function saveChapterPlace(
   try {
     if (typeof localStorage === "undefined") return;
     if (!ord) {
-      localStorage.removeItem(`${PLACE_PREFIX}${bookHash}`);
+      localStorage.removeItem(`${CHAPTER_PLACE_PREFIX}${bookHash}`);
       return;
     }
     const place: StoredChapterPlace = { sectionIndex, anchor, n: ord.n, total: ord.total };
-    localStorage.setItem(`${PLACE_PREFIX}${bookHash}`, JSON.stringify(place));
+    localStorage.setItem(`${CHAPTER_PLACE_PREFIX}${bookHash}`, JSON.stringify(place));
   } catch {
     // Almacenamiento bloqueado: la estantería cuenta secciones.
   }
-}
-
-export function loadChapterPlace(bookHash: string): StoredChapterPlace | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    const raw = localStorage.getItem(`${PLACE_PREFIX}${bookHash}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredChapterPlace;
-    return typeof parsed?.n === "number" && typeof parsed.total === "number" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** «Capítulo N de M» para la estantería; null sin datos. */
-export function chapterPlaceText(
-  bookHash: string,
-  position: { sectionIndex: number; anchor?: string } | undefined,
-  sectionCount: number | undefined,
-): string | null {
-  if (!position) return null;
-  const place = loadChapterPlace(bookHash);
-  if (
-    place &&
-    place.sectionIndex === position.sectionIndex &&
-    (place.anchor ?? "") === (position.anchor ?? "")
-  )
-    return `Capítulo ${place.n} de ${place.total}`;
-  return sectionCount ? `Capítulo ${position.sectionIndex + 1} de ${sectionCount}` : null;
 }
