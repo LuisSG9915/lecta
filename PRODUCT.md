@@ -16,7 +16,7 @@ vertical), también en escritorio y en Kindle e-ink.
 ## Product Purpose
 
 Lecta es un lector de EPUB con aprendizaje de vocabulario integrado. La persona
-lee; al tocar una palabra ve su significado al instante, la guarda en el
+lee; con una presión larga sobre una palabra (y «Significado») ve su significado al instante, la guarda en el
 Cuaderno con la frase exacta del libro y la repasa después con repetición
 espaciada (FSRS). Antes de cada capítulo, la app predice qué palabras
 probablemente no conoce y ofrece prepararlas.

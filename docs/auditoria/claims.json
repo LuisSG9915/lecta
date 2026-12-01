@@ -263,7 +263,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 4057,
+          "line": 4060,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
@@ -468,7 +468,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 577,
+          "line": 597,
           "window": 1,
           "expect": "gained \\+= 2",
           "why": "XP por consulta"
@@ -476,7 +476,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 584,
+          "line": 604,
           "window": 2,
           "expect": "gained \\+= 4",
           "why": "bonus por rareza"
@@ -500,7 +500,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/game.ts",
-          "line": 249,
+          "line": 262,
           "window": 1,
           "expect": "export async function awardConsultOncePerDay",
           "why": "la consulta se premia una vez por palabra y día"
