@@ -13,4 +13,20 @@ describe("áreas táctiles del lector", () => {
     expect(css).toMatch(/\.reader-focus-pill-close::after \{[^}]*inset: -12px/);
     expect(css).toMatch(/\.reader-focus-pill-close \{[^}]*position: relative/);
   });
+
+  it("el botón «ES» de la traducción por párrafo se toca en 44 × 44 px", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/client/styles/reader.css"), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
+    const rule = /\.book-content \.paragraph-translate-btn::after \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/position: absolute/);
+    expect(rule).toMatch(/block-size: 44px/);
+    expect(rule).toMatch(/inline-size: 44px/);
+    // Hacia abajo desde su renglón: ni el renglón de arriba ni la palabra previa.
+    expect(rule).toMatch(/inset-block-start: -0\.4em/);
+    expect(rule).not.toMatch(/inset-block:|inset-block-end|inset:/);
+    expect(rule).toMatch(/inset-inline-start: -0\.15em/);
+    expect(css).toMatch(/\.book-content \.paragraph-translate-btn \{[^}]*position: relative/);
+  });
 });

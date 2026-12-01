@@ -6493,13 +6493,16 @@ b.lecta-anchor {
   content: "ES";
 }
 
-/* Zona táctil: 44 px hacia el margen, y en alto sin pasar del renglón para
-   no tapar la última palabra ni el renglón de arriba (presión = consulta). */
+/* Zona táctil de 44 × 44 px: hacia el margen en ancho (no tapa la última
+   palabra) y hacia abajo en alto, desde el tope de su renglón (no tapa el
+   renglón de arriba; solapa el blanco bajo el párrafo). Solo el ::after:
+   el texto y la paginación no se mueven (presión = consulta). */
 .book-content .paragraph-translate-btn::after {
   content: "";
   position: absolute;
-  inset-block: -0.4em;
+  inset-block-start: -0.4em;
   inset-inline-start: -0.15em;
+  block-size: 44px;
   inline-size: 44px;
 }
 
