@@ -67,7 +67,8 @@ describe("tarjetas de Lecta+ del recorrido", () => {
     expect(text.match(/Hoy/g)?.length).toBe(1);
     expect(text).toContain("4 repasos");
     expect(text).toContain("Mañana 2");
-    expect(text).toContain("Próximo capítulo: 3");
+    expect(text).toContain("Para seguir:");
+    expect(text).not.toContain("Próximo capítulo");
     expect(text).not.toContain("a3f9c2d1");
     expect(text).not.toContain("0 repasos");
     expect(text).not.toContain("hora tranquila");

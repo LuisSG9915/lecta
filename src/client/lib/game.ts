@@ -14,6 +14,7 @@ import {
   isDbScopeActive,
   listCompanionEvents,
   listSavedWords,
+  listPositions,
   listCompanionReceipts,
   loadSessionValue,
   mergeCompanionReceipts,
@@ -43,6 +44,7 @@ import { dayKeyOf } from "./reading-activity";
 import {
   emptyGameState,
   RARE_ZIPF_BELOW,
+  withLiveFinishedBooks,
   withLiveWordCounts,
   type GameChest,
   type GameEvent,
@@ -123,7 +125,18 @@ const projectWithWords = async (
   snapshot: CompanionSnapshot,
   bound: DbScope,
 ): Promise<GameState> => {
-  const state = projectGame(snapshot).state;
+  let state = projectGame(snapshot).state;
+  try {
+    state = withLiveFinishedBooks(
+      state,
+      (await listPositions(bound))
+        .filter((p) => (p.progress ?? 0) >= 0.99 || (p.ratio ?? 0) >= 0.99)
+        .map((p) => p.bookHash),
+      Date.now(),
+    );
+  } catch {
+    /* sin posiciones: libros solo de los eventos */
+  }
   try {
     const words = await listSavedWords(undefined, bound);
     if (!words.length) return state;

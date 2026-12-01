@@ -739,10 +739,6 @@ function FullCompanionPanel(props: CompanionPanelProps) {
         (coat) => COAT_LEVELS[coat] === nextLevelIdx,
       ) as CompanionArticle | undefined)
     : undefined;
-  const pointsRemaining =
-    nextLevel && state
-      ? Math.max(0, nextLevel.xp - Math.floor(state.xp))
-      : 0;
 
   const earnedAchievements = state
     ? ACHIEVEMENTS.filter((a) => Boolean(state.achievements[a.id]))
@@ -1348,9 +1344,6 @@ function FullCompanionPanel(props: CompanionPanelProps) {
                   <div className="companion-next-reward-card">
                     <div className="companion-next-reward-head">
                       <span className="setting-label">Próximo botín en camino</span>
-                      <span className="companion-item-badge">
-                        Faltan {pointsRemaining} puntos
-                      </span>
                     </div>
                     <p style={{ margin: "0 0 var(--s-2)", fontWeight: 600 }}>
                       Nivel {nextLevelIdx + 1} · {nextLevel.name}
@@ -1417,8 +1410,7 @@ function FullCompanionPanel(props: CompanionPanelProps) {
                               className="meta"
                               style={{ fontSize: "var(--fs-xs)" }}
                             >
-                              {lvl.xp} puntos{" "}
-                              {reward ? `· ${articleLabel(reward)}` : ""}
+                              {reward ? articleLabel(reward) : ""}
                               {coat ? ` · Pelaje ${articleLabel(coat)}` : ""}
                             </span>
                           </div>
@@ -1613,9 +1605,6 @@ function FullCompanionPanel(props: CompanionPanelProps) {
                                       </span>
                                     ) : null}
                                   </div>
-                                  <span className="family-rank-points">
-                                    +{ach.xp} puntos
-                                  </span>
                                 </li>
                               );
                             })}

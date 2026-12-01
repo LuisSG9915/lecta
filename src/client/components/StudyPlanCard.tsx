@@ -68,7 +68,7 @@ function PlanBody({ plan, books }: { plan: StudyPlan; books: { hash: string; nam
         {today > 0 ? ` y ${today} ${today === 1 ? "repaso" : "repasos"}` : ""}).
       </p>
       {plan.next && bookName ? (
-        <p className="meta">Próximo capítulo: {plan.next.sectionIndex + 1} de «{bookName}».</p>
+        <p className="meta">Para seguir: «{bookName}».</p>
       ) : null}
       {upcoming.length > 0 ? (
         <p className="meta" aria-label="Repasos de los próximos días">

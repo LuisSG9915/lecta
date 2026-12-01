@@ -427,11 +427,11 @@ export const COAT_LEVELS: Record<string, number> = {
   "pelaje-calico": 2,
   "pelaje-gris": 3,
   "pelaje-siames": 5,
-  "pelaje-negro": 6,
   "pelaje-tuxedo": 7,
-  "pelaje-dorado": 9,
 };
 
+// «pelaje-negro» y «pelaje-dorado» eran alias sin pelaje propio (resuelven a
+// tuxedo y ginger, ya regalados): salían como id crudo en Recompensas.
 // Pelajes ya ganados: los que pide un nivel alcanzado.
 export function unlockedCoats(state: GameState): string[] {
   const level = levelFor(state.xp);
@@ -535,6 +535,26 @@ export function withLiveWordCounts(
     if (!achievements[a.id] && a.check(stats)) achievements[a.id] = now;
   }
   return { ...prev, stats, achievements };
+}
+
+// Libros terminados vivos (posiciones al 99 %): se suman a `finishedBooks` y el
+// contador nunca queda por debajo de ellos. Solo sube; sin XP ni cofres.
+export function withLiveFinishedBooks(
+  prev: GameState,
+  liveHashes: string[],
+  now: number,
+): GameState {
+  const finished = new Set(prev.finishedBooks);
+  for (const h of liveHashes) finished.add(h);
+  const booksFinished = Math.max(prev.stats.booksFinished, finished.size);
+  if (finished.size === prev.finishedBooks.length && booksFinished === prev.stats.booksFinished) return prev;
+  const stats = { ...prev.stats, booksFinished };
+  const achievements = { ...prev.achievements };
+  for (const a of ACHIEVEMENTS) {
+    if (a.family !== "libros") continue;
+    if (!achievements[a.id] && a.check(stats)) achievements[a.id] = now;
+  }
+  return { ...prev, stats, achievements, finishedBooks: [...finished] };
 }
 
 export function applyGameEvent(

@@ -107,6 +107,7 @@ describe("ficha de cada prenda en el armario", () => {
     // fuente, es una tarjeta muerta — el bug de los cinco ids de paleta.
     const sinFuente = visible.filter(
       (article) =>
+        article !== "pelaje-negro" && article !== "pelaje-dorado" &&
         requiredLevel(article) === null && !ITEM_ACHIEVEMENT_REWARDS[article],
     );
     expect(sinFuente).toEqual(["chaleco"]);

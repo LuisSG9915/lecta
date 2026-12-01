@@ -191,8 +191,8 @@ describe("pelajes del gato", () => {
     expect(unlockedCoats({ ...emptyGameState(), xp: 30 })).toEqual([
       "pelaje-atigrado",
     ]);
-    // Nivel máximo: los siete pelajes.
-    expect(unlockedCoats({ ...emptyGameState(), xp: 2200 })).toHaveLength(7);
+    // Nivel máximo: los cinco pelajes.
+    expect(unlockedCoats({ ...emptyGameState(), xp: 2200 })).toHaveLength(5);
     // Retroactivo: un usuario ya en nivel 8 tiene seis pelajes sin
     // tocar ningún cofre.
     expect(unlockedCoats({ ...emptyGameState(), xp: 1150 })).toContain(
@@ -201,10 +201,10 @@ describe("pelajes del gato", () => {
   });
 
   it("requiredCoatLevel da el nivel visible o null", () => {
-    expect(requiredCoatLevel("pelaje-dorado")).toBe(10);
     expect(requiredCoatLevel("pelaje-atigrado")).toBe(1);
     expect(requiredCoatLevel("pelaje-calico")).toBe(3);
-    expect(requiredCoatLevel("pelaje-negro")).toBe(7);
+    expect(requiredCoatLevel("pelaje-negro")).toBeNull();
+    expect(requiredCoatLevel("pelaje-dorado")).toBeNull();
     expect(requiredCoatLevel("bufanda")).toBeNull();
   });
 });
@@ -399,5 +399,26 @@ describe("withLiveWordCounts", () => {
     expect(Object.keys(r.achievements).length).toBeGreaterThan(0);
     const same = withLiveWordCounts(r, { saved: 3, rare: 0 }, 99);
     expect(same).toBe(r);
+  });
+});
+
+describe("withLiveFinishedBooks", () => {
+  it("une libros vivos a finishedBooks y sella sin XP; solo sube", async () => {
+    const { withLiveFinishedBooks } = await import("./gamification");
+    const base = emptyGameState();
+    const r = withLiveFinishedBooks(base, ["h1"], 42);
+    expect(r.finishedBooks).toEqual(["h1"]);
+    expect(r.stats.booksFinished).toBe(1);
+    expect(r.achievements.libro_1).toBe(42);
+    expect(r.xp).toBe(base.xp);
+    expect(withLiveFinishedBooks(r, ["h1"], 99)).toBe(r);
+  });
+});
+
+describe("premios de pelaje", () => {
+  it("ningún pelaje por nivel se muestra con id crudo", async () => {
+    const { COAT_LEVELS } = await import("./gamification");
+    const { articleLabel } = await import("./companion-closet");
+    for (const id of Object.keys(COAT_LEVELS)) expect(articleLabel(id)).not.toBe(id);
   });
 });

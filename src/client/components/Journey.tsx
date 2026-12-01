@@ -411,8 +411,8 @@ export default function Journey({ onClose, books }: JourneyProps) {
     [intervals, words, reviews],
   );
   const finishedHashes = useMemo(
-    () => finishedBookHashes(positions),
-    [positions],
+    () => finishedBookHashes(positions, companion?.state?.finishedBooks),
+    [positions, companion?.state?.finishedBooks],
   );
   const weeks = useMemo(() => weeksHistory(intervals, 8), [intervals]);
 
@@ -1247,8 +1247,6 @@ export default function Journey({ onClose, books }: JourneyProps) {
                       {companion.state.stats.streakDays > 0
                         ? `${companion.state.stats.streakDays} ${companion.state.stats.streakDays === 1 ? "día seguido" : "días seguidos"} de lectura`
                         : "Sin racha activa"}
-                      {" · "}
-                      {Math.floor(companion.state.xp)} puntos acumulados
                     </p>
                     <ProgressInk
                       value={companion.state.xp}

@@ -772,6 +772,7 @@ export function Vocabulary({
       {quoteUndo ? (
         <Notice
           message="La cita se quitó del Herbario."
+          durationMs={UNDO_NOTICE_MS}
           actionLabel="Deshacer"
           onAction={() => void restoreQuote()}
           onDismissMessage={() => setQuoteUndo(null)}
