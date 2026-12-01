@@ -50,7 +50,7 @@ interface ServerErrorRow {
   lastSeen: string;
 }
 
-type ServerErrorsState = "loading" | "denied" | ServerErrorRow[];
+type ServerErrorsState = "loading" | "denied" | "error" | ServerErrorRow[];
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
@@ -90,11 +90,11 @@ export default function DiagnosticsModal({ onClose }: DiagnosticsModalProps) {
       });
       // 404 = no eres el dueño (la ruta no se anuncia). No es un fallo.
       if (response.status === 404) return "denied";
-      if (!response.ok) return [];
+      if (!response.ok) return "error";
       const data = (await response.json()) as { rows?: ServerErrorRow[] };
       return Array.isArray(data.rows) ? data.rows : [];
     } catch {
-      return [];
+      return "error";
     }
   }, []);
 
@@ -432,6 +432,10 @@ export default function DiagnosticsModal({ onClose }: DiagnosticsModalProps) {
           ) : serverErrors === "denied" ? (
             <p className="meta" style={{ margin: "var(--s-1) 0" }}>
               Visible solo para la cuenta del dueño.
+            </p>
+          ) : serverErrors === "error" ? (
+            <p className="meta" role="status" style={{ margin: "var(--s-1) 0" }}>
+              No se pudo cargar ahora.
             </p>
           ) : serverErrors.length === 0 ? (
             <p className="meta" style={{ margin: "var(--s-1) 0" }}>

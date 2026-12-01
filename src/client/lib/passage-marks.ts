@@ -12,12 +12,18 @@ import { caretAtPoint, textBlockOf } from "./words";
 const PASSAGE_CLASS = "saved-passage";
 const HIGHLIGHT_NAME = "lecta-passage";
 
-type NodeMap = { node: Text; offset: number }[];
+// Mapa compacto: para cada carácter plegado, el nodo (índice en `nodes`) y el offset.
+type NodeMap = { nodes: Text[]; nodeIdx: number[]; offsets: number[] };
+type FoldedContainer = { folded: string; map: NodeMap };
+
+/** Solo para pruebas: cuántas veces se pliega un contenedor. */
+export const passageFoldStats = { folds: 0 };
 
 // Texto plegado de todo el contenedor con mapa a (nodo, offset).
 // Los nodos se concatenan sin separador — como hace textContent — así
 // un pasaje que cruza <em>/<strong> o hasta dos párrafos se encuentra.
-function foldContainer(root: HTMLElement): { folded: string; map: NodeMap } {
+function foldContainer(root: HTMLElement): FoldedContainer {
+  passageFoldStats.folds += 1;
   // La traducción por párrafo no es texto del libro: un pasaje que cruza dos
   // párrafos se sigue encontrando con ella abierta en medio.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -30,17 +36,31 @@ function foldContainer(root: HTMLElement): { folded: string; map: NodeMap } {
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
 
   const folded: string[] = [];
-  const map: NodeMap = [];
+  const map: NodeMap = { nodes, nodeIdx: [], offsets: [] };
   let lastWasSpace = false;
   for (const [index, node] of nodes.entries()) {
     const data = node.nodeValue ?? "";
     for (let i = 0; i < data.length; i += 1) {
+      const code = data.charCodeAt(i);
+      if (code < 128) {
+        // Atajo ASCII: sin normalize ni regex (NFD y \p{M} no cambian nada).
+        const isSpace = code === 32 || (code >= 9 && code <= 13);
+        if (isSpace && lastWasSpace) continue;
+        folded.push(
+          isSpace ? " " : code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : data[i],
+        );
+        map.nodeIdx.push(index);
+        map.offsets.push(i);
+        lastWasSpace = isSpace;
+        continue;
+      }
       const decomposed = data[i].normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
       for (const char of decomposed) {
         const isSpace = /\s/.test(char);
         if (isSpace && lastWasSpace) continue;
         folded.push(isSpace ? " " : char);
-        map.push({ node, offset: i });
+        map.nodeIdx.push(index);
+        map.offsets.push(i);
         lastWasSpace = isSpace;
       }
     }
@@ -54,7 +74,8 @@ function foldContainer(root: HTMLElement): { folded: string; map: NodeMap } {
     const boundary = !next || (block || nextBlock ? block !== nextBlock : node.nextSibling === null);
     if (boundary && !lastWasSpace) {
       folded.push(" ");
-      map.push({ node, offset: data.length });
+      map.nodeIdx.push(index);
+      map.offsets.push(data.length);
       lastWasSpace = true;
     }
   }
@@ -73,10 +94,12 @@ const foldNeedle = (text: string) => {
 export function findPassageRange(
   container: HTMLElement,
   passage: Pick<SavedAnnotation, "text">,
+  /** Plegado ya hecho del mismo contenedor (el DOM de texto no debe haber cambiado). */
+  precomputed?: FoldedContainer,
 ): Range | null {
   const text = passage.text?.trim();
   if (!text) return null;
-  const { folded, map } = foldContainer(container);
+  const { folded, map } = precomputed ?? foldContainer(container);
   const needle = foldNeedle(text);
 
   let at = needle ? folded.indexOf(needle) : -1;
@@ -95,12 +118,10 @@ export function findPassageRange(
   }
   if (at === -1 || end <= at) return null;
 
-  const first = map[at];
-  const last = map[end - 1];
-  if (!first || !last) return null;
+  if (at >= map.offsets.length || end - 1 >= map.offsets.length) return null;
   const range = document.createRange();
-  range.setStart(first.node, first.offset);
-  range.setEnd(last.node, last.offset + 1);
+  range.setStart(map.nodes[map.nodeIdx[at]], map.offsets[at]);
+  range.setEnd(map.nodes[map.nodeIdx[end - 1]], map.offsets[end - 1] + 1);
   return range;
 }
 
@@ -128,7 +149,11 @@ export function applyPassageMarks(
   container
     .querySelectorAll("[data-passage-note]")
     .forEach((node) => node.removeAttribute("data-passage-note"));
-  markNotedPassages(container, passages);
+  if (!passages.length) return;
+  // Poner atributos no cambia los nodos de texto: un solo plegado sirve
+  // para las notas y para el resaltado.
+  const fold = foldContainer(container);
+  markNotedPassages(container, passages, fold);
 
   if (
     typeof CSS !== "undefined" &&
@@ -137,7 +162,7 @@ export function applyPassageMarks(
   ) {
     const matched = passages
       .map((passage) => {
-        const range = findPassageRange(container, passage);
+        const range = findPassageRange(container, passage, fold);
         return range ? { passage, range } : null;
       })
       .filter((item): item is { passage: SavedAnnotation; range: Range } => item !== null);
@@ -160,9 +185,12 @@ export function applyPassageMarks(
   // estén dentro de una marca de vocabulario ni de la tarjeta «Antes
   // de leer». Un pasaje largo queda como varios <mark> contiguos —
   // visualmente continuo.
+  // Envolver parte nodos: tras cada pasaje marcado el plegado se rehace.
+  let wrapFold: FoldedContainer | undefined = fold;
   for (const passage of passages) {
-    const range = findPassageRange(container, passage);
+    const range = findPassageRange(container, passage, wrapFold);
     if (!range) continue;
+    wrapFold = undefined;
     const toneClass = passage.color ? `saved-passage--${passage.color}` : "saved-passage--amber";
 
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
@@ -193,10 +221,14 @@ export function applyPassageMarks(
 
 // Pasaje con nota propia: un filete en el margen de su primer bloque, como
 // el lápiz al margen de un libro de papel.
-function markNotedPassages(container: HTMLElement, passages: SavedAnnotation[]) {
+function markNotedPassages(
+  container: HTMLElement,
+  passages: SavedAnnotation[],
+  fold: FoldedContainer,
+) {
   for (const passage of passages) {
     if (!passage.note?.trim()) continue;
-    const range = findPassageRange(container, passage);
+    const range = findPassageRange(container, passage, fold);
     const block = range ? textBlockOf(range.startContainer) : null;
     if (block && container.contains(block)) block.setAttribute("data-passage-note", "");
   }
@@ -229,9 +261,11 @@ export function passageAtNode(
   node: Node,
   offset: number,
 ): { passage: SavedAnnotation; range: Range } | null {
+  let fold: FoldedContainer | undefined;
   for (const passage of passages) {
     if (passage.kind !== "passage" || passage.deleted) continue;
-    const range = findPassageRange(container, passage);
+    fold ??= foldContainer(container);
+    const range = findPassageRange(container, passage, fold);
     if (range && rangeHasPoint(range, node, offset)) return { passage, range };
   }
   return null;

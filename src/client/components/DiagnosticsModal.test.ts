@@ -205,4 +205,27 @@ describe("DiagnosticsModal", () => {
 
     expect(host.textContent).toContain("Visible solo para la cuenta del dueño.");
   });
+
+  it("distingue un fallo del servidor de «sin errores»", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    await act(async () => {
+      root.render(h(DiagnosticsModal, { onClose: vi.fn() }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(host.textContent).toContain("No se pudo cargar ahora.");
+    expect(host.textContent).not.toContain("Sin errores agrupados");
+  });
+
+  it("un fallo de red también es un error, no vacío", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    await act(async () => {
+      root.render(h(DiagnosticsModal, { onClose: vi.fn() }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(host.textContent).toContain("No se pudo cargar ahora.");
+  });
 });

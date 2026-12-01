@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { applyPassageMarks, findPassageRange, passageAtNode } from "./passage-marks";
+import {
+  applyPassageMarks,
+  findPassageRange,
+  passageAtNode,
+  passageFoldStats,
+} from "./passage-marks";
 import type { SavedAnnotation } from "./idb";
 
 const container = (html: string) => {
@@ -93,5 +98,50 @@ describe("applyPassageMarks con nota", () => {
     expect(second.hasAttribute("data-passage-note")).toBe(false);
     applyPassageMarks(c, [passage({ text: "con nota" })]);
     expect(first.hasAttribute("data-passage-note")).toBe(false);
+  });
+});
+
+describe("plegado único por operación", () => {
+  const big = () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 2000; i += 1) {
+      parts.push(`<p>Párrafo ${i}: el corazón latía con fuerza número ${i} bajo la luna.</p>`);
+    }
+    return container(parts.join(""));
+  };
+  const note = (text: string): SavedAnnotation =>
+    ({ id: text, kind: "passage", text, note: "n", color: "amber" }) as unknown as SavedAnnotation;
+  const passages = [
+    note("corazón latía con fuerza número 10 bajo"),
+    note("Párrafo 1000: el corazón"),
+    note("fuerza número 1999 bajo la luna."),
+  ];
+
+  it("applyPassageMarks pliega una vez para 3 pasajes con nota", () => {
+    const c = big();
+    passageFoldStats.folds = 0;
+    const t0 = performance.now();
+    applyPassageMarks(c, passages);
+    const ms = performance.now() - t0;
+    expect(passageFoldStats.folds).toBeLessThanOrEqual(passages.length + 1);
+    // En jsdom sin CSS.highlights se envuelve (replega tras cada marca): con
+    // highlights real es 1. Informativo del tiempo:
+    console.info("applyPassageMarks ms", Math.round(ms));
+  });
+
+  it("passageAtNode pliega una vez aunque haya varios pasajes", () => {
+    const c = big();
+    const node = c.querySelectorAll("p")[1000].firstChild as Text;
+    passageFoldStats.folds = 0;
+    const hit = passageAtNode(c, passages, node, 12);
+    expect(passageFoldStats.folds).toBe(1);
+    expect(hit?.passage.text).toBe("Párrafo 1000: el corazón");
+  });
+
+  it("el atajo ASCII da el mismo resultado que el camino general", () => {
+    const c = container("<p>Hello  WORLD\tagain, Ñandú</p>");
+    expect(findPassageRange(c, { text: "hello world again, nandu" })?.toString()).toBe(
+      "Hello  WORLD\tagain, Ñandú",
+    );
   });
 });

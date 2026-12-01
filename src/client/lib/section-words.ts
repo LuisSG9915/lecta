@@ -341,9 +341,8 @@ export function buildSuggestionRows(input: {
       pos: row.pos,
       meaning: row.meaning,
       context: row.context,
-      contextSnippet:
-        row.contextSnippet ??
-        (row.context ? extractChapterContextSnippet(row.context, row.form) : undefined),
+      // El extracto se calcula después del corte (solo se muestran 40).
+      contextSnippet: row.contextSnippet,
       learning: extras.learning,
       reason: extras.reason,
       zipf: extras.zipf,
@@ -482,11 +481,43 @@ export function buildSuggestionRows(input: {
   // Corte global: 40 lugares por prioridad (evidencia, aprendiendo,
   // rareza); el resto queda consultable en la lista diferida.
   const all = [...explicit, ...learning, ...rarity];
-  return {
-    rows: all.slice(0, PREPARATION_ROWS_CAP),
-    uncertain,
-    deferred: all.slice(PREPARATION_ROWS_CAP),
+  const rows = all.slice(0, PREPARATION_ROWS_CAP);
+  const deferred = all.slice(PREPARATION_ROWS_CAP);
+  const fillSnippet = (row: SuggestionRow) => {
+    if (row.contextSnippet === undefined && row.context) {
+      row.contextSnippet = extractChapterContextSnippet(row.context, row.form);
+    }
   };
+  rows.forEach(fillSnippet);
+  uncertain.forEach(fillSnippet);
+  // Las diferidas son cientos: el extracto se calcula al leerlo.
+  for (const row of deferred) {
+    if (row.contextSnippet !== undefined || !row.context) continue;
+    const { context, form } = row;
+    Object.defineProperty(row, "contextSnippet", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const value = extractChapterContextSnippet(context, form);
+        Object.defineProperty(row, "contextSnippet", {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+        return value;
+      },
+      set(value: string | undefined) {
+        Object.defineProperty(row, "contextSnippet", {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      },
+    });
+  }
+  return { rows, uncertain, deferred };
 }
 
 export type KeyWordCandidate = { form: string; lemma?: string; pos?: string };

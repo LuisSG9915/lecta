@@ -14,7 +14,13 @@ export function startSafeViewTransition(updateCb: () => void): void {
       !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
   ) {
     try {
-      document.startViewTransition(updateCb);
+      const transition = document.startViewTransition(updateCb);
+      // Saltarse o abortar la transición (viewport cambiado, otra transición) rechaza
+      // estas promesas; sin captura quedan como rechazos sin manejar. El error de
+      // updateCb sigue llegando a quien lo observe por su propia vía.
+      transition?.ready?.catch?.(() => {});
+      transition?.finished?.catch?.(() => {});
+      transition?.updateCallbackDone?.catch?.(() => {});
       return;
     } catch {
       // Degradación elegante si falla startViewTransition

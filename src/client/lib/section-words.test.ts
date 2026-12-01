@@ -3,6 +3,7 @@ import type { LexiconEntry } from "./lexicon";
 import {
   buildSuggestionRows,
   capitalOnlyForms,
+  extractChapterContextSnippet,
   firstSentenceWith,
   preparationLearning,
   toKnowledgeMap,
@@ -310,6 +311,24 @@ describe("buildSuggestionRows", () => {
       "raraa",
     ]);
     expect(result.deferred[0].reason).toBe("rarity");
+  });
+
+  it("el extracto de contexto coincide en filas y en diferidas (estas, al leerlo)", () => {
+    const forms = Array.from({ length: 60 }, (_, i) => `rara${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`);
+    const text = forms.map((f) => `Esta frase menciona ${f} con calma.`).join(" ");
+    const result = buildSuggestionRows({
+      ...baseInput,
+      forms,
+      entries: Object.fromEntries(forms.map((f) => [f, [entry(1.0, { lemma: f })]])),
+      text,
+    });
+    expect(result.rows).toHaveLength(40);
+    expect(result.deferred).toHaveLength(20);
+    for (const row of [...result.rows, ...result.deferred]) {
+      expect(row.context).toBeTruthy();
+      expect(row.contextSnippet).toBe(extractChapterContextSnippet(row.context!, row.form));
+      expect({ ...row }.contextSnippet).toBe(row.contextSnippet);
+    }
   });
 
   it("la evidencia gana sobre la rareza aunque el zipf diga común", () => {
