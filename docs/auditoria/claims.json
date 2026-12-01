@@ -263,7 +263,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 4028,
+          "line": 4057,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
@@ -279,7 +279,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/WordPanel.tsx",
-          "line": 972,
+          "line": 987,
           "window": 15,
           "expect": "award: false",
           "why": "el autoinforme no paga XP de repaso"
@@ -433,7 +433,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReaderNavigation.ts",
-          "line": 244,
+          "line": 251,
           "window": 1,
           "expect": "const completeChapterTo",
           "why": "el cierre de capítulo es compartido por scroll y páginas"
@@ -468,7 +468,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 556,
+          "line": 577,
           "window": 1,
           "expect": "gained \\+= 2",
           "why": "XP por consulta"
@@ -476,7 +476,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 563,
+          "line": 584,
           "window": 2,
           "expect": "gained \\+= 4",
           "why": "bonus por rareza"
@@ -500,7 +500,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/game.ts",
-          "line": 217,
+          "line": 249,
           "window": 1,
           "expect": "export async function awardConsultOncePerDay",
           "why": "la consulta se premia una vez por palabra y día"
@@ -598,7 +598,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/journey.ts",
-          "line": 92,
+          "line": 93,
           "window": 6,
           "expect": "export function computeRetentionSummary",
           "why": "calcula la tasa de recuerdo y las palabras consolidadas a 7 y 30 días"
@@ -606,7 +606,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/hooks/useReviewSession.ts",
-          "line": 465,
+          "line": 467,
           "window": 10,
           "expect": "const startRetentionCheck30d",
           "why": "chequeo rápido de memoria a largo plazo sobre palabras asentadas"
@@ -622,7 +622,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/notebook-model.ts",
-          "line": 218,
+          "line": 222,
           "window": 3,
           "expect": "const RETENTION_CHECK_MIN_AGE_DAYS = 30",
           "why": "el chequeo de retención solo ofrece palabras con 30 o más días desde su último repaso"

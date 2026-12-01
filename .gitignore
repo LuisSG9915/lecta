@@ -16,6 +16,8 @@ artifacts/
 !/fixtures/scroll.epub
 # Encabezado colgado al pie de sección (scripts/make-hanging-fixture.mjs)
 !/fixtures/hanging.epub
+# Láminas al final del spine (scripts/make-plates-fixture.mjs)
+!/fixtures/plates.epub
 
 .DS_Store
 catalog-seed/

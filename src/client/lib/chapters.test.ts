@@ -4,6 +4,9 @@ import {
   chapterIdFor,
   chapterOrdinal,
   closedChapterTarget,
+  findAuxiliarySections,
+  nextLinearSection,
+  prevLinearSection,
   isHangingTarget,
   reachedRangeEnd,
   suggestedChapterTarget,
@@ -762,6 +765,13 @@ describe("closedChapterTarget (encabezado del capítulo siguiente al pie de la s
     expect(closedChapterTarget(solo, xviii, 5, 0.9)).toBe(xviii);
   });
 
+  it("isHangingTarget: decide por los caracteres tras el ancla, no por la fracción", () => {
+    const xxii = { id: "x", sectionIndex: 5, fragment: "f", label: "XXII" } as ChapterTarget;
+    expect(isHangingTarget(xxii, 5, 0.78, undefined, 9000)).toBe(false);
+    expect(isHangingTarget(xxii, 5, 0.987, undefined, 584)).toBe(true);
+    expect(isHangingTarget(xxii, 5, 0.5, undefined, 100)).toBe(true);
+  });
+
   it("isHangingTarget: solo un fragmento de esta sección anclado en el tramo final", () => {
     const xvii = t("s5.xhtml", "XVII", 5);
     const xviii = t("s5.xhtml#x18", "XVIII", 5, "x18");
@@ -773,5 +783,34 @@ describe("closedChapterTarget (encabezado del capítulo siguiente al pie de la s
     expect(isHangingTarget(xviii, 6, 0.96)).toBe(false);
     expect(isHangingTarget(xvii, 5, 0.96)).toBe(false);
     expect(isHangingTarget(null, 5, 0.96)).toBe(false);
+  });
+});
+
+describe("secciones auxiliares (láminas)", () => {
+  const html = (body: string) => new DOMParser().parseFromString(`<html><body>${body}</body></html>`, "text/html");
+  const sec = (body: string, size = 300) => ({ size, createDocument: async () => html(body) });
+
+  it("detecta envoltorios de una imagen con enlace y sin texto; el texto y el spine no lineal también", async () => {
+    const book = {
+      sections: [
+        sec("<p>" + "texto ".repeat(80) + "</p>", 5000),
+        sec('<a href="x.xhtml"><img src="a.png"/></a><a href="x.xhtml">back</a>'),
+        sec('<a href="x.xhtml"><img src="b.png"/></a>'),
+        sec("<p>Colofón corto de la edición digital</p>"),
+        { ...sec("<p>nota</p>"), linear: "no" },
+        sec("<img src='c.png'/>"),
+      ],
+    };
+    expect([...(await findAuxiliarySections(book))]).toEqual([1, 2, 4]);
+  });
+
+  it("nextLinearSection / prevLinearSection saltan las auxiliares", () => {
+    const aux = new Set([3, 4, 5]);
+    expect(nextLinearSection(2, 6, aux)).toBeNull();
+    expect(nextLinearSection(1, 6, aux)).toBe(2);
+    expect(nextLinearSection(2, 7, new Set([3, 4, 5]))).toBe(6);
+    expect(prevLinearSection(6, aux)).toBe(2);
+    expect(prevLinearSection(0, aux)).toBeNull();
+    expect(prevLinearSection(1, undefined)).toBe(0);
   });
 });

@@ -6,7 +6,12 @@
 // la voz (alimenta useReaderTts) y `goPage` después de la exposición pasiva.
 import { useCallback, useEffect, useRef } from "react";
 import type { CompanionSignal } from "../lib/companion-state";
-import { targetAt, type ChapterCatalog } from "../lib/chapters";
+import {
+  nextLinearSection,
+  prevLinearSection,
+  targetAt,
+  type ChapterCatalog,
+} from "../lib/chapters";
 import type { DeepReadingSummary } from "../lib/deep-reading";
 import { getBookLanguage, type EpubBook } from "../lib/epub";
 import {
@@ -100,6 +105,8 @@ export interface UseReaderPaginationOptions {
   language: string;
   sectionWords: number;
   sectionTotal: number;
+  // Láminas y otras secciones fuera de la lectura secuencial: goPage las salta.
+  auxSections?: ReadonlySet<number>;
   bookRef: Ref<EpubBook | null>;
   pageRef: Ref<number>;
   pageCountRef: Ref<number>;
@@ -283,6 +290,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
         language,
         sectionWords,
         sectionTotal,
+        auxSections,
         bookRef,
         pageRef,
         pageCountRef,
@@ -356,9 +364,10 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
 
       const next = pageRef.current + delta;
       if (next < 0) {
-        if (sectionIndexRef.current > 0)
+        const prevIndex = prevLinearSection(sectionIndexRef.current, auxSections);
+        if (prevIndex != null)
           return navigate("chapter", {
-            index: sectionIndexRef.current - 1,
+            index: prevIndex,
             restore: { at: "end" },
           });
         return Promise.resolve();
@@ -366,8 +375,8 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
       if (next >= pageCountRef.current) {
         // En la última página el ratio ya es ~1: pasar a la sección
         // siguiente cuenta como tramo terminado (el gato celebra).
-        if (sectionIndexRef.current + 1 < sectionTotal)
-          return completeChapterTo(sectionIndexRef.current + 1);
+        const nextIndex = nextLinearSection(sectionIndexRef.current, sectionTotal, auxSections);
+        if (nextIndex != null) return completeChapterTo(nextIndex);
         return Promise.resolve();
       }
       setPageIdx(next);

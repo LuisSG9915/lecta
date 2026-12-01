@@ -78,7 +78,7 @@ import {
   splitTextByChapters,
 } from "../lib/chapter-labels";
 import { resumeStatusText } from "../lib/chapter-place";
-import { award } from "../lib/game";
+import { award, localDayKey } from "../lib/game";
 import type { KnownWord, SavedAnnotation } from "../lib/idb";
 import {
   resetDenseStallPage,
@@ -274,6 +274,9 @@ import {
   trackCalibrationOffer,
   targetAt,
   closedChapterTarget, isHangingTarget,
+  findAuxiliarySections,
+  nextLinearSection,
+  prevLinearSection,
   chapterIdFor,
   chapterOrdinal,
   type ChapterCatalog,
@@ -577,6 +580,9 @@ export default function Reader({
   const [author, setAuthor] = useState("");
   const [sectionIndex, setSectionIndex] = useState(0);
   const [sectionTotal, setSectionTotal] = useState(0);
+  // Láminas (envoltorios de una imagen con enlace de vuelta): fuera de la
+  // navegación secuencial y del progreso; solo se llega por enlace.
+  const [auxSections, setAuxSections] = useState<ReadonlySet<number>>(() => new Set<number>());
   const [sectionTitle, setSectionTitle] = useState("");
   const [sectionSizes, setSectionSizes] = useState<number[]>([]);
   const [sectionWords, setSectionWords] = useState(0);
@@ -1046,6 +1052,7 @@ export default function Reader({
   const [fragmentFractions, setFragmentFractions] = useState<{
     sectionIndex: number;
     byId: Map<string, number>;
+    tailById: Map<string, number>;
   } | null>(null);
   useEffect(() => {
     if (state !== "ready") return;
@@ -1055,11 +1062,16 @@ export default function Reader({
       const container = containerRef.current;
       if (!container) return;
       const byId = new Map<string, number>();
+      const tailById = new Map<string, number>();
+      const total = container.textContent?.length ?? 0;
       for (const t of withFragment) {
         const fraction = fragmentFraction(container, t.fragment!);
-        if (fraction != null) byId.set(t.id, fraction);
+        if (fraction != null) {
+          byId.set(t.id, fraction);
+          tailById.set(t.id, Math.round(total * (1 - fraction)));
+        }
       }
-      setFragmentFractions({ sectionIndex, byId });
+      setFragmentFractions({ sectionIndex, byId, tailById });
     });
     return () => cancelAnimationFrame(raf);
   }, [state, sectionIndex, currentSectionTargets]);
@@ -1649,8 +1661,11 @@ export default function Reader({
     const measurePx =
       measureProbeRef.current?.getBoundingClientRect().width || 624;
     const one = settings.pageColumns === 1;
-    const boxW = one ? Math.min(availW, measurePx) : availW;
-    const metrics = pageLayout(boxW, one ? boxW : measurePx, PAGE_GAP);
+    // Una sola columna (también en automático, p. ej. un móvil en horizontal)
+    // no pasa de la medida de lectura; la caja se centra por CSS.
+    const singleCol = one || pageLayout(availW, measurePx, PAGE_GAP).numCols === 1;
+    const boxW = singleCol ? Math.min(availW, measurePx) : availW;
+    const metrics = pageLayout(boxW, singleCol ? boxW : measurePx, PAGE_GAP);
     // La altura real de la columna: el tope de las imágenes en modo
     // páginas (una figura más alta que la columna salta de página y
     // deja una hoja vacía).
@@ -2033,8 +2048,17 @@ export default function Reader({
         const bookAuthor = getBookAuthor(book);
         setTitle(bookTitle);
         setAuthor(bookAuthor);
-        setSectionTotal(book.sections.length);
-        setSectionSizes(book.sections.map((section) => Math.max(0, section.size || 0)));
+        const aux = await findAuxiliarySections(book).catch(() => new Set<number>());
+        if (disposed) return;
+        let lastLinear = book.sections.length - 1;
+        while (lastLinear > 0 && aux.has(lastLinear)) lastLinear--;
+        setAuxSections(aux);
+        // El total llega a la última sección lineal: lo que sigue (láminas
+        // finales) no cuenta para el progreso ni para «Fin del libro».
+        setSectionTotal(lastLinear + 1);
+        setSectionSizes(
+          book.sections.map((section, i) => (aux.has(i) ? 0 : Math.max(0, section.size || 0))),
+        );
 
         void updateBookMeta(
           bookHash,
@@ -2480,6 +2504,7 @@ export default function Reader({
     language,
     sectionWords,
     sectionTotal,
+    auxSections,
     bookRef,
     pageRef,
     pageCountRef,
@@ -2541,6 +2566,7 @@ export default function Reader({
     pageAdvancePx: pageMetrics ? pageAdvance(pageMetrics.boxW, pageMetrics.gap) : 0,
     sectionIndex,
     sectionTotal,
+    auxSections,
     reducedMotion: companion.reducedMotion,
     panelsOpen,
     selectionActive: Boolean(selection),
@@ -2727,20 +2753,13 @@ export default function Reader({
         index: target.sectionIndex,
         restore: {
           anchor: target.anchor,
+          anchorOffset: target.anchorOffset,
           ratio: target.ratio,
         },
-      }).then(() => {
-        if (
-          target.sectionIndex === sectionIndexRef.current &&
-          target.page !== undefined &&
-          settings.layout === "pages"
-        ) {
-          setPage(target.page);
-        }
       });
       return prev.slice(0, -1);
     });
-  }, [navigate, settings.layout, setReturnPositions]);
+  }, [navigate, setReturnPositions]);
 
   // «Releer el capítulo» del marcador de retomar: salta al inicio del
   // destino con jumpTo — eso deja «Volver a donde estaba» armado para
@@ -3112,37 +3131,44 @@ export default function Reader({
     currentChapterTarget && fragmentFractions?.sectionIndex === sectionIndex
       ? (fragmentFractions.byId.get(currentChapterTarget.id) ?? null)
       : null,
+    undefined,
+    currentChapterTarget && fragmentFractions?.sectionIndex === sectionIndex
+      ? (fragmentFractions.tailById.get(currentChapterTarget.id) ?? null)
+      : null,
   );
+  // Siguiente / anterior sección lineal: las láminas se saltan.
+  const nextLinearIdx = nextLinearSection(sectionIndex, sectionTotal, auxSections);
+  const prevLinearIdx = prevLinearSection(sectionIndex, auxSections);
   const nextRow = nextTargetInSameSection
     ? { index: sectionIndex, fragment: nextTargetInSameSection.fragment, label: nextTargetInSameSection.label }
-    : sectionIndex + 1 < sectionTotal && currentTargetHanging && currentChapterTarget
-      ? { index: sectionIndex + 1, fragment: undefined, label: currentChapterTarget.label }
-      : sectionIndex + 1 < sectionTotal
+    : nextLinearIdx != null && currentTargetHanging && currentChapterTarget
+      ? { index: nextLinearIdx, fragment: undefined, label: currentChapterTarget.label }
+      : nextLinearIdx != null
       ? {
-          index: sectionIndex + 1,
+          index: nextLinearIdx,
           fragment:
-            nextTarget && nextTarget.sectionIndex === sectionIndex + 1
+            nextTarget && nextTarget.sectionIndex === nextLinearIdx
               ? nextTarget.fragment
-              : tocRows.find((r) => r.index === sectionIndex + 1)?.target.fragment,
+              : tocRows.find((r) => r.index === nextLinearIdx)?.target.fragment,
           label:
-            (nextTarget && nextTarget.sectionIndex === sectionIndex + 1 ? nextTarget.label : null) ??
-            tocRows.find((r) => r.index === sectionIndex + 1)?.label ??
-            (currentChapterTarget?.label ? `${currentChapterTarget.label} (cont.)` : `Sección ${sectionIndex + 2}`),
+            (nextTarget && nextTarget.sectionIndex === nextLinearIdx ? nextTarget.label : null) ??
+            tocRows.find((r) => r.index === nextLinearIdx)?.label ??
+            (currentChapterTarget?.label ? `${currentChapterTarget.label} (cont.)` : `Sección ${nextLinearIdx + 1}`),
         }
       : null;
 
   const prevRow = prevTargetInSameSection
     ? { index: sectionIndex, fragment: prevTargetInSameSection.fragment, label: prevTargetInSameSection.label }
-    : sectionIndex > 0
+    : prevLinearIdx != null
       ? {
-          index: sectionIndex - 1,
+          index: prevLinearIdx,
           fragment:
-            prevTarget && prevTarget.sectionIndex === sectionIndex - 1
+            prevTarget && prevTarget.sectionIndex === prevLinearIdx
               ? prevTarget.fragment
-              : tocRows.find((r) => r.index === sectionIndex - 1)?.target.fragment,
+              : tocRows.find((r) => r.index === prevLinearIdx)?.target.fragment,
           label:
-            (prevTarget && prevTarget.sectionIndex === sectionIndex - 1 ? prevTarget.label : null) ??
-            tocRows.find((r) => r.index === sectionIndex - 1)?.label ??
+            (prevTarget && prevTarget.sectionIndex === prevLinearIdx ? prevTarget.label : null) ??
+            tocRows.find((r) => r.index === prevLinearIdx)?.label ??
             "Anterior",
         }
       : null;
@@ -3165,6 +3191,10 @@ export default function Reader({
     sectionIndex,
     rawEndTarget && fragmentFractions?.sectionIndex === sectionIndex
       ? (fragmentFractions.byId.get(rawEndTarget.id) ?? null)
+      : null,
+    undefined,
+    rawEndTarget && fragmentFractions?.sectionIndex === sectionIndex
+      ? (fragmentFractions.tailById.get(rawEndTarget.id) ?? null)
       : null,
   );
   // Capítulo visible para la hoja «Antes de leer» y la estantería: el que
@@ -4055,6 +4085,17 @@ export default function Reader({
             .then(({ word }) => {
               savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
               setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
+              // Mismo crédito que guardar desde la ficha (WordPanel).
+              const awardedAt = Date.now();
+              void award(
+                { kind: "saved", zipf: zipfForForm(lemma) },
+                scope,
+                {
+                  id: `saved:${word.key}:${word.updatedAt ?? word.savedAt}`,
+                  at: awardedAt,
+                  dayKey: localDayKey(awardedAt),
+                },
+              ).catch(() => undefined);
             })
             .catch(() => {});
         }}

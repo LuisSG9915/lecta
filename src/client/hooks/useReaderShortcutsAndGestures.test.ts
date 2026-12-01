@@ -93,6 +93,25 @@ describe("useReaderShortcutsAndGestures", () => {
     expect(onTurnPage).toHaveBeenCalledWith(-1);
   });
 
+  it("en desplazamiento las flechas saltan las secciones auxiliares (láminas)", () => {
+    const onNavNextSection = vi.fn();
+    const onNavPrevSection = vi.fn();
+    // Spine: 0 portada, 1 y 2 texto, 3 y 4 láminas, 5 colofón.
+    renderHook({
+      layout: "scroll",
+      sectionIndex: 2,
+      sectionTotal: 6,
+      auxSections: new Set([3, 4]),
+      onNavNextSection,
+      onNavPrevSection,
+    });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+    expect(onNavNextSection).toHaveBeenCalledWith(5);
+    expect(onNavPrevSection).not.toHaveBeenCalled();
+  });
+
   it("Espacio sobre un botón con foco lo activa en vez de pasar página", () => {
     const onTurnPage = vi.fn();
     renderHook({ onTurnPage });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
+import { nextLinearSection, prevLinearSection } from "../lib/chapters";
 import { usePageGesture } from "../lib/use-page-gesture";
 import {
   isFullscreen,
@@ -20,6 +21,8 @@ export interface UseReaderShortcutsAndGesturesOptions {
   pageAdvancePx: number;
   sectionIndex: number;
   sectionTotal: number;
+  /** Secciones auxiliares (láminas): la flecha del teclado las salta. */
+  auxSections?: ReadonlySet<number>;
   reducedMotion?: boolean;
   panelsOpen?: boolean;
   selectionActive?: boolean;
@@ -49,6 +52,7 @@ export function useReaderShortcutsAndGestures({
   pageAdvancePx,
   sectionIndex,
   sectionTotal,
+  auxSections,
   reducedMotion = false,
   panelsOpen = false,
   selectionActive = false,
@@ -249,12 +253,16 @@ export function useReaderShortcutsAndGestures({
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") noteActivity();
       if (event.key === "ArrowLeft") {
         if (layout === "pages") onTurnPage(-1);
-        else if (sectionIndex > 0 && onNavPrevSection) onNavPrevSection(sectionIndex - 1);
+        else {
+          const prev = prevLinearSection(sectionIndex, auxSections);
+          if (prev !== null && onNavPrevSection) onNavPrevSection(prev);
+        }
       }
       if (event.key === "ArrowRight") {
         if (layout === "pages") onTurnPage(1);
-        else if (sectionIndex + 1 < sectionTotal && onNavNextSection) {
-          onNavNextSection(sectionIndex + 1);
+        else {
+          const next = nextLinearSection(sectionIndex, sectionTotal, auxSections);
+          if (next !== null && onNavNextSection) onNavNextSection(next);
         }
       }
       // D consulta la palabra seleccionada o la del cursor de texto (teclado,
@@ -292,6 +300,7 @@ export function useReaderShortcutsAndGestures({
     panelsOpen,
     sectionIndex,
     sectionTotal,
+    auxSections,
     layout,
     onTurnPage,
     noteActivity,

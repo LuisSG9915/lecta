@@ -531,10 +531,18 @@ export function isHangingTarget(
   sectionIndex: number,
   fraction: number | null,
   threshold = TAIL_FRAGMENT_THRESHOLD,
+  tailChars: number | null = null,
 ): boolean {
   if (!target?.fragment || target.sectionIndex !== sectionIndex) return false;
+  // Con los caracteres que quedan tras el ancla decide el texto restante: una
+  // fracción alta en una sección larga (XXII a 0.78 con 9 500 caracteres detrás)
+  // no es un encabezado colgado.
+  if (tailChars != null) return tailChars < HANGING_TAIL_CHARS;
   return fraction != null && fraction > threshold;
 }
+
+// Un encabezado con menos texto que esto tras su ancla solo asoma al final.
+export const HANGING_TAIL_CHARS = 600;
 
 // Capítulo que se cierra al llegar al final de la sección. Hay EPUB que
 // ponen el encabezado del capítulo siguiente al final del archivo del
@@ -550,9 +558,10 @@ export function closedChapterTarget(
   sectionIndex: number,
   fraction: number | null,
   threshold = TAIL_FRAGMENT_THRESHOLD,
+  tailChars: number | null = null,
 ): ChapterTarget | null {
   if (!catalog || !target) return target;
-  if (!isHangingTarget(target, sectionIndex, fraction, threshold)) return target;
+  if (!isHangingTarget(target, sectionIndex, fraction, threshold, tailChars)) return target;
   const index = catalog.targets.findIndex((t) => t.id === target.id);
   if (index <= 0) return target;
   const previous = catalog.targets[index - 1];
@@ -635,4 +644,64 @@ export function trackCalibrationOffer(
     track: armed ? { range, sawLast: atLast } : track,
     offer: false,
   };
+}
+
+// ---------- Secciones auxiliares (láminas) ----------
+
+// Un EPUB puede traer cada lámina como un archivo propio del spine: sin texto
+// (el enlace «back») y con una sola imagen (Alma vasca: 26 envoltorios entre
+// el último capítulo y el colofón). Siguen en el spine, pero no son lectura
+// secuencial: se llega por enlace, no con «Siguiente» ni con la flecha.
+export const AUX_SECTION_MAX_SIZE = 4000;
+export const AUX_SECTION_MAX_LETTERS = 20;
+
+type AuxBook = {
+  sections: {
+    size?: number;
+    linear?: string;
+    createDocument?: () => Promise<Document>;
+  }[];
+};
+
+export async function findAuxiliarySections(book: AuxBook): Promise<Set<number>> {
+  const aux = new Set<number>();
+  for (let i = 0; i < book.sections.length; i++) {
+    const section = book.sections[i];
+    if (section.linear === "no") {
+      aux.add(i);
+      continue;
+    }
+    if (!section.createDocument || (section.size ?? 0) > AUX_SECTION_MAX_SIZE) continue;
+    try {
+      const doc = await section.createDocument();
+      const body = doc.body;
+      if (!body) continue;
+      const letters = (body.textContent ?? "").replace(/[^\p{L}]/gu, "");
+      const images = body.querySelectorAll("img, svg image, image").length;
+      if (letters.length <= AUX_SECTION_MAX_LETTERS && images === 1 && body.querySelector("a[href]")) {
+        aux.add(i);
+      }
+    } catch {
+      // Sin documento legible no se clasifica: sigue siendo lineal.
+    }
+  }
+  return aux;
+}
+
+// Siguiente / anterior sección lineal (null si no hay).
+export function nextLinearSection(
+  index: number,
+  total: number,
+  aux: ReadonlySet<number> | undefined,
+): number | null {
+  for (let i = index + 1; i < total; i++) if (!aux?.has(i)) return i;
+  return null;
+}
+
+export function prevLinearSection(
+  index: number,
+  aux: ReadonlySet<number> | undefined,
+): number | null {
+  for (let i = index - 1; i >= 0; i--) if (!aux?.has(i)) return i;
+  return null;
 }

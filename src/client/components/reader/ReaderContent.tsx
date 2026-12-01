@@ -589,11 +589,24 @@ export function ReaderContent(props: ReaderContentProps) {
   {settings.layout === "pages" ? (
     <>
     <div className="page-nav" role="group" aria-label="Progreso de lectura">
-      <span className="page-nav-count meta" aria-live="polite">
-        {pageCount
-          ? `${(pageLabel ?? sectionTitle) ? `${pageLabel ?? sectionTitle} · ` : ""}${page + 1} / ${pageCount}`
-          : ""}
-      </span>
+      {onOpenColophon && pageCount > 0 && page + 1 >= pageCount && sectionIndex + 1 >= sectionTotal ? (
+        // Misma salida que «Fin del libro» en desplazamiento. Ocupa el renglón
+        // del contador (sin alto extra: añadirlo repaginaría en la última página).
+        <button
+          type="button"
+          className="reader-end-link reader-end-done page-nav-count"
+          style={{ padding: 0, maxInlineSize: "100%", textAlign: "center" }}
+          onClick={onOpenColophon}
+        >
+          Fin del libro · Ver colofón
+        </button>
+      ) : (
+        <span className="page-nav-count meta" aria-live="polite">
+          {pageCount
+            ? `${(pageLabel ?? sectionTitle) ? `${pageLabel ?? sectionTitle} · ` : ""}${page + 1} / ${pageCount}`
+            : ""}
+        </span>
+      )}
       {pageCount > 1 ? (
         <div className="thread page-nav-thread" aria-hidden="true">
           <div
