@@ -12,7 +12,7 @@ export const EVALUATE_PROMPT_VERSION = "evaluate-v1";
 export const STORY_PROMPT_VERSION = "story-v1";
 export const EXPLAIN_PASSAGE_PROMPT_VERSION = "explain-passage-v1";
 export const PAGE_RECAP_PROMPT_VERSION = "page-recap-v1";
-export const COACH_PROMPT_VERSION = "coach-v2";
+export const COACH_PROMPT_VERSION = "coach-v3";
 export const CHARACTER_RECAP_PROMPT_VERSION = "character-recap-v1";
 
 const POS_VALUES = new Set([
@@ -598,9 +598,9 @@ export function deterministicCoachFallback(input: CoachInput): string {
   }
   const due =
     input.overdue > 0
-      ? ` Tienes ${input.overdue} palabras vencidas: repásalas primero.`
+      ? ` Tienes ${input.overdue} ${input.overdue === 1 ? "palabra vencida" : "palabras vencidas"}: repásalas primero.`
       : " Mantén el ritmo la próxima semana.";
-  return `Leíste ${input.daysRead} de 7 días (${input.minutes} min) y guardaste ${input.newWords} palabras nuevas.${due}`;
+  return `Leíste ${input.daysRead} de 7 días (${input.minutes} min) y guardaste ${input.newWords} ${input.newWords === 1 ? "palabra nueva" : "palabras nuevas"}.${due}`;
 }
 
 export async function requestEnrichment(

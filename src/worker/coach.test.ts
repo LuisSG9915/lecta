@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { WorkerEnv } from "./db";
 import { coach, coachCacheKey, isoWeekKey, readCachedCoach, weekBucket } from "./coach";
-import { buildCoachPrompt, coachClaimsMatch, COACH_PROMPT_VERSION } from "./ai";
+import { buildCoachPrompt, coachClaimsMatch, deterministicCoachFallback, COACH_PROMPT_VERSION } from "./ai";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
 const loadUserPlanMock = vi.hoisted(() => vi.fn());
@@ -220,6 +220,35 @@ describe("prompt del coach", () => {
     const body = (await res.json()) as { source: string; text: string };
     expect(body.source).toBe("fallback");
     expect(body.text).not.toMatch(/seguidos/);
+  });
+
+  it("cuenta días con división entera en día de CDMX", async () => {
+    await app().request("/api/coach/weekly", {}, makeEnv());
+    const sql = queryMock.mock.calls.map((c) => String(c[0])).find((s) => s.includes("lecta_user_activity")) ?? "";
+    expect(sql).toContain("(started_at - 21600000) // 86400000");
+    expect(sql).not.toMatch(/started_at\s*\/\s*86400000/);
+  });
+
+  it("descarta un texto viejo con «7 de 7 días» cuando el conteo real es 4", async () => {
+    const now = Date.UTC(2026, 10, 30, 15);
+    const env = makeEnv();
+    const key = coachCacheKey("u1", isoWeekKey(now));
+    queryMock.mockResolvedValue({ rows: [{ days: "4", ms: "1800000", n: "4" }] });
+    await env.BOOKS!.put(key, JSON.stringify({ text: "Leíste 7 días esta semana, gran ritmo.", source: "ai", createdAt: now - 3_600_000, promptVersion: "coach-v2" }));
+    const r = await readCachedCoach(env, "u1", now);
+    expect(r?.source).toBe("fallback");
+    expect(r?.text).toContain("4 de 7 días");
+    const env2 = makeEnv();
+    await env2.BOOKS!.put(key, JSON.stringify({ text: "Leíste 7 de 7 días (30 min) y guardaste 4 palabras nuevas.", source: "fallback", createdAt: now - 3_600_000, keep: true, promptVersion: "coach-v2" }));
+    expect((await readCachedCoach(env2, "u1", now))?.text).toContain("4 de 7 días");
+  });
+
+  it("respaldo con singular correcto", () => {
+    const base = { daysRead: 2, minutes: 10, newWords: 1, reviews: 0, overdue: 1, currentBook: null };
+    const t = deterministicCoachFallback(base as never);
+    expect(t).toContain("1 palabra nueva.");
+    expect(t).toContain("1 palabra vencida:");
+    expect(deterministicCoachFallback({ ...base, newWords: 2, overdue: 3 } as never)).toContain("2 palabras nuevas");
   });
 
   it("semana ISO", () => {

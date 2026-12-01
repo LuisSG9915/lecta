@@ -81,6 +81,17 @@ export async function readCachedCoach(
   const createdAt = Number(data.createdAt) || 0;
   if (data.source !== "ai") {
     if (data.keep !== true && now - createdAt > COACH_FALLBACK_TTL_MS) return null;
+    if (data.promptVersion !== COACH_PROMPT_VERSION) {
+      // Respaldo hecho con otra versión (p. ej. conteo de días erróneo): se rehace con las cifras vigentes.
+      try {
+        const input = await collectCoachInput(env, userId, createdAt || now, createdAt || undefined);
+        const result: CoachResult = { text: deterministicCoachFallback(input), source: "fallback", week };
+        await writeCachedCoach(env, userId, result, createdAt || now, data.keep === true ? { keep: true } : {});
+        return result;
+      } catch {
+        return null;
+      }
+    }
     return { text: data.text, source: "fallback", week };
   }
   if (data.promptVersion === COACH_PROMPT_VERSION) return { text: data.text, source: "ai", week };
@@ -160,7 +171,7 @@ export async function collectCoachInput(
       async () =>
         (
           await q.query(
-            `SELECT COUNT(DISTINCT (started_at / 86400000))::INT8 AS days,
+            `SELECT COUNT(DISTINCT ((started_at - 21600000) // 86400000))::INT8 AS days,
                     COALESCE(SUM(ended_at - started_at), 0)::INT8 AS ms
                FROM lecta_user_activity WHERE user_id = $1 AND started_at >= $2${upTo("started_at")}`,
             [userId, weekStart],
