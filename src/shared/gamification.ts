@@ -516,6 +516,27 @@ export interface AwardResult {
 
 export const STREAK_XP_BONUS = 1.1;
 
+// Los contadores y sellos de «palabras guardadas» y «raras» salen de las
+// palabras vivas del Herbario (no borradas), no solo de eventos: una
+// cuenta antigua conserva lo suyo. Solo sube (máximo con lo proyectado) y
+// no da XP ni cofres: el XP sigue saliendo de los eventos.
+export function withLiveWordCounts(
+  prev: GameState,
+  live: { saved: number; rare: number },
+  now: number,
+): GameState {
+  const saved = Math.max(prev.stats.saved, live.saved);
+  const rareSaved = Math.max(prev.stats.rareSaved, live.rare);
+  if (saved === prev.stats.saved && rareSaved === prev.stats.rareSaved) return prev;
+  const stats = { ...prev.stats, saved, rareSaved };
+  const achievements = { ...prev.achievements };
+  for (const a of ACHIEVEMENTS) {
+    if (a.family !== "palabras" && a.family !== "raras") continue;
+    if (!achievements[a.id] && a.check(stats)) achievements[a.id] = now;
+  }
+  return { ...prev, stats, achievements };
+}
+
 export function applyGameEvent(
   prev: GameState,
   event: GameEvent,

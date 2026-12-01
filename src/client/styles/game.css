@@ -3843,6 +3843,18 @@
   gap: 4px;
 }
 
+.journey-seal-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
 .journey-seal-label {
   font-family: var(--font-ui);
   font-size: var(--fs-xs);

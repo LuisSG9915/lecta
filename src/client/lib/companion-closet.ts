@@ -426,6 +426,17 @@ export function nextUnlock(
   return best;
 }
 
+// Nombre visible de un artículo o de un pelaje (por su id de pelaje, p. ej.
+// «tuxedo», o por su artículo «pelaje-tuxedo»). Nunca devuelve undefined.
+export function articleLabel(id: string): string {
+  const direct = ARTICLE_LABELS[id];
+  if (direct) return direct;
+  const coats = COMPANION_COATS as Record<string, { name: string; articleId: string } | undefined>;
+  if (coats[id]) return coats[id]!.name;
+  const byArticle = Object.values(coats).find((c) => c?.articleId === id);
+  return byArticle?.name ?? id;
+}
+
 export function labelFor(article: CompanionArticle): string {
   if (isCoatPalette(article)) {
     const card = coatCards().find((c) => c.article === article);

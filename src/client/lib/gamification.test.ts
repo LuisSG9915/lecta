@@ -387,3 +387,17 @@ describe("familias y catálogo de logros", () => {
     });
   });
 });
+
+describe("withLiveWordCounts", () => {
+  it("sube contadores y sellos de palabras sin dar XP ni bajar nada", async () => {
+    const { withLiveWordCounts } = await import("./gamification");
+    const base = emptyGameState();
+    const r = withLiveWordCounts(base, { saved: 100, rare: 5 }, 42);
+    expect(r.stats.saved).toBe(100);
+    expect(r.stats.rareSaved).toBe(5);
+    expect(r.xp).toBe(base.xp);
+    expect(Object.keys(r.achievements).length).toBeGreaterThan(0);
+    const same = withLiveWordCounts(r, { saved: 3, rare: 0 }, 99);
+    expect(same).toBe(r);
+  });
+});

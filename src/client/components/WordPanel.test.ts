@@ -2018,5 +2018,11 @@ describe("WordPanel - Quick Win A1 (matiz, acepción elegida y locución)", () =
     );
     expect(savePhraseBtn?.textContent).toBe("Locución guardada");
     expect(savePhraseBtn?.disabled).toBe(true);
+    const { award } = await import("../lib/game");
+    expect(award).toHaveBeenCalledWith(
+      { kind: "saved", zipf: null },
+      expect.anything(),
+      expect.objectContaining({ id: expect.stringMatching(/^saved:/) }),
+    );
   });
 });

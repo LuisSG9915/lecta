@@ -937,6 +937,17 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
       );
       setSavedPhraseLemma(phrase.lemma);
       onSaved?.(saved);
+      // Mismo crédito que una palabra suelta: puntos y sellos de «guardadas».
+      const awardedAt = Date.now();
+      void award(
+        { kind: "saved", zipf: zipfFor?.(lemma) ?? null },
+        scope,
+        {
+          id: `saved:${saved.key}:${saved.updatedAt ?? saved.savedAt}`,
+          at: awardedAt,
+          dayKey: localDayKey(awardedAt),
+        },
+      ).catch(() => undefined);
       incrementCollectionPendingCount("words");
       scheduleReadingSyncPush("words");
       showQuickFeedback("Locución guardada en tu Herbario.");

@@ -8,6 +8,7 @@ import {
   COMPANION_LOOKS,
   HIDDEN_ARTICLES,
   ARTICLE_STORIES,
+  articleLabel,
   closetComment,
   closetRequirement,
   coatCards,
@@ -459,5 +460,14 @@ describe("historias", () => {
     // Y ninguna historia se repite: cada prenda cuenta algo distinto.
     const stories = articles.map((a) => ARTICLE_STORIES[a]);
     expect(new Set(stories).size).toBe(stories.length);
+  });
+});
+
+describe("articleLabel", () => {
+  it("nombra pelajes por su artículo y nunca devuelve undefined", () => {
+    expect(articleLabel("pelaje-calico")).not.toMatch(/undefined|pelaje-/);
+    expect(articleLabel("pelaje-calico")).toBe(labelFor("pelaje-calico" as CompanionArticle));
+    expect(articleLabel("bufanda")).toBe("Bufanda");
+    expect(articleLabel("algo-raro")).toBe("algo-raro");
   });
 });

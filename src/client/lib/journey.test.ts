@@ -275,8 +275,13 @@ describe("Sendero de Tinta (Ink Path Milestones)", () => {
     expect(nextNode?.id).toBe("m2");
 
     // Texto con estimación de lectura o palabras faltantes
-    expect(remainingText).toContain("Gafas de Lectura");
+    expect(remainingText).toContain("Aprendiz de Tinta");
     expect(remainingText).toContain("min de lectura");
+    // El Sendero ya no promete prendas: las da el Vestidor.
+    for (const n of nodes) expect(n).not.toHaveProperty("reward");
+    // La pista y el aviso hablan de la misma regla (palabra dominada = 10 pts).
+    expect(nodes[1].tip).toContain("10 puntos");
+    expect(remainingText).toContain("3 palabras dominadas");
   });
 });
 

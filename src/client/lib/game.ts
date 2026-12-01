@@ -13,6 +13,7 @@ import {
   commitCompanionEvent,
   isDbScopeActive,
   listCompanionEvents,
+  listSavedWords,
   listCompanionReceipts,
   loadSessionValue,
   mergeCompanionReceipts,
@@ -41,6 +42,8 @@ import {
 import { dayKeyOf } from "./reading-activity";
 import {
   emptyGameState,
+  RARE_ZIPF_BELOW,
+  withLiveWordCounts,
   type GameChest,
   type GameEvent,
   type GameState,
@@ -113,13 +116,42 @@ const readSnapshot = async (scope: DbScope): Promise<CompanionSnapshot> => {
   return { baselines: Object.values(baselines), events, registers, receipts };
 };
 
+// Proyección + palabras vivas del Herbario: los contadores y sellos de
+// palabras guardadas y raras no dependen solo de eventos. Si leer las
+// palabras falla, queda la proyección pura.
+const projectWithWords = async (
+  snapshot: CompanionSnapshot,
+  bound: DbScope,
+): Promise<GameState> => {
+  const state = projectGame(snapshot).state;
+  try {
+    const words = await listSavedWords(undefined, bound);
+    if (!words.length) return state;
+    let rare = 0;
+    try {
+      const { calibrationBankZipf } = await import("./knowledge");
+      for (const w of words) {
+        const z = calibrationBankZipf(w.lemma ?? w.form, w.language);
+        if (z !== null && z < RARE_ZIPF_BELOW) rare += 1;
+      }
+    } catch {
+      /* sin banco: las raras salen solo de los eventos */
+    }
+    return withLiveWordCounts(state, { saved: words.length, rare }, Date.now());
+  } catch {
+    return state;
+  }
+};
+
 // Relee el snapshot tras un commit y refresca caché + suscriptores
 // solo si el contexto sigue vigente: jamás se publica lo de otra
 // cuenta ni se avisa antes de persistir.
 const refreshAfterCommit = async (bound: DbScope) => {
   const snapshot = await readSnapshot(bound);
   if (!isDbScopeActive(bound)) return;
-  cache = { scope: bound, state: projectGame(snapshot).state };
+  const state = await projectWithWords(snapshot, bound);
+  if (!isDbScopeActive(bound)) return;
+  cache = { scope: bound, state };
   notify();
 };
 
@@ -137,7 +169,7 @@ export async function loadGame(scope?: DbScope): Promise<GameState> {
     // lectura del panel, sin esperar al primer premio nuevo.
     await migrateGameStateV1(bound);
     const snapshot = await readSnapshot(bound);
-    const state = projectGame(snapshot).state;
+    const state = await projectWithWords(snapshot, bound);
     // Solo se memoriza el estado del contexto vigente: una lectura
     // tardía de la cuenta anterior no tapa la de la cuenta activa.
     if (isDbScopeActive(bound)) cache = { scope: bound, state };

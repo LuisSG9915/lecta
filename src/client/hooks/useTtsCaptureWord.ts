@@ -15,6 +15,7 @@ import {
 } from "../lib/idb";
 import { rankKeyWordsFromSentence, type KeyWordCandidate } from "../lib/section-words";
 import { triggerHaptic } from "../lib/haptics";
+import { award, localDayKey } from "../lib/game";
 import { backfillWordMeanings } from "../lib/word-meanings";
 import { pushWordsToServer } from "../lib/vocab";
 
@@ -110,6 +111,17 @@ export function useTtsCaptureWord(deps: Deps): {
         scope,
       );
       onWordSaved(savedWord);
+      // Crédito del juego: la Joya cuenta como palabra guardada (y rara si toca).
+      const awardedAt = Date.now();
+      void award(
+        { kind: "saved", zipf: zipfFor?.(keyWord.form) ?? null },
+        scope,
+        {
+          id: `saved:${savedWord.key}:${savedWord.updatedAt ?? savedWord.savedAt}`,
+          at: awardedAt,
+          dayKey: localDayKey(awardedAt),
+        },
+      ).catch(() => undefined);
       onWordCaptured?.(keyWord.form);
       // Significado por detrás (catálogo, sin IA): la tarjeta no queda vacía.
       void backfillWordMeanings([savedWord], {}, scope)
@@ -119,7 +131,7 @@ export function useTtsCaptureWord(deps: Deps): {
         .catch(() => undefined);
       return savedWord;
     },
-    [language, bookHash, onWordSaved, onWordCaptured],
+    [language, bookHash, onWordSaved, onWordCaptured, zipfFor],
   );
 
   const capture = useCallback(async () => {

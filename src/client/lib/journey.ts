@@ -364,19 +364,20 @@ export interface InkMilestoneNode {
   id: string;
   title: string;
   requiredInk: number;
-  reward: string;
   tip: string;
   status: "completed" | "current" | "upcoming";
 }
 
+// Las prendas del gato NO se prometen aquí: sus requisitos y premios viven
+// en el catálogo del Vestidor (companion-closet.ts), única fuente.
 export const INK_MILESTONES: Omit<InkMilestoneNode, "status">[] = [
-  { id: "m1", title: "Primeras Líneas", requiredInk: 50, reward: "Cinta Marcapáginas", tip: "Lee 15 minutos en el modo Enfoque para concentrarte mejor." },
-  { id: "m2", title: "Aprendiz de Tinta", requiredInk: 100, reward: "Gafas de Lectura", tip: "Domina 4 palabras en el Cuaderno para ganar puntos rápidamente." },
-  { id: "m3", title: "Ritmo Constante", requiredInk: 200, reward: "Tintero de Bronce", tip: "Mantén una racha de 3 días para ganar un Escudo de Ronroneo." },
-  { id: "m4", title: "Tejedor de Frases", requiredInk: 300, reward: "Bufanda Borgoña", tip: "Prueba la lectura con Líneas Sintácticas para oraciones complejas." },
-  { id: "m5", title: "Explorador de Sintaxis", requiredInk: 600, reward: "Boina Verde", tip: "Pre-entrena palabras antes de iniciar capítulos largos." },
-  { id: "m6", title: "Alquimista Léxico", requiredInk: 1000, reward: "Monóculo Dorado", tip: "Revisa palabras difíciles en tu Cuaderno con juegos de vocabulario." },
-  { id: "m7", title: "Maestro de la Biblioteca", requiredInk: 1500, reward: "Capa de Erudito", tip: "Completa un libro entero para sellar tu Exlibris personal." },
+  { id: "m1", title: "Primeras Líneas", requiredInk: 50, tip: "Lee 15 minutos en el modo Enfoque para concentrarte mejor." },
+  { id: "m2", title: "Aprendiz de Tinta", requiredInk: 100, tip: "Cada palabra dominada en el Cuaderno suma 10 puntos y cada minuto de lectura, 2." },
+  { id: "m3", title: "Ritmo Constante", requiredInk: 200, tip: "Mantén una racha de 3 días para ganar un Escudo de Ronroneo." },
+  { id: "m4", title: "Tejedor de Frases", requiredInk: 300, tip: "Prueba la lectura con Líneas Sintácticas para oraciones complejas." },
+  { id: "m5", title: "Explorador de Sintaxis", requiredInk: 600, tip: "Pre-entrena palabras antes de iniciar capítulos largos." },
+  { id: "m6", title: "Alquimista Léxico", requiredInk: 1000, tip: "Revisa palabras difíciles en tu Cuaderno con juegos de vocabulario." },
+  { id: "m7", title: "Maestro de la Biblioteca", requiredInk: 1500, tip: "Completa un libro entero para sellar tu Exlibris personal." },
 ];
 
 export function inkPathNodes(
@@ -409,7 +410,7 @@ export function inkPathNodes(
     const diff = nextNode.requiredInk - currentInk;
     const estMinutes = Math.ceil(diff / 2);
     const estWords = Math.ceil(diff / 10);
-    remainingText = `Faltan ~${estMinutes} min de lectura enfocada o ${estWords} palabras dominadas para desbloquear: «${nextNode.reward}»`;
+    remainingText = `Faltan ~${estMinutes} min de lectura enfocada o ${estWords} palabras dominadas para llegar a «${nextNode.title}»`;
   }
 
   return {

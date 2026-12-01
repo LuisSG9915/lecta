@@ -750,6 +750,16 @@ describe("CompanionPanel", () => {
     expect(button("Vestir a Michi ahora")).toBeTruthy();
   });
 
+  it("la ruta de recompensas nombra los pelajes sin «undefined»", async () => {
+    act(() => root.render(h(CompanionPanel, baseProps({ state: makeState({}) }))));
+    await flush();
+    click(button("Recompensas")!);
+    await flush();
+    expect(host.textContent).toContain("Desbloqueará");
+    expect(host.textContent).not.toContain("undefined");
+    expect(host.textContent).not.toMatch(/Pelaje \./);
+  });
+
   it("la pestaña de vitrina lista las estampas de logros y su estado", async () => {
     const state = makeState({
       achievements: { palabra_1: 1000 },

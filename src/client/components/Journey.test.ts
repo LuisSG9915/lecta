@@ -33,6 +33,33 @@ vi.mock("../lib/idb", async (importOriginal) => {
   };
 });
 
+// Capas de historial simuladas: «atrás» = llamar al callback de la capa superior.
+const overlayStack: Array<{ cb: () => void; released: boolean }> = [];
+vi.mock("../lib/history", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../lib/history")>();
+  return {
+    ...mod,
+    pushOverlay: vi.fn((cb: () => void) => {
+      const entry = { cb, released: false };
+      overlayStack.push(entry);
+      return {
+        release: () => {
+          entry.released = true;
+          const i = overlayStack.indexOf(entry);
+          if (i >= 0) overlayStack.splice(i, 1);
+        },
+      };
+    }),
+  };
+});
+const userBack = () => {
+  const top = overlayStack[overlayStack.length - 1];
+  if (top) {
+    overlayStack.pop();
+    top.cb();
+  }
+};
+
 // Mock de CompanionProvider
 let mockCompanionContext: {
   enabled: boolean | null;
@@ -375,8 +402,22 @@ describe("Journey (Tu recorrido)", () => {
       closetBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(openPanelMock).toHaveBeenCalledWith("closet");
-    // El vestidor sustituye la hoja del recorrido: nunca dos modales.
-    expect(closeMock).toHaveBeenCalled();
+    // Camino no se cierra: se oculta mientras el vestidor está encima y
+    // reaparece al cerrarlo (botón o «atrás»).
+    expect(closeMock).not.toHaveBeenCalled();
+    const sheet = container?.querySelector<HTMLElement>(".journey-sheet");
+    expect(sheet?.getAttribute("aria-hidden")).toBeNull();
+    (mockCompanionContext as unknown as { open: boolean }).open = true;
+    await act(async () => {
+      root?.render(h(Journey, { onClose: closeMock, books: sampleBooks }));
+    });
+    expect(container?.querySelector(".journey-sheet")?.getAttribute("aria-hidden")).toBe("true");
+    (mockCompanionContext as unknown as { open: boolean }).open = false;
+    await act(async () => {
+      root?.render(h(Journey, { onClose: closeMock, books: sampleBooks }));
+    });
+    expect(container?.querySelector(".journey-sheet")?.getAttribute("aria-hidden")).toBeNull();
+    expect(container?.textContent).toContain("Vestidor del Gato");
 
     // Abrir buzón
     const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
@@ -566,7 +607,16 @@ describe("Journey (Tu recorrido)", () => {
     });
 
     expect(container?.querySelector(".ink-node-popover")).toBeTruthy();
-    expect(container?.textContent).toContain("Recompensa:");
+    expect(container?.textContent).not.toContain("Recompensa:");
+    expect(container?.textContent).not.toMatch(/Gafas de Lectura/);
+
+    // «Atrás» cierra solo el detalle del hito, no el Camino.
+    await act(async () => userBack());
+    expect(container?.querySelector(".ink-node-popover")).toBeFalsy();
+    expect(container?.querySelector(".journey-sheet")).toBeTruthy();
+    await act(async () => {
+      firstNode?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
 
     const closePopoverBtn = container?.querySelector("button[aria-label='Cerrar detalle de hito']");
     expect(closePopoverBtn).toBeTruthy();
@@ -575,6 +625,49 @@ describe("Journey (Tu recorrido)", () => {
     });
 
     expect(container?.querySelector(".ink-node-popover")).toBeFalsy();
+  });
+
+  it("el contador de hito apunta al hito en curso, no al último completado", async () => {
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // 70 pts: m1 (50) completado, el objetivo es m2.
+    expect(container?.textContent).toContain("Hito 2 de 7");
+  });
+
+  it("tocar un sello abre su detalle (qué es, cuánto llevas, qué falta) y «atrás» lo cierra", async () => {
+    mockCompanionContext = {
+      enabled: true,
+      name: "Michi",
+      stage: 2,
+      mood: "happy",
+      state: emptyGameState(),
+    } as unknown as typeof mockCompanionContext;
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const seal = container?.querySelector<HTMLButtonElement>("button.journey-seal-item");
+    expect(seal).toBeTruthy();
+    await act(async () => {
+      seal?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const dlg = document.querySelector(".journey-seal-detail");
+    expect(dlg).toBeTruthy();
+    expect(dlg?.textContent).toContain("Llevas 0");
+    expect(dlg?.textContent).toContain("Siguiente:");
+    await act(async () => userBack());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // Cierra con su animación: queda marcado «closing» (o ya desmontado).
+    const after = document.querySelector(".journey-seal-detail");
+    expect(after === null || after.getAttribute("data-closing") === "true").toBe(true);
   });
 
   it("renderiza el mapa de sendero con clases mobile-safe y nodos entre 24% y 74%", async () => {

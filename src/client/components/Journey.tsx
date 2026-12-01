@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useModalBehavior } from "../lib/modal";
 import Dialog from "./Dialog";
+import { useCloseOnBack } from "../hooks/useCloseOnBack";
 import { defaultLevelTheta, inputsForCoverage, levelThetaOf } from "../lib/coverage";
 import { reportClientError } from "../lib/client-errors";
 import {
@@ -243,7 +244,11 @@ function withDeadline<T>(
 
 export default function Journey({ onClose, books }: JourneyProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useModalBehavior(ref, onClose);
+  // Con el panel del gato (Vestidor) encima, Camino sigue montado pero
+  // oculto y sin trampa de foco: al cerrar el panel (botón o «atrás») el
+  // lector vuelve a Camino donde estaba, sin apilar dos capas modales.
+  const companionPanelOpen = useCompanionSafe()?.open === true;
+  useModalBehavior(ref, onClose, { enabled: !companionPanelOpen });
   // Free con plan conocido: una sola nota de Lecta+ agrupa coach, plan y predicción.
   const isFreePlan = useUserPlan()?.plan === "free";
 
@@ -260,11 +265,15 @@ export default function Journey({ onClose, books }: JourneyProps) {
   // Estados interactivos para hitos y modales
   const [activeMilestone, setActiveMilestone] =
     useState<InkMilestoneNode | null>(null);
+  const [activeSealFamily, setActiveSealFamily] = useState<string | null>(null);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [selectedGoalMinutes, setSelectedGoalMinutes] = useState(15);
   const [selectedLang, setSelectedLang] = useState<string>("all");
   const [exlibrisBookHash, setExlibrisBookHash] = useState<string | null>(null);
+
+  // «Atrás» cierra el detalle del hito (no el Camino entero).
+  useCloseOnBack(Boolean(activeMilestone), () => setActiveMilestone(null));
 
   const companion = useCompanionSafe();
   const companionEnabled = Boolean(companion?.enabled && companion?.state);
@@ -581,7 +590,9 @@ export default function Journey({ onClose, books }: JourneyProps) {
       ref={ref}
       className="journey-sheet"
       role="dialog"
-      aria-modal="true"
+      aria-modal={companionPanelOpen ? undefined : "true"}
+      aria-hidden={companionPanelOpen ? true : undefined}
+      style={companionPanelOpen ? { visibility: "hidden" } : undefined}
       aria-label="Camino"
     >
       <header className="journey-head">
@@ -668,10 +679,8 @@ export default function Journey({ onClose, books }: JourneyProps) {
                       className="btn journey-action-btn"
                       onClick={() => {
                         if (companion?.openPanel) {
-                          // Una sola capa modal: el vestidor no se apila
-                          // sobre el recorrido (dos aria-modal a la vez y el
-                          // texto del recorrido filtrándose por la hoja).
-                          onClose();
+                          // Camino queda oculto (no cerrado) mientras el
+                          // vestidor está abierto: ver companionPanelOpen.
                           companion.openPanel("closet");
                         }
                       }}
@@ -1276,11 +1285,16 @@ export default function Journey({ onClose, books }: JourneyProps) {
                                     ? `${Math.floor(fam.current)} / ${fam.goal}`
                                     : null;
                                 return (
-                                  <div
+                                  <button
+                                    type="button"
                                     key={fam.family}
-                                    className="journey-seal-item"
+                                    className="journey-seal-item journey-seal-btn"
                                     title={`${fam.info.name}: rango ${fam.ranksEarned} de ${fam.ranksTotal}`}
+                                    aria-haspopup="dialog"
+                                    aria-label={`${fam.info.name}: ver detalle del sello`}
+                                    onClick={() => setActiveSealFamily(fam.family)}
                                   >
+                                    <span aria-hidden="true" inert>
                                     <Seal
                                       family={fam.family}
                                       rank={fam.ranksEarned}
@@ -1297,8 +1311,8 @@ export default function Journey({ onClose, books }: JourneyProps) {
                                           <Icon name="sparkles" size={12} />
                                         ) : undefined
                                       }
-                                      onClick={() => {}}
                                     />
+                                    </span>
                                     <span className="journey-seal-label">
                                       {fam.info.name}
                                     </span>
@@ -1307,7 +1321,7 @@ export default function Journey({ onClose, books }: JourneyProps) {
                                         {progress}
                                       </span>
                                     ) : null}
-                                  </div>
+                                  </button>
                                 );
                               })}
                             </div>
@@ -1384,7 +1398,7 @@ export default function Journey({ onClose, books }: JourneyProps) {
                     <div className="journey-section-head journey__intro">
                       <h3 className="journey-section-title">El Sendero de Tinta</h3>
                       <span className="meta">
-                        Hito {inkPath.nodes.findIndex((n) => n.id === inkPath.currentNode.id) + 1} de {inkPath.nodes.length}
+                        Hito {inkPath.nextNode ? inkPath.nodes.findIndex((n) => n.id === inkPath.nextNode!.id) + 1 : inkPath.nodes.length} de {inkPath.nodes.length}
                       </span>
                     </div>
                     <p className="meta journey__intro">
@@ -1490,9 +1504,6 @@ export default function Journey({ onClose, books }: JourneyProps) {
                             </span>
                             <span className="meta">{activeMilestone.requiredInk} puntos de tinta</span>
                           </div>
-                          <p className="ink-popover-reward">
-                            <Icon name="gift" size={15} /> <strong>Recompensa:</strong> {activeMilestone.reward}
-                          </p>
                           <p className="ink-popover-tip">
                             <Icon name="bulb" size={15} /> <em>{activeMilestone.tip}</em>
                           </p>
@@ -1506,6 +1517,52 @@ export default function Journey({ onClose, books }: JourneyProps) {
           </>
         )}
       </main>
+
+      {activeSealFamily
+        ? (() => {
+            const fam = familyList.find((f) => f.family === activeSealFamily);
+            if (!fam) return null;
+            const unit = fam.info.unit;
+            const have = Math.floor(fam.current);
+            const next = fam.nextAchievement;
+            const missing = next ? Math.max(0, next.goal - have) : 0;
+            return (
+              <Dialog
+                label={`Sello ${fam.info.name}`}
+                className="journey-goal-card journey-seal-detail"
+                onClose={() => setActiveSealFamily(null)}
+              >
+                <div className="journey-goal-head">
+                  <div>
+                    <p className="eyebrow" style={{ margin: 0 }}>Sello</p>
+                    <h3 className="journey-goal-title">{fam.info.name}</h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn--quiet"
+                    data-dialog-close
+                    aria-label="Cerrar detalle del sello"
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+                <p className="meta" style={{ margin: "var(--s-2) 0" }}>
+                  Rango {fam.ranksEarned} de {fam.ranksTotal}. Llevas {have}{" "}
+                  {have === 1 ? unit.singular : unit.plural}.
+                </p>
+                {next ? (
+                  <p style={{ margin: 0 }}>
+                    Siguiente: <strong>{next.title}</strong> — {next.desc} Te{" "}
+                    {missing === 1 ? "falta" : "faltan"} {missing}{" "}
+                    {missing === 1 ? unit.singular : unit.plural} (meta {next.goal}).
+                  </p>
+                ) : (
+                  <p style={{ margin: 0 }}>Completaste todos los rangos de este sello.</p>
+                )}
+              </Dialog>
+            );
+          })()
+        : null}
 
       {/* ======================================================== */}
       {/* MODAL 1: Buzón de Cartas del Gato                        */}

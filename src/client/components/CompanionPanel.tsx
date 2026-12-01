@@ -17,10 +17,7 @@ import Sheet from "./Sheet";
 import Icon from "./Icon";
 import { Companion } from "./Companion";
 import { CompanionStage } from "./CompanionStage";
-import {
-  CompanionCloset,
-  ARTICLE_LABELS,
-} from "./CompanionCloset";
+import { CompanionCloset } from "./CompanionCloset";
 import { ProgressInk } from "./ProgressInk";
 import { Seal, toRoman } from "./Seal";
 import {
@@ -66,6 +63,7 @@ import {
   type CareKind,
 } from "../lib/companion-interactions";
 import {
+  articleLabel,
   closetComment,
   lookForMood,
   lookStatus,
@@ -1360,11 +1358,11 @@ function FullCompanionPanel(props: CompanionPanelProps) {
                     <p className="meta" style={{ margin: 0 }}>
                       Desbloqueará:{" "}
                       {nextRewardArticle ? (
-                        <strong>{ARTICLE_LABELS[nextRewardArticle]}</strong>
+                        <strong>{articleLabel(nextRewardArticle)}</strong>
                       ) : null}
                       {nextRewardArticle && nextRewardCoat ? " y " : ""}
                       {nextRewardCoat ? (
-                        <strong>Pelaje {ARTICLE_LABELS[nextRewardCoat]}</strong>
+                        <strong>Pelaje {articleLabel(nextRewardCoat)}</strong>
                       ) : null}
                       .
                     </p>
@@ -1420,8 +1418,8 @@ function FullCompanionPanel(props: CompanionPanelProps) {
                               style={{ fontSize: "var(--fs-xs)" }}
                             >
                               {lvl.xp} puntos{" "}
-                              {reward ? `· ${ARTICLE_LABELS[reward]}` : ""}
-                              {coat ? ` · ${ARTICLE_LABELS[coat]}` : ""}
+                              {reward ? `· ${articleLabel(reward)}` : ""}
+                              {coat ? ` · Pelaje ${articleLabel(coat)}` : ""}
                             </span>
                           </div>
                           <span className="companion-item-badge">

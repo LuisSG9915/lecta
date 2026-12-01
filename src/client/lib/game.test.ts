@@ -196,6 +196,26 @@ describe("award y el journal", () => {
     ]);
   });
 
+  it("los contadores de palabras salen de las palabras vivas, no solo de eventos", async () => {
+    const { idb, game } = await freshModules();
+    const scope = idb.captureDbScope();
+    // 5 palabras vivas y 1 borrada; un solo evento «saved».
+    for (const w of ["a", "b", "c", "d", "e"])
+      await idb.putSavedWord(
+        { key: `es:${w}`, form: w, language: "es", savedAt: T0 } as never,
+        scope,
+      );
+    await idb.putSavedWord(
+      { key: "es:z", form: "z", language: "es", savedAt: T0, deleted: true } as never,
+      scope,
+    );
+    await game.award({ kind: "saved", zipf: null }, scope, meta("saved:es:a:1"));
+    const state = await game.loadGame(scope);
+    expect(state.stats.saved).toBe(5);
+    // El XP sigue saliendo de eventos: 3 por el único guardado + logro.
+    expect(state.xp).toBeCloseTo(13);
+  });
+
   it("los logros alcanzados se sellan como receipts y aparecen en la proyección", async () => {
     const { idb, game } = await freshModules();
     const scope = idb.captureDbScope();
