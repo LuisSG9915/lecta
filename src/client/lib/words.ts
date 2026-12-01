@@ -40,7 +40,9 @@ export const findSentence = (
   language: string,
   offset: number,
 ) => {
-  const sentences = [...new Intl.Segmenter(language, { granularity: "sentence" }).segment(text)];
+  // Un salto de línea duro no es fin de oración (misma longitud: offsets intactos).
+  const flat = text.replace(/[\r\n]/g, " ");
+  const sentences = [...new Intl.Segmenter(language, { granularity: "sentence" }).segment(flat)];
   const covering = sentences.find(
     (sentence) => sentence.index <= offset && offset < sentence.index + sentence.segment.length,
   );
@@ -242,7 +244,8 @@ export function sentenceRangeForHit(hit: WordHit, language = "es"): Range | null
   const anchor = hitAnchor(hit);
   if (!anchor) return null;
   const text = anchor.block.textContent ?? "";
-  const sentence = [...new Intl.Segmenter(language, { granularity: "sentence" }).segment(text)].find(
+  const flat = text.replace(/[\r\n]/g, " ");
+  const sentence = [...new Intl.Segmenter(language, { granularity: "sentence" }).segment(flat)].find(
     (s) => s.index <= anchor.offset && anchor.offset < s.index + s.segment.length,
   );
   if (!sentence) return null;

@@ -83,6 +83,7 @@ export function useReaderPageMetrics(deps: Deps): void {
       let next: number;
       let intent = false;
       let restoredAnchor: { text: string; offset: number } | null = null;
+      let landedAtEnd = false;
       const target = fragmentTargetRef.current;
       fragmentTargetRef.current = null;
       if (pending) {
@@ -99,7 +100,10 @@ export function useReaderPageMetrics(deps: Deps): void {
           const found = pageForAnchor(container, pending.anchor, metrics, pending.anchorOffset, flash);
           if (found != null) restoredAnchor = { text: pending.anchor, offset: pending.anchorOffset ?? 0 };
           next = found ?? (pending.ratio != null ? Math.round(pending.ratio * (total - 1)) : 0);
-        } else if (pending.at === "end") next = total - 1;
+        } else if (pending.at === "end") {
+          next = total - 1;
+          landedAtEnd = true;
+        }
         else if (pending.ratio != null) next = Math.round(pending.ratio * (total - 1));
         else next = 0;
       } else if (target && pageAnchorRef.current === target.text) {
@@ -120,6 +124,10 @@ export function useReaderPageMetrics(deps: Deps): void {
         next = samePlaceAfterRepaginate(pageRef.current, prevTotal, total);
       }
       setPageIdx(Math.min(next, total - 1), intent);
+      // Al llegar «al final» (← desde la 1.ª página de la sección siguiente)
+      // el ancla rastreada era la de la página anterior: un remedido caía en
+      // la penúltima. Sin ancla se usa la posición proporcional.
+      if (landedAtEnd) pageAnchorRef.current = null;
       // Restaurar por ancla deja rastreada el ancla guardada, no la que
       // empieza la página donde se aterrizó: el primer recuento llega a
       // veces con el visor aún sin asentar (609 px y luego 603) y la página

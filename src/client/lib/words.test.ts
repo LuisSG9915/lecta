@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractWordAtPoint,
+  findSentence,
   sameWordHit,
   sentenceRangeForHit,
   wordHitFromRange,
@@ -300,5 +301,14 @@ describe("wordHitFromSelection", () => {
     caret.collapse(true);
     expect(wordHitFromSelection(fakeSelection(caret), root, "es")).toBeNull();
     expect(wordHitFromSelection(null, root, "es")).toBeNull();
+  });
+});
+
+describe("findSentence: saltos de línea duros", () => {
+  it("un \\n dentro de la oración no la parte", () => {
+    const text = "Fue a la casa\ngrande del pueblo. Luego volvió.";
+    expect(findSentence(text, "grande", "es", text.indexOf("grande"))).toBe(
+      "Fue a la casa grande del pueblo.",
+    );
   });
 });

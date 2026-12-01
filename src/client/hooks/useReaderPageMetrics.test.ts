@@ -90,4 +90,42 @@ describe("useReaderPageMetrics: salto por fragmento", () => {
     expect(h2.classList.contains("search-flash")).toBe(true); // solo el destello del salto
     act(() => root.unmount());
   });
+
+  it("al llegar «al final» olvida el ancla de la página anterior", () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 0;
+    });
+    const container = document.createElement("div");
+    Object.defineProperty(container, "scrollWidth", { get: () => 500 });
+    const pageAnchorRef = { current: null as string | null };
+    const pageRef = { current: 0 };
+    const setPageIdx = vi.fn((n: number) => {
+      pageRef.current = n;
+      pageAnchorRef.current = "ancla de la página 2";
+    });
+    const m: PageLayout = { numCols: 1, colW: 100, gap: 0, boxW: 100 };
+    function Probe() {
+      useReaderPageMetrics({
+        pageMetrics: m,
+        layoutRef: { current: "pages" },
+        containerRef: { current: container },
+        pageCountRef: { current: 1 },
+        pendingPageRef: { current: { at: "end" } } as never,
+        pageAnchorRef,
+        pageAnchorOffsetRef: { current: null },
+        pageRef,
+        setPageCount: vi.fn(),
+        setPageIdx,
+        capturePosition: () => null,
+        captureDbScope: () => ({}) as never,
+      });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(h(Probe)));
+    expect(setPageIdx).toHaveBeenCalledTimes(1);
+    expect(pageAnchorRef.current).toBeNull();
+    act(() => root.unmount());
+  });
 });

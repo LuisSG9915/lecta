@@ -39,6 +39,7 @@
 .reader-bar.reader-head--faded,
 .reader-bar[data-zen-faded="true"] {
   opacity: 0.15;
+  pointer-events: none;
 }
 
 .reader-bar.reader-head--faded:hover,
@@ -46,6 +47,7 @@
 .reader-bar[data-zen-faded="true"]:hover,
 .reader-bar[data-zen-faded="true"]:focus-within {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .reader-bar-progress {
@@ -474,6 +476,10 @@
   color: var(--ink-faint);
   letter-spacing: 1em;
   padding-inline-start: 1em;
+}
+
+.reader[data-layout="pages"] .book-content table {
+  overflow: visible;
 }
 
 .book-content table {
@@ -1234,6 +1240,15 @@ mark.saved-passage--dario {
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--ink);
+}
+
+/* En páginas el pie (.page-nav: contador y «Ver colofón») ocupa ese carril. */
+.reader[data-layout="pages"] .reader-return {
+  inset-block-end: calc(9rem + env(safe-area-inset-bottom, 0px));
+}
+
+.reader[data-layout="pages"]:has(.reader__pacer-bar) .reader-return {
+  inset-block-end: calc(9rem + 62px + env(safe-area-inset-bottom, 0px));
 }
 
 .reader:has(.reader__pacer-bar) .reader-return {
