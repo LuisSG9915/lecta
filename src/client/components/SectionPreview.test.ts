@@ -282,6 +282,23 @@ describe("SectionPreview", () => {
       expect(text()).toContain("Encontré 2 joyas léxicas");
     });
 
+    it("sin tiempo medido no promete minutos", () => {
+      render(base({ rows: [row("es:aurora"), row("es:candor")] }));
+      expect(text()).not.toContain("se lee en");
+      expect(text()).toContain("Encontré 2 joyas léxicas");
+    });
+
+    it("no muestra «+0 gotas» antes de girar ninguna carta", () => {
+      render(base({ rows: [row("es:aurora")] }));
+      expect(host.querySelector(".portico-ink-badge")).toBeNull();
+      act(() => {
+        (host.querySelector(".portico-card-3d") as HTMLElement).dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+      });
+      expect(host.querySelector(".portico-ink-badge")?.textContent).toContain("+5 gotas de tinta");
+    });
+
     it("el desbloqueo rápido de cartas revela el significado y suma +5 gotas de tinta", () => {
       const onUnlock = vi.fn();
       render(

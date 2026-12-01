@@ -574,9 +574,12 @@ function FullSectionPreview(props: SectionPreviewProps) {
     onRowsPresented?.(visibleRows);
   });
 
-  const estMin =
-    estimatedMinutes ??
-    Math.max(2, Math.min(30, Math.round((rows.length || 1) * 1.5)));
+  // Tiempo medido con las palabras del capítulo y el ritmo del lector; sin
+  // dato no se inventa.
+  const readTime =
+    estimatedMinutes && estimatedMinutes > 0
+      ? `Este capítulo se lee en ~${Math.max(1, Math.round(estimatedMinutes))} min. `
+      : "";
   const gemsCount = Math.min(3, rows.length);
 
   const catMessage =
@@ -585,8 +588,8 @@ function FullSectionPreview(props: SectionPreviewProps) {
       : analysis === "error"
         ? "No pude analizar las palabras, pero las puertas del capítulo están abiertas para ti."
         : gemsCount > 0
-          ? `Este capítulo se lee en ~${estMin} min. Encontré ${gemsCount} ${gemsCount === 1 ? "joya léxica que te hará" : "joyas léxicas que te harán"} disfrutar más la lectura.`
-          : `Este capítulo se lee en ~${estMin} min. ¡Todo despejado para disfrutar la lectura sin tropiezos!`;
+          ? `${readTime}Encontré ${gemsCount} ${gemsCount === 1 ? "joya léxica que te hará" : "joyas léxicas que te harán"} disfrutar más la lectura.`
+          : `${readTime}¡Todo despejado para disfrutar la lectura sin tropiezos!`;
 
   const handleFlipCard = (row: SectionPreviewRow) => {
     triggerHaptic(12);
@@ -691,9 +694,11 @@ function FullSectionPreview(props: SectionPreviewProps) {
           <section className="portico-flash-container" aria-label="Desbloqueo rápido de joyas léxicas">
             <div className="portico-flash-header">
               <h3 className="portico-subtitle">Desbloqueo rápido de joyas léxicas</h3>
-              <span className="portico-ink-badge" title="Gotas de tinta obtenidas">
-                +{bonusInk} gotas de tinta <Icon name="droplet" size={14} />
-              </span>
+              {bonusInk > 0 ? (
+                <span className="portico-ink-badge" title="Gotas de tinta obtenidas">
+                  +{bonusInk} gotas de tinta <Icon name="droplet" size={14} />
+                </span>
+              ) : null}
             </div>
             <div className="portico-flash-grid">
               {rows.slice(0, 3).map((row) => {

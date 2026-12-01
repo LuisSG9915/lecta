@@ -40,6 +40,7 @@ import { loadTtsLandingPosition, type TtsLandingPosition } from '../lib/tts-land
 import { anchorAtViewTop } from '../lib/reading-location';
 import { pageOfElement, type PageLayout } from '../lib/pagination';
 import type { ChapterCatalog } from '../lib/chapters';
+import { chapterTargetForElement } from '../lib/chapter-labels';
 import type { SavedBookPosition } from '../lib/idb';
 import type { VisitEventDraft } from '../lib/reading-events';
 import type { FocusSuggestion } from '../components/SmartReaderDock';
@@ -106,6 +107,8 @@ export interface UseReaderTtsParams {
   setFatigueSuggestion?: (value: FocusSuggestion | null) => void;
   /** Ritmo «double»: la oración lleva una palabra guardada o rara. */
   isHardSentence?: (text: string) => boolean;
+  /** Etiqueta visible del capítulo actual (destino del índice, no la sección). */
+  currentChapterLabel?: string | null;
 }
 
 export function useReaderTts(params: UseReaderTtsParams = {}) {
@@ -143,7 +146,14 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     setFatigueNotice = () => undefined,
     setFatigueSuggestion = () => undefined,
     isHardSentence,
+    currentChapterLabel = null,
   } = params;
+  // Etiqueta al arrancar: la del capítulo donde está el lector, no la
+  // primera entrada del rango de la sección.
+  const currentChapterLabelRef = useRef<string | null>(currentChapterLabel);
+  useEffect(() => {
+    currentChapterLabelRef.current = currentChapterLabel;
+  }, [currentChapterLabel]);
 
   // Controlador Reader (integración completa de lectura)
   const ttsRef = useRef<TtsController | null>(null);
@@ -245,6 +255,14 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
           sectionIndex: r.startSection,
           chapterLabel: r.target.label,
         };
+      },
+      chapterLabelAt: (el) => {
+        const root = containerRef?.current;
+        if (!root) return null;
+        return (
+          chapterTargetForElement(catalogRef?.current ?? null, sectionIndexRef?.current ?? 0, root, el)
+            ?.label ?? null
+        );
       },
       reveal: (el) => {
         noteTtsProgrammaticScroll();
@@ -403,7 +421,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
         startSection: range?.startSection ?? index,
         endSection: range?.endSection ?? index + 1,
         sectionIndex: index,
-        chapterLabel: range?.target.label,
+        chapterLabel: currentChapterLabelRef.current ?? range?.target.label,
       },
       0,
     );
@@ -702,7 +720,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
         startSection: range?.startSection ?? index,
         endSection: range?.endSection ?? index + 1,
         sectionIndex: index,
-        chapterLabel: range?.target.label,
+        chapterLabel: currentChapterLabelRef.current ?? range?.target.label,
       },
       0,
       { sleepTimerMs: 5 * 60_000 },

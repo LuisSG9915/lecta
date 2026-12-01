@@ -35,6 +35,7 @@ export interface PrepState {
   deferred: SectionPreviewRow[];
   answers: PreparationAnswers;
   saving: boolean;
+  estimatedMinutes?: number;
 }
 
 export interface QuoteCardState {
@@ -318,6 +319,7 @@ export function ReaderOverlays({
           }
           onRowsPresented={onRowsPresented ?? (() => {})}
           answers={prep.answers}
+          estimatedMinutes={prep.estimatedMinutes}
           saving={prep.saving}
           onAnswer={onAnswerPrep ?? (() => {})}
           onConfirm={onConfirmPrep ?? (() => {})}

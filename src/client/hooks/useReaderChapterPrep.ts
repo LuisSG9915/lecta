@@ -82,6 +82,9 @@ export interface PrepSheetState {
   presentationId: string;
   answers: PreparationAnswers;
   saving: boolean;
+  // Minutos de lectura del capítulo mostrado (palabras reales ÷ ritmo);
+  // sin dato no se promete un tiempo.
+  estimatedMinutes?: number;
 }
 
 export interface PrepNoticeState {
@@ -137,6 +140,10 @@ export interface UseReaderChapterPrepOptions {
   onStatus: (msg: string) => void;
   onError: (msg: string) => void;
   closeOtherOverlays: () => void;
+  // Lo visible de la hoja: el capítulo donde está el lector (no la primera
+  // entrada de la sección) y su tiempo. El destino real (id, rango,
+  // análisis) no cambia.
+  describeTarget?: (target: ChapterTarget) => { label: string; minutes: number | null };
 }
 
 export function useReaderChapterPrep({
@@ -169,6 +176,7 @@ export function useReaderChapterPrep({
   onStatus,
   onError,
   closeOtherOverlays,
+  describeTarget,
 }: UseReaderChapterPrepOptions) {
   const [prep, setPrep] = useState<PrepSheetState | null>(null);
   const [prepNotice, setPrepNotice] = useState<PrepNoticeState | null>(null);
@@ -297,8 +305,10 @@ export function useReaderChapterPrep({
           ? prepRowsFor(cached, lang, prepLexRef.current)
           : null;
 
+      const shown = describeTarget?.(target) ?? null;
       const initial: PrepSheetState = {
-        target,
+        target: shown && shown.label !== target.label ? { ...target, label: shown.label } : target,
+        ...(shown?.minutes ? { estimatedMinutes: shown.minutes } : {}),
         record: base,
         analysis: cachedSuggestion ? ("ready" as const) : ("loading" as const),
         rows: cachedSuggestion ? cachedSuggestion.rows : ([] as SectionPreviewRow[]),
@@ -342,6 +352,7 @@ export function useReaderChapterPrep({
       closePrepLayer,
       closeOtherOverlays,
       captureDbScope,
+      describeTarget,
     ],
   );
 

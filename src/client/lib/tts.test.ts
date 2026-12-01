@@ -46,6 +46,7 @@ import {
   sanitizeAudioSamples,
 } from "./kittenTtsEngine";
 import { prepareKittenInputIds } from "./kittenPhonemizer";
+import { loadTtsLandingPosition } from "./tts-landing";
 import { trimLeadingAndTrailingSilence } from "../workers/kitten-tts.worker";
 
 const section = (html: string) => {
@@ -905,6 +906,26 @@ describe("ttsController", () => {
       expect(adv?.targetId).toBe("t2");
       ctl.onSectionRendered();
       expect(speakers[0].spoken.at(-1)).toBe("Dos.");
+    });
+
+    it("la etiqueta sigue al capítulo de la oración que suena y el landing la guarda", async () => {
+      consent();
+      const { deps, snaps, speakers } = makeDeps([
+        section('<p data-frag-id="i">Uno.</p><p data-frag-id="xvii">Dos.</p>'),
+      ]);
+      deps.chapterLabelAt = (el) =>
+        el.closest("[data-frag-id]")?.getAttribute("data-frag-id") === "xvii" ? "XVII" : "I";
+      const ctl = createTtsController(deps);
+      ctl.start({ ...CTX, chapterLabel: "ALMA VASCA" }, 0);
+      await flush();
+      expect(ctl.snapshot().chapterLabel).toBe("I");
+      speakers[0].ended();
+      await flush();
+      expect(ctl.snapshot().chapterLabel).toBe("XVII");
+      expect(loadTtsLandingPosition("h")?.chapterLabel).toBe("XVII");
+      // Una publicación por cambio, no por oración.
+      const labels = snaps.map((s) => s.chapterLabel).filter((l, i, all) => l !== all[i - 1]);
+      expect(labels.filter((l) => l === "XVII")).toHaveLength(1);
     });
 
     it("sin siguiente capítulo termina con book_end", async () => {

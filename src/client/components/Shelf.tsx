@@ -97,6 +97,7 @@ import type { ArticleImportMeta } from "./ArticleImportSheet";
 import { hasLectaPlus } from "../../shared/plan";
 import { needsCoatChoice, useUserPlan } from "../lib/account-plan";
 import { loadTtsLandingPosition } from "../lib/tts-landing";
+import { chapterPlaceText } from "../lib/chapter-labels";
 import { loadTtsSettings } from "../lib/ttsSettings";
 import { startSilentKeepAlive } from "../lib/ttsMediaSession";
 import { SUBTITLE_ZONE_ENABLED } from "../lib/screen-zone";
@@ -1286,7 +1287,7 @@ export default function Shelf({
                     {heroPosition ? (
                       <p className="meta shelf-hero-progress">
                         {current.sectionCount
-                          ? `Capítulo ${heroPosition.sectionIndex + 1} de ${current.sectionCount} · ${Math.round(progressOf(heroPosition, current.sectionCount) * 100)}% leído`
+                          ? `${chapterPlaceText(current.hash, heroPosition, current.sectionCount)} · ${Math.round(progressOf(heroPosition, current.sectionCount) * 100)}% leído`
                           : "Lectura en curso"}
                         {" · "}
                         te quedaste aquí {relativeDay(heroPosition.updatedAt)}
@@ -1873,7 +1874,7 @@ export default function Shelf({
                             const pos = positionByHash.get(optionsBook.hash);
                             const tot = optionsBook.sectionCount ?? 0;
                             return pos && tot
-                              ? `Capítulo ${pos.sectionIndex + 1} de ${tot} · ${Math.round(progressOf(pos, tot) * 100)}% leído`
+                              ? `${chapterPlaceText(optionsBook.hash, pos, tot)} · ${Math.round(progressOf(pos, tot) * 100)}% leído`
                               : "Sin empezar";
                           })()}
                     </p>

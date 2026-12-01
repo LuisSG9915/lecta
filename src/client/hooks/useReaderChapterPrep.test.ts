@@ -178,5 +178,31 @@ describe("useReaderChapterPrep", () => {
 
       expect(prefetchMock).toHaveBeenCalled();
     });
+
+    it("la hoja nombra el capítulo actual y su tiempo sin cambiar el destino analizado", async () => {
+      isFeatureFlagEnabledMock.mockReturnValue(true);
+      isPrimingMutedMock.mockReturnValue(false);
+      const section = { id: "s", label: "ALMA VASCA", href: "s.xhtml", sectionIndex: 0, depth: 0, kind: "chapter" as const };
+      const catalog = { targets: [section], ranges: [{ target: section, startSection: 0, endSection: 1 }] };
+      const analyzer = {
+        cached: vi.fn(() => undefined),
+        analyze: vi.fn().mockResolvedValue({ state: "error" }),
+      } as unknown as ChapterAnalyzer;
+      const handle = renderPrep({
+        catalogRef: { current: catalog as unknown as ChapterCatalog },
+        analyzerRef: { current: analyzer },
+        bookRef: { current: { sections: [] } as never },
+        currentChapterTarget: section,
+        pushOverlay: vi.fn(() => ({ swap: vi.fn(), release: vi.fn() }) as never),
+        describeTarget: () => ({ label: "XVII", minutes: 4 }),
+      });
+      await act(async () => {
+        handle.current.openPrepManual();
+        for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      });
+      expect(handle.current.prep?.target.id).toBe("s");
+      expect(handle.current.prep?.target.label).toBe("XVII");
+      expect(handle.current.prep?.estimatedMinutes).toBe(4);
+    });
   });
 });

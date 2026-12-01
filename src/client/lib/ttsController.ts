@@ -81,6 +81,9 @@ export type TtsControllerDeps = {
   // Lleva el envoltorio <mark> de la oración a la vista (scroll en
   // continuo, página en paginado) siempre vía withTtsProgrammaticScroll.
   reveal(el: HTMLElement): void;
+  // Etiqueta del capítulo del índice que contiene la oración que suena
+  // (varios capítulos en una sección). null → se queda la del rango.
+  chapterLabelAt?(el: HTMLElement): string | null;
   // Emite eventos tts_* con visitId/bookHash ya atados (trackEvent).
   emit(draft: TtsEmitDraft): void;
   // Abre/estira el segmento de actividad (heartbeat tts_active).
@@ -468,7 +471,16 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     clearTtsMarks(root);
     if (markSentence(root, item)) {
       const el = ttsMarkElement(root);
-      if (el) deps.reveal(el);
+      if (el) {
+        deps.reveal(el);
+        // Solo al cambiar: el dock avisa cada cambio de capítulo y la
+        // MediaSession se resincroniza con cada publicación.
+        const label = ctx ? deps.chapterLabelAt?.(el) : null;
+        if (ctx && label && label !== ctx.chapterLabel) {
+          ctx = { ...ctx, chapterLabel: label };
+          publish({ chapterLabel: label });
+        }
+      }
     }
 
     if (ctx) {
