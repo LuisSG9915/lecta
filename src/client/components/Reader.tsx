@@ -2048,7 +2048,8 @@ export default function Reader({
         const bookAuthor = getBookAuthor(book);
         setTitle(bookTitle);
         setAuthor(bookAuthor);
-        const aux = await findAuxiliarySections(book).catch(() => new Set<number>());
+        const tocSections = new Set(buildChapterCatalog(book).targets.map((t) => t.sectionIndex));
+        const aux = await findAuxiliarySections(book, tocSections).catch(() => new Set<number>());
         if (disposed) return;
         let lastLinear = book.sections.length - 1;
         while (lastLinear > 0 && aux.has(lastLinear)) lastLinear--;
@@ -3157,6 +3158,7 @@ export default function Reader({
         }
       : null;
 
+  const prevSectionRow = tocRows.filter((r) => r.index === prevLinearIdx).at(-1);
   const prevRow = prevTargetInSameSection
     ? { index: sectionIndex, fragment: prevTargetInSameSection.fragment, label: prevTargetInSameSection.label }
     : prevLinearIdx != null
@@ -3165,10 +3167,10 @@ export default function Reader({
           fragment:
             prevTarget && prevTarget.sectionIndex === prevLinearIdx
               ? prevTarget.fragment
-              : tocRows.find((r) => r.index === prevLinearIdx)?.target.fragment,
+              : prevSectionRow?.target.fragment,
           label:
             (prevTarget && prevTarget.sectionIndex === prevLinearIdx ? prevTarget.label : null) ??
-            tocRows.find((r) => r.index === prevLinearIdx)?.label ??
+            prevSectionRow?.label ??
             "Anterior",
         }
       : null;

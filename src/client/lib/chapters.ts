@@ -134,6 +134,18 @@ const FRONT_LABELS = new Set([
   "colofon",
 ]);
 
+// Índice impreso: tras el cuerpo no es un capítulo (si va antes, es frontmatter).
+const TOC_LABELS = new Set([
+  "contents",
+  "table of contents",
+  "toc",
+  "indice",
+  "indice de contenido",
+  "tabla de contenidos",
+  "contenido",
+  "sumario",
+]);
+
 const BACK_LABELS = new Set([
   "epilogue",
   "epilogo",
@@ -361,7 +373,7 @@ export function buildChapterCatalog(book: EpubBook): ChapterCatalog {
     } else if (inferredBodyIdx >= 0) {
       if (i < inferredBodyIdx) {
         kind = "frontmatter";
-      } else if (BACK_LABELS.has(norm)) {
+      } else if (BACK_LABELS.has(norm) || TOC_LABELS.has(norm)) {
         kind = "other";
       } else if (!noLinear) {
         kind = "chapter";
@@ -516,7 +528,10 @@ export function targetAt(
     return sameSectionTargets[0];
   }
 
-  return covering[0].target;
+  // Sin destinos propios: la sección cuelga de los rangos que empezaron antes
+  // y manda el más reciente (Alma vasca: XIX…INDICE llegan hasta el aviso
+  // final, que no es del XIX).
+  return covering[covering.length - 1].target;
 }
 
 // Umbral del «encabezado colgado»: un destino cuyo ancla está más abajo
@@ -534,6 +549,8 @@ export function isHangingTarget(
   tailChars: number | null = null,
 ): boolean {
   if (!target?.fragment || target.sectionIndex !== sectionIndex) return false;
+  // Índice, colofón y demás «other» no tienen texto propio que cuelgue.
+  if (target.kind === "other") return false;
   // Con los caracteres que quedan tras el ancla decide el texto restante: una
   // fracción alta en una sección larga (XXII a 0.78 con 9 500 caracteres detrás)
   // no es un encabezado colgado.
@@ -654,6 +671,10 @@ export function trackCalibrationOffer(
 // secuencial: se llega por enlace, no con «Siguiente» ni con la flecha.
 export const AUX_SECTION_MAX_SIZE = 4000;
 export const AUX_SECTION_MAX_LETTERS = 20;
+// Aviso final de la editorial (Alma vasca: BDeBooks tras el índice): corto y sin
+// entrada propia en el índice.
+export const AUX_TAIL_MAX_LETTERS = 1500;
+export const AUX_TAIL_MAX_SIZE = 12000;
 
 type AuxBook = {
   sections: {
@@ -663,15 +684,27 @@ type AuxBook = {
   }[];
 };
 
-export async function findAuxiliarySections(book: AuxBook): Promise<Set<number>> {
+// `tocSections`: secciones con entrada propia en el índice; si llega, la última
+// sección corta sin entrada (y con alguna anterior que sí la tenga) es auxiliar.
+export async function findAuxiliarySections(
+  book: AuxBook,
+  tocSections?: ReadonlySet<number>,
+): Promise<Set<number>> {
   const aux = new Set<number>();
+  const lastIdx = book.sections.length - 1;
+  const tailCandidate =
+    tocSections != null &&
+    lastIdx > 0 &&
+    !tocSections.has(lastIdx) &&
+    [...tocSections].some((i) => i < lastIdx);
   for (let i = 0; i < book.sections.length; i++) {
     const section = book.sections[i];
     if (section.linear === "no") {
       aux.add(i);
       continue;
     }
-    if (!section.createDocument || (section.size ?? 0) > AUX_SECTION_MAX_SIZE) continue;
+    if (!section.createDocument || (section.size ?? 0) > (tailCandidate && i === lastIdx ? AUX_TAIL_MAX_SIZE : AUX_SECTION_MAX_SIZE))
+      continue;
     try {
       const doc = await section.createDocument();
       const body = doc.body;
@@ -679,6 +712,8 @@ export async function findAuxiliarySections(book: AuxBook): Promise<Set<number>>
       const letters = (body.textContent ?? "").replace(/[^\p{L}]/gu, "");
       const images = body.querySelectorAll("img, svg image, image").length;
       if (letters.length <= AUX_SECTION_MAX_LETTERS && images === 1 && body.querySelector("a[href]")) {
+        aux.add(i);
+      } else if (tailCandidate && i === lastIdx && letters.length <= AUX_TAIL_MAX_LETTERS) {
         aux.add(i);
       }
     } catch {

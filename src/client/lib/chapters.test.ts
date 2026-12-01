@@ -814,3 +814,45 @@ describe("secciones auxiliares (láminas)", () => {
     expect(prevLinearSection(1, undefined)).toBe(0);
   });
 });
+
+describe("Alma vasca: cola XIX…INDICE y aviso final", () => {
+  const almaBook = book(
+    ["portada.xhtml", "cuerpo.xhtml", "aviso.xhtml"],
+    [
+      entry("Portada", "portada.xhtml"),
+      entry("I LA INMENSIDAD", "cuerpo.xhtml#c1"),
+      entry("XIX LA PREOCUPACIÓN", "cuerpo.xhtml#c19"),
+      entry("INDICE", "cuerpo.xhtml#idx"),
+    ],
+  );
+
+  it("INDICE tras el cuerpo es other y no cuenta en «N de M»", () => {
+    const catalog = buildChapterCatalog(almaBook);
+    const idx = catalog.targets.find((t) => t.label === "INDICE")!;
+    expect(idx.kind).toBe("other");
+    const first = catalog.targets.find((t) => t.label.startsWith("I "))!;
+    expect(chapterOrdinal(catalog, first)?.total).toBe(2);
+  });
+
+  it("la sección final se etiqueta con el último rango que la cubre, no con XIX", () => {
+    const catalog = buildChapterCatalog(almaBook);
+    expect(targetAt(catalog.ranges, 2)?.label).toBe("INDICE");
+  });
+
+  it("el aviso final corto sin entrada en el índice es auxiliar; un capítulo con entrada o largo no", async () => {
+    const html = (b: string) => new DOMParser().parseFromString(`<html><body>${b}</body></html>`, "text/html");
+    const sec = (b: string, size = 800) => ({ size, createDocument: async () => html(b) });
+    const long = "<p>" + "texto ".repeat(600) + "</p>";
+    const bk = { sections: [sec(long, 9000), sec(long, 9000), sec("<p>Aviso de la editorial. BDeBooks.</p>")] };
+    expect([...(await findAuxiliarySections(bk, new Set([0, 1])))]).toEqual([2]);
+    expect([...(await findAuxiliarySections(bk, new Set([0, 1, 2])))]).toEqual([]);
+    expect([...(await findAuxiliarySections(bk))]).toEqual([]);
+    expect([...(await findAuxiliarySections({ sections: [sec(long, 9000), sec(long, 9000), sec(long, 9000)] }, new Set([0, 1])))]).toEqual([]);
+  });
+
+  it("un destino «other» nunca es encabezado colgado", () => {
+    const catalog = buildChapterCatalog(almaBook);
+    const idx = catalog.targets.find((t) => t.label === "INDICE")!;
+    expect(isHangingTarget(idx, idx.sectionIndex, 0.95, undefined, 10)).toBe(false);
+  });
+});
