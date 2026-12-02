@@ -17,6 +17,7 @@ import {
   type KindleApproach,
   type KindleAlign,
   type KindleLayoutPref,
+  type KindleTheme,
   type KindleLineHeight,
   type KindlePrefs,
 } from "../../shared/kindle-prefs";
@@ -185,7 +186,7 @@ export function KindleAppearancePanel() {
                 data-active={activePreset === preset.id || undefined}
                 aria-pressed={activePreset === preset.id}
                 onClick={() => {
-                  setPrefs(normalizeKindlePrefs(preset.prefs));
+                  setPrefs(normalizeKindlePrefs({ ...preset.prefs, theme: prefs.theme }));
                   setSaved(false);
                 }}
               >
@@ -204,7 +205,7 @@ export function KindleAppearancePanel() {
             pasaje de muestra compartido (sin iframe ni espera de red). */}
         <div className="kindle-preview-col">
           <div
-            className={`kindle-preview kindle-preview--${prefs.layout}`}
+            className={`kindle-preview kindle-preview--${prefs.layout}${prefs.theme === "inverted" ? " kindle-preview--inverted" : ""}`}
             role="img"
             aria-label={`Vista previa del lector Kindle con ${KINDLE_PREF_LABELS.fontSize[prefs.fontSize]?.toLowerCase() ?? ""} tamaño de letra`}
           >
@@ -248,6 +249,7 @@ export function KindleAppearancePanel() {
               align: prefs.align,
               mode: prefs.approach,
               layout: prefs.layout,
+              invert: prefs.theme === "inverted" ? "1" : "0",
             }).toString()}`}
             target="_blank"
             rel="noopener"
@@ -340,6 +342,16 @@ export function KindleAppearancePanel() {
             onChange={update}
             options={Object.entries(KINDLE_PREF_LABELS.layout) as ReadonlyArray<
               readonly [KindleLayoutPref, string]
+            >}
+          />
+
+          <SegmentedField
+            legend="Fondo"
+            name="theme"
+            value={prefs.theme}
+            onChange={update}
+            options={Object.entries(KINDLE_PREF_LABELS.theme) as ReadonlyArray<
+              readonly [KindleTheme, string]
             >}
           />
         </div>

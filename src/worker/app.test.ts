@@ -154,6 +154,35 @@ describe("POST /api/lexicon/batch", () => {
     expect(response.status).toBe(503);
   });
 
+  it("slim:true usa la consulta ligera y sin slim la completa", async () => {
+    const sqls: string[] = [];
+    const fakeWithClient = async (_env: unknown, callback: (client: never) => unknown) =>
+      callback({
+        query: async (sql: string) => {
+          sqls.push(sql);
+          return { rows: [] };
+        },
+      } as never);
+    const post = (body: object) =>
+      app.request(
+        "/api/lexicon/batch",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        {},
+      );
+    const spy = vi.spyOn(dbModule, "withClient");
+    spy.mockImplementationOnce(fakeWithClient as never);
+    expect((await post({ forms: ["casa"], language: "es", slim: true })).status).toBe(200);
+    spy.mockImplementationOnce(fakeWithClient as never);
+    expect((await post({ forms: ["casa"], language: "es" })).status).toBe(200);
+    expect(sqls).toHaveLength(2);
+    expect(sqls[0]).not.toContain("lexicon_senses");
+    expect(sqls[1]).toContain("lexicon_senses");
+  });
+
   it("corta con 413 un cuerpo de más de 128 KB antes de parsearlo", async () => {
     const response = await app.request("/api/lexicon/batch", {
       method: "POST",

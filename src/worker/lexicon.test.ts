@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  findEntriesForFormsSlim,
   insertEnrichment,
   pendingEnrichmentJobs,
   sampleForCalibration,
@@ -233,3 +234,46 @@ describe("sampleForCalibration", () => {
   });
 });
 
+
+describe("findEntriesForFormsSlim", () => {
+  const slimRow = (form: string, lemma: string, over: Record<string, unknown> = {}) => ({
+    queried_form: form,
+    entry_id: `id-${lemma}`,
+    lemma,
+    pos: "sustantivo",
+    freq_rank: 10,
+    zipf: "5.5",
+    ipa: null,
+    ...over,
+  });
+
+  it("consulta sin lexicon_senses y devuelve entradas sin acepciones", async () => {
+    const query = vi.fn(async () => ({
+      rows: [slimRow("casas", "casa"), slimRow("casas", "casar", { pos: "verbo" })],
+    }));
+    const result = await findEntriesForFormsSlim({ query } as never, "es", [" Casas ", "CASAS"]);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).not.toContain("lexicon_senses");
+    expect(sql).not.toMatch(/definition|example|sense_order/);
+    expect(params).toEqual(["es", ["casas"]]);
+    expect(result.casas.map((e) => e.lemma)).toEqual(["casa", "casar"]);
+    expect(result.casas.every((e) => e.senses.length === 0)).toBe(true);
+    expect(result.casas[0].zipf).toBe(5.5);
+  });
+
+  it("respeta el tope de 2000 formas y no cachea entre llamadas", async () => {
+    const query = vi.fn(async () => ({ rows: [slimRow("f0", "f")] }));
+    const forms = Array.from({ length: 2500 }, (_, i) => `f${i}`);
+    await findEntriesForFormsSlim({ query } as never, "es", forms);
+    await findEntriesForFormsSlim({ query } as never, "es", forms);
+    const [, params] = query.mock.calls[0] as unknown as [string, string[][]];
+    expect(params[1]).toHaveLength(2000);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("sin formas no consulta", async () => {
+    const query = vi.fn();
+    expect(await findEntriesForFormsSlim({ query } as never, "es", ["  ", ""])).toEqual({});
+    expect(query).not.toHaveBeenCalled();
+  });
+});

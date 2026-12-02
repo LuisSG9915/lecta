@@ -11,6 +11,7 @@ import {
   KINDLE_FONT_FAMILIES,
   KINDLE_FONT_SIZES,
   KINDLE_LAYOUTS,
+  KINDLE_THEMES,
   KINDLE_LINE_HEIGHTS,
   KINDLE_MARGINS,
   KINDLE_PREF_LABELS,
@@ -1074,13 +1075,83 @@ export const KINDLE_CSS = `
     margin-left: 8px;
     font-weight: normal;
   }
-  body.inverted {
+  /* ── Fondo invertido (Kindles sin modo oscuro) ──────────────────────
+     Solo hex y selectores simples: el navegador experimental es viejo.
+     Va al final para ganar por orden; las variantes activas, después. */
+  html.inverted, body.inverted, body.inverted.reader-body {
     background: #000000;
     color: #ffffff;
   }
   body.inverted .epub-content img {
     filter: invert(1) grayscale(1);
   }
+  body.inverted .brand, body.inverted .nav-links a, body.inverted .btn,
+  body.inverted .form-control, body.inverted .prefs-group select,
+  body.inverted .toc-item a, body.inverted .toc-empty, body.inverted .lookup-btn,
+  body.inverted .reader-header-title, body.inverted .reader-header-prep,
+  body.inverted .reader-header-meta, body.inverted .reader-back-btn,
+  body.inverted .reader-menu-summary, body.inverted .dict-card:target,
+  body.inverted .inline-lookup-card, body.inverted .inline-lookup-close,
+  body.inverted .practice-episodic-quote, body.inverted .inline-lookup-def,
+  body.inverted .mode-tab, body.inverted .size-btn, body.inverted .turn-btn,
+  body.inverted .prep-word-def, body.inverted .prep-word-example,
+  body.inverted .badge-saved, body.inverted .prep-empty-card,
+  body.inverted .epub-content.mode-paragraphs .p-num, body.inverted .reader-title {
+    color: #ffffff;
+  }
+  body.inverted .reader-author, body.inverted .sense-example,
+  body.inverted footer.footer-bar, body.inverted .reader-header,
+  body.inverted .reader-header-author, body.inverted .reader-header-sep,
+  body.inverted .inline-lookup-pos, body.inverted .turn-page-indicator,
+  body.inverted .prep-subtitle, body.inverted .prep-word-pos,
+  body.inverted .turn-btn.disabled, body.inverted .btn:disabled,
+  body.inverted .btn.disabled {
+    color: #cccccc;
+  }
+  body.inverted .nav-links a, body.inverted .btn, body.inverted .card,
+  body.inverted .form-control, body.inverted .prefs-group select,
+  body.inverted .lookup-btn, body.inverted .reader-header-prep,
+  body.inverted .reader-menu-summary, body.inverted .reader-menu-content,
+  body.inverted .inline-lookup-card, body.inverted .dict-card:target,
+  body.inverted .inline-lookup-close, body.inverted .mode-tab,
+  body.inverted .size-btn, body.inverted .alert-success {
+    background: #000000;
+  }
+  body.inverted .btn:disabled, body.inverted .btn.disabled,
+  body.inverted .toc-item.is-current a, body.inverted .practice-episodic-quote {
+    background: #222222;
+  }
+  body.inverted .eink-refresh-overlay {
+    background: #ffffff;
+  }
+  body.inverted header.top-bar, body.inverted .nav-links a, body.inverted .btn,
+  body.inverted .card, body.inverted .form-control, body.inverted .alert,
+  body.inverted .reader-meta, body.inverted .pagination-nav,
+  body.inverted .pagination-nav-top, body.inverted .prefs-group,
+  body.inverted .prefs-group select, body.inverted .toc-title,
+  body.inverted .lookup-btn, body.inverted .reader-header,
+  body.inverted .reader-header-prep, body.inverted .reader-menu-summary,
+  body.inverted .reader-menu-content, body.inverted .inline-lookup-card,
+  body.inverted .dict-card:target, body.inverted .inline-lookup-header,
+  body.inverted .inline-lookup-close, body.inverted .practice-episodic-quote,
+  body.inverted .mode-tab, body.inverted .size-btn, body.inverted .turn-page-bar,
+  body.inverted .prep-empty-card, body.inverted .badge-saved,
+  body.inverted .w.saved, body.inverted .toc-item a,
+  body.inverted .epub-content.mode-paragraphs p.p-guided {
+    border-color: #ffffff;
+  }
+  body.inverted footer.footer-bar { border-top-color: #888888; }
+  body.inverted .btn-primary, body.inverted .btn-xs, body.inverted .alert-error,
+  body.inverted .lookup-btn.is-active, body.inverted .mode-tab.is-active,
+  body.inverted .size-btn.is-active {
+    background: #ffffff;
+    color: #000000;
+    border-color: #ffffff;
+  }
+  /* Colores en línea de algunas vistas (grises sobre blanco). */
+  body.inverted [style*="color"] { color: #cccccc !important; }
+  body.inverted [style*="background:#f4f4f4"] { background: #222222 !important; }
+  body.inverted [style*="solid #000"] { border-color: #ffffff !important; }
 `;
 
 function renderBaseHtml(options: {
@@ -1089,17 +1160,18 @@ function renderBaseHtml(options: {
   bodyHtml: string;
   returnTo?: string;
   lang?: string;
+  inverted?: boolean;
 }): string {
-  const { title, user, bodyHtml, lang = "es" } = options;
+  const { title, user, bodyHtml, lang = "es", inverted = false } = options;
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}">
+<html lang="${escapeHtml(lang)}"${inverted ? ' class="inverted"' : ""}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(title)} — Lecta Kindle</title>
   <style>${KINDLE_CSS}</style>
 </head>
-<body>
+<body${inverted ? ' class="inverted"' : ""}>
   <div class="container">
     <header class="top-bar">
       <a href="/k" class="brand">Lecta <span style="font-size:0.8rem; font-weight:normal;">[Kindle]</span></a>
@@ -1129,6 +1201,7 @@ function renderBaseHtml(options: {
 }
 
 export function renderHomeView(options: {
+  inverted?: boolean;
   user: KindleUser | null;
   books: KindleBookItem[];
   /** Libro destacado «Seguir leyendo» (el de posición más reciente). */
@@ -1284,6 +1357,7 @@ export function renderHomeView(options: {
   }
 
   return renderBaseHtml({
+    inverted: options.inverted,
     title: "Biblioteca",
     user,
     bodyHtml,
@@ -1542,7 +1616,7 @@ export function renderReaderView(options: {
   const baseParamUrl = `/k/read/${encodeURIComponent(bookHash)}?section=${sectionIndex}&page=${pageIndex}`;
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(language)}">
+<html lang="${escapeHtml(language)}"${inverted ? ' class="inverted"' : ""}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1572,17 +1646,17 @@ export function renderReaderView(options: {
             <div class="mode-selector">
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Enfoque:</span>
               <div style="display:flex; gap:4px; margin-bottom:8px; flex-wrap:wrap;">
-                <a href="${baseParamUrl}&amp;mode=clean&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="mode-tab ${mode === "clean" ? "is-active" : ""}">[ Limpio ]</a>
-                <a href="${baseParamUrl}&amp;mode=paragraphs&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="mode-tab ${mode === "paragraphs" ? "is-active" : ""}">[ Párrafos aireados ]</a>
-                <a href="${baseParamUrl}&amp;mode=anchors&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="mode-tab ${mode === "anchors" ? "is-active" : ""}">[ Anclas de lectura ]</a>
+                <a href="${baseParamUrl}&amp;mode=clean&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="mode-tab ${mode === "clean" ? "is-active" : ""}">[ Limpio ]</a>
+                <a href="${baseParamUrl}&amp;mode=paragraphs&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="mode-tab ${mode === "paragraphs" ? "is-active" : ""}">[ Párrafos aireados ]</a>
+                <a href="${baseParamUrl}&amp;mode=anchors&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="mode-tab ${mode === "anchors" ? "is-active" : ""}">[ Anclas de lectura ]</a>
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Letra:</span>
               <div class="size-selector" style="display:flex; gap:4px; margin-bottom:8px;">
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=sm&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="size-btn ${size === "sm" ? "is-active" : ""}">P</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=md&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="size-btn ${size === "md" ? "is-active" : ""}">M</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=lg&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="size-btn ${size === "lg" ? "is-active" : ""}">G</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=xl&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="size-btn ${size === "xl" ? "is-active" : ""}">XG</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=xxl&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}" class="size-btn ${size === "xxl" ? "is-active" : ""}">EG</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=sm&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${size === "sm" ? "is-active" : ""}">P</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=md&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${size === "md" ? "is-active" : ""}">M</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=lg&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${size === "lg" ? "is-active" : ""}">G</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=xl&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${size === "xl" ? "is-active" : ""}">XG</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=xxl&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${size === "xxl" ? "is-active" : ""}">EG</a>
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Tipografía:</span>
               <div style="display:flex; gap:4px; margin-bottom:8px; flex-wrap:wrap;">
@@ -1593,14 +1667,14 @@ export function renderReaderView(options: {
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Margen:</span>
               <div class="margin-selector" style="display:flex; gap:4px; margin-bottom:8px;">
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=sm&amp;font=${fontFamily}" class="size-btn ${margin === 'sm' ? 'is-active' : ''}">Estrecho</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=md&amp;font=${fontFamily}" class="size-btn ${margin === 'md' ? 'is-active' : ''}">Normal</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=lg&amp;font=${fontFamily}" class="size-btn ${margin === 'lg' ? 'is-active' : ''}">Amplio</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=sm&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${margin === 'sm' ? 'is-active' : ''}">Estrecho</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=md&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${margin === 'md' ? 'is-active' : ''}">Normal</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=lg&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${margin === 'lg' ? 'is-active' : ''}">Amplio</a>
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Disposición:</span>
               <div style="display:flex; gap:4px; margin-bottom:8px;">
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=paged&amp;margin=${margin}&amp;font=${fontFamily}" class="mode-tab ${layout === "paged" ? "is-active" : ""}">Paginado</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=scroll&amp;margin=${margin}&amp;font=${fontFamily}" class="mode-tab ${layout === "scroll" ? "is-active" : ""}">Scroll</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=paged&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="mode-tab ${layout === "paged" ? "is-active" : ""}">Paginado</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=scroll&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "1" : "0"}" class="mode-tab ${layout === "scroll" ? "is-active" : ""}">Scroll</a>
               </div>
               <a href="/k/ajustes?returnTo=${encodeURIComponent(cleanPageUrl)}" class="mode-tab" style="display:block; text-align:center;">Todos los ajustes (Aa) →</a>
               <form method="POST" action="/k/ajustes" style="margin:6px 0 0 0;">
@@ -1611,6 +1685,7 @@ export function renderReaderView(options: {
                 <input type="hidden" name="align" value="${escapeHtml(align)}" />
                 <input type="hidden" name="approach" value="${escapeHtml(mode === "lexicon" ? "clean" : mode)}" />
                 <input type="hidden" name="layout" value="${escapeHtml(layout)}" />
+                <input type="hidden" name="theme" value="${inverted ? "inverted" : "normal"}" />
                 <input type="hidden" name="returnTo" value="${escapeHtml(cleanPageUrl)}" />
                 <button type="submit" class="mode-tab" style="display:block; width:100%; text-align:center; cursor:pointer; font-family:inherit; font-size:inherit; background:#f4f4f4;">Guardar estos ajustes</button>
               </form>
@@ -1986,6 +2061,7 @@ export function renderReaderView(options: {
 }
 
 export function renderLookupView(options: {
+  inverted?: boolean;
   user: KindleUser | null;
   query: string;
   entries: LexiconEntryView[] | null;
@@ -2081,6 +2157,7 @@ export function renderLookupView(options: {
   `;
 
   return renderBaseHtml({
+    inverted: options.inverted,
     title: query ? `Definición de ${query}` : "Diccionario",
     user,
     bodyHtml,
@@ -2089,6 +2166,7 @@ export function renderLookupView(options: {
 }
 
 export function renderPracticeView(options: {
+  inverted?: boolean;
   user: KindleUser | null;
   question?: PracticeQuestionItem | null;
   isFinished?: boolean;
@@ -2209,6 +2287,7 @@ export function renderPracticeView(options: {
   }
 
   return renderBaseHtml({
+    inverted: options.inverted,
     title: "Práctica de Vocabulario",
     user,
     bodyHtml,
@@ -2217,6 +2296,7 @@ export function renderPracticeView(options: {
 }
 
 export interface KindleChapterPrimingViewProps {
+  inverted?: boolean;
   bookId: string;
   bookTitle: string;
   chapterIndex: number;
@@ -2292,7 +2372,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
     .join("\n");
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(bookLang)}">
+<html lang="${escapeHtml(bookLang)}"${props.inverted ? ' class="inverted"' : ""}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -2410,9 +2490,14 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
       border-top: 1px solid #000000;
       padding-top: 12px;
     }
+    body.inverted, html.inverted { background: #000000; color: #ffffff; }
+    body.inverted .k-topbar, body.inverted .k-badge, body.inverted .k-priming-card { border-color: #ffffff; color: #ffffff; }
+    body.inverted .k-btn { background: #ffffff; color: #000000; border-color: #ffffff; }
+    body.inverted .k-btn--outline { background: #000000; color: #ffffff; }
+    body.inverted [style*="color"] { color: #cccccc !important; }
   </style>
 </head>
-<body>
+<body${props.inverted ? ' class="inverted"' : ""}>
   <header class="k-topbar">
     <span>${escapeHtml(bookTitle)}</span>
     <span class="k-badge">${isForeignLang ? `Idioma: ${escapeHtml(bookLang.toUpperCase())}` : "Pre-lectura"} · ${words.length} palabras</span>
@@ -2479,6 +2564,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
 
 /** K6 — Vista de índice del libro (TOC real del EPUB). */
 export function renderKindleTocView(options: {
+  inverted?: boolean;
   user: KindleUser | null;
   bookHash: string;
   bookTitle: string;
@@ -2521,14 +2607,14 @@ export function renderKindleTocView(options: {
       : `<li class="toc-empty">Este libro no trae índice navegable. Avanza con «Siguiente» para recorrerlo.</li>`;
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(language)}">
+<html lang="${escapeHtml(language)}"${options.inverted ? ' class="inverted"' : ""}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Índice — ${escapeHtml(bookTitle)} — Lecta</title>
   <style>${KINDLE_CSS}</style>
 </head>
-<body class="reader-body">
+<body class="reader-body${options.inverted ? " inverted" : ""}">
   <main class="reader-container">
     <header class="reader-header">
       <div class="reader-header-left">
@@ -2575,6 +2661,7 @@ function prefsSelect(
 }
 
 export function renderKindleSettingsView(options: {
+  inverted?: boolean;
   prefs?: KindlePrefs;
   returnTo?: string;
   saved?: boolean;
@@ -2603,12 +2690,14 @@ export function renderKindleSettingsView(options: {
       ${prefsSelect("align", "Alineación", KINDLE_ALIGNS, prefs.align)}
       ${prefsSelect("approach", "Enfoque de lectura", KINDLE_APPROACHES, prefs.approach)}
       ${prefsSelect("layout", "Disposición", KINDLE_LAYOUTS, prefs.layout)}
+      ${prefsSelect("theme", "Fondo", KINDLE_THEMES, prefs.theme)}
       <button type="submit" class="btn btn-primary" style="width:100%; min-height:52px; font-size:1.1rem;">Guardar en mi Kindle</button>
     </form>
     <p style="margin-top:14px;"><a href="${escapeHtml(returnTo)}">← Volver</a></p>
   `;
 
   return renderBaseHtml({
+    inverted: options.inverted,
     title: "Ajustes de lectura",
     user,
     bodyHtml: body,

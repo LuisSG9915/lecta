@@ -6,7 +6,7 @@ import type { Context } from "hono";
 import { getConnectionString, withClient, type WorkerEnv } from "./db";
 import { requireLectaPlus } from "./plan-middleware";
 import { toCatalogId, toSenseOrder } from "./catalog-ids";
-import { CATALOG, findEntries, findEntriesForForms, insertEnrichment, pendingEnrichmentJobs, sampleForCalibration, type LexiconEntryView } from "./lexicon";
+import { CATALOG, findEntries, findEntriesForForms, findEntriesForFormsSlim, insertEnrichment, pendingEnrichmentJobs, sampleForCalibration, type LexiconEntryView } from "./lexicon";
 import { ENRICHMENT_MODEL, createTtlCache, EXPLAIN_CALL_OPTIONS, ITEM_CALL_OPTIONS, VERIFY_CALL_OPTIONS, buildExplainPrompt, buildExplainSystemPrompt, buildItemPrompt, buildItemSystemPrompt, buildVerifyPrompt, buildVerifySystemPrompt, callDeepSeek, logAiCall, parseExplain, parseItem, parseVerify, requestEnrichment, AI_TASK_BUDGETS } from "./ai";
 import { isStopword } from "../shared/stopwords";
 import { hasUsableDefinition } from "../shared/lexicon";
@@ -93,8 +93,11 @@ lexiconRoutes.post("/api/lexicon/batch", async (context) => {
 
   let entries;
   try {
+    const slim = body?.slim === true;
     entries = await withClient(context.env, (client) =>
-      findEntriesForForms(client, language, forms),
+      slim
+        ? findEntriesForFormsSlim(client, language, forms)
+        : findEntriesForForms(client, language, forms),
     true);
   } catch {
     return context.json({ error: "No se pudo consultar el catálogo." }, 502);

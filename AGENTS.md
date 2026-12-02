@@ -322,6 +322,7 @@ formularios. Código: `routes.ts` (rutas), `views.ts` (HTML), `epub-reader.ts`
   (`kindleHtmlCspFor`) porque el iframe navega entre sus páginas; el resto
   del HTML del worker conserva `'none'`. La app madre permite
   `frame-src 'self'` por `default-src`.
+- **Fondo invertido** (`theme`: `normal`/`inverted`, 2026-12-02): pref por cuenta (migración **037**, aplicada en `lecta_dev`; **prod pendiente**, autorización expresa). Precedencia en `resolveKindleInverted` (`routes.ts`): `?invert=` > fila de la cuenta (solo si trae la columna) > cookie `lecta_k_invert` > claro. Sin la 037 el worker lee/guarda lo demás (42703) y el fondo cae a la cookie. Un cliente que no manda `theme` no lo pisa (`hasKindleTheme`). El lector lleva `&invert=` en `renderQuerySuffix`; `/k`, `/k/lookup` y `/k/practice` leen la fila (PK). CSS `body.inverted`/`html.inverted` al final de `KINDLE_CSS` (solo hex, navegador viejo). No entra al artefacto cacheado: no sube `KINDLE_CHAPTER_CACHE_V`. Sin prueba en un Kindle real.
 - **Reanudación y enlaces**: la estantería y «Seguir leyendo» nunca fijan
   `page=` al reanudar — el lector restaura por `anchor`/`ratio`. Los enlaces
   internos del EPUB (`notas.xhtml#f7`) se reescriben a

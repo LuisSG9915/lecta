@@ -10,11 +10,13 @@ import {
   KINDLE_DUE_SQL,
   memoryCodeStore,
   parseKindleViewportCookie,
+  resolveKindleInverted,
   resetKindleStatusLimiter,
   safeKindleReturn,
   SAFE_EPUB_ASSET_MIMES,
 } from "./routes";
 import { resetKindleCacheMemory } from "./cache";
+import { DEFAULT_KINDLE_PREFS } from "../../shared/kindle-prefs";
 import { validateCompanionBatch } from "../../shared/companion-data";
 
 // Bloque 2 (docs/designs/2026-11-12-planes-y-landing.md): las rutas con gating
@@ -2581,5 +2583,17 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(insertCall![1][3]).toBe(2);
       expect(insertCall![1][5]).toBe("En un lugar de la Mancha");
     });
+  });
+});
+
+describe("resolveKindleInverted (037)", () => {
+  const inv = { ...DEFAULT_KINDLE_PREFS, theme: "inverted" as const };
+  it("parámetro explícito > cuenta > cookie > claro", () => {
+    expect(resolveKindleInverted({ rawInvert: "0", prefs: inv, themePersisted: true })).toBe(false);
+    expect(resolveKindleInverted({ rawInvert: "1", prefs: DEFAULT_KINDLE_PREFS, themePersisted: true })).toBe(true);
+    expect(resolveKindleInverted({ prefs: inv, themePersisted: true, cookieHeader: "lecta_k_invert=0" })).toBe(true);
+    expect(resolveKindleInverted({ prefs: DEFAULT_KINDLE_PREFS, themePersisted: true, cookieHeader: "lecta_k_invert=1" })).toBe(false);
+    expect(resolveKindleInverted({ prefs: DEFAULT_KINDLE_PREFS, themePersisted: false, cookieHeader: "lecta_k_invert=1" })).toBe(true);
+    expect(resolveKindleInverted({ prefs: DEFAULT_KINDLE_PREFS, themePersisted: false })).toBe(false);
   });
 });

@@ -115,7 +115,43 @@ const BATCH_SQL = `
   ORDER BY f.form, e.freq_rank NULLS LAST, s.sense_order
 `;
 
+// Versión ligera: sin el join de acepciones (la mitad del coste en RU). Para
+// quien solo necesita id, lema, categoría y frecuencia (manifiesto de libro).
+const BATCH_SLIM_SQL = `
+  SELECT f.form AS queried_form, e.id AS entry_id, e.lemma, e.pos, e.freq_rank, e.zipf, e.ipa
+  FROM ${CATALOG}lexicon_forms f
+  JOIN ${CATALOG}lexicon_entries e ON e.id = f.entry_id
+  WHERE f.language = $1 AND f.form = ANY($2)
+  ORDER BY f.form, e.freq_rank NULLS LAST
+`;
+
 const MAX_FORMS_PER_BATCH = 2000;
+
+// Sin acepciones (`senses: []`). No lee ni escribe `entriesCache`: mezclaría
+// entradas sin acepciones con fichas completas.
+export async function findEntriesForFormsSlim(
+  client: pg.Client,
+  language: string,
+  forms: string[],
+) {
+  const normalized = [
+    ...new Set(forms.map((form) => form.trim().toLowerCase()).filter(Boolean)),
+  ].slice(0, MAX_FORMS_PER_BATCH);
+  if (!normalized.length) return {};
+  const { rows } = await client.query<LookupRow & { queried_form: string }>(BATCH_SLIM_SQL, [
+    language,
+    normalized,
+  ]);
+  const byForm = new Map<string, LookupRow[]>();
+  for (const row of rows) {
+    const list = byForm.get(row.queried_form);
+    if (list) list.push(row);
+    else byForm.set(row.queried_form, [row]);
+  }
+  return Object.fromEntries(
+    [...byForm.entries()].map(([form, grouped]) => [form, groupEntries(grouped)]),
+  );
+}
 
 export async function findEntriesForForms(client: pg.Client, language: string, forms: string[]) {
   const normalized = [

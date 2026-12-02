@@ -35,6 +35,10 @@ export type KindleApproach = (typeof KINDLE_APPROACHES)[number];
 export const KINDLE_LAYOUTS = ["paged", "scroll"] as const;
 export type KindleLayoutPref = (typeof KINDLE_LAYOUTS)[number];
 
+/** Fondo: «normal» (papel) o «inverted» (negro, para Kindles sin modo oscuro). */
+export const KINDLE_THEMES = ["normal", "inverted"] as const;
+export type KindleTheme = (typeof KINDLE_THEMES)[number];
+
 export type KindlePrefs = {
   fontFamily: KindleFontFamily;
   fontSize: KindleFontSize;
@@ -43,6 +47,7 @@ export type KindlePrefs = {
   align: KindleAlign;
   approach: KindleApproach;
   layout: KindleLayoutPref;
+  theme: KindleTheme;
 };
 
 export const DEFAULT_KINDLE_PREFS: KindlePrefs = {
@@ -53,10 +58,11 @@ export const DEFAULT_KINDLE_PREFS: KindlePrefs = {
   align: "justify",
   approach: "clean",
   layout: "paged",
+  theme: "normal",
 };
 
 /* ── Estilos rápidos (presets) ─────────────────────────────────────────
-   Combinaciones completas de las 7 preferencias, aprobadas por producto
+   Combinaciones de las 7 preferencias de lectura (el fondo no entra), aprobadas por producto
    (fase G4). Son azúcar sobre el formulario: al servidor siempre viajan
    las prefs resueltas, nunca el id del preset. */
 export const KINDLE_PRESETS = [
@@ -112,13 +118,13 @@ export const KINDLE_PRESETS = [
       layout: "scroll",
     },
   },
-] as const satisfies ReadonlyArray<{ id: string; label: string; prefs: KindlePrefs }>;
+] as const satisfies ReadonlyArray<{ id: string; label: string; prefs: Omit<KindlePrefs, "theme"> }>;
 
 /** Id del preset que coincide con las prefs actuales, o null si la
  *  combinación es personalizada (mezcla manual de ajustes). */
 export function matchKindlePreset(prefs: KindlePrefs): string | null {
   const match = KINDLE_PRESETS.find((preset) =>
-    (Object.keys(preset.prefs) as (keyof KindlePrefs)[]).every(
+    (Object.keys(preset.prefs) as (keyof typeof preset.prefs)[]).every(
       (key) => preset.prefs[key] === prefs[key],
     ),
   );
@@ -146,7 +152,23 @@ export function normalizeKindlePrefs(input: unknown): KindlePrefs {
     align: pick(raw.align, KINDLE_ALIGNS, DEFAULT_KINDLE_PREFS.align),
     approach: pick(raw.approach, KINDLE_APPROACHES, DEFAULT_KINDLE_PREFS.approach),
     layout: pick(raw.layout, KINDLE_LAYOUTS, DEFAULT_KINDLE_PREFS.layout),
+    theme:
+      raw.inverted === true || raw.inverted === "1"
+        ? "inverted"
+        : pick(raw.theme, KINDLE_THEMES, DEFAULT_KINDLE_PREFS.theme),
   };
+}
+
+/** ¿La entrada trae un fondo válido? Permite no pisar el guardado cuando un
+ *  cliente viejo no manda `theme`. */
+export function hasKindleTheme(input: unknown): boolean {
+  if (!input || typeof input !== "object") return false;
+  const raw = input as Record<string, unknown>;
+  return (
+    (typeof raw.theme === "string" && (KINDLE_THEMES as readonly string[]).includes(raw.theme)) ||
+    raw.inverted === true ||
+    raw.inverted === "1"
+  );
 }
 
 /** Etiquetas en español por campo y valor — las mismas en /k/ajustes
@@ -168,6 +190,7 @@ export const KINDLE_PREF_LABELS: Record<string, Record<string, string>> = {
     anchors: "Anclas de lectura",
   },
   layout: { paged: "Paginado (sin scroll)", scroll: "Scroll continuo" },
+  theme: { normal: "Claro (papel)", inverted: "Invertido (fondo negro)" },
 };
 
 /** Leyenda de cada campo (orden del formulario). */
@@ -179,6 +202,7 @@ export const KINDLE_PREF_FIELDS: readonly { name: keyof KindlePrefs; legend: str
   { name: "align", legend: "Alineación" },
   { name: "approach", legend: "Enfoque de lectura" },
   { name: "layout", legend: "Disposición" },
+  { name: "theme", legend: "Fondo" },
 ];
 
 /** Fila de `lecta_kindle_prefs` → preferencias. */
@@ -192,6 +216,7 @@ export function prefsFromRow(row: Record<string, unknown> | null | undefined): K
     align: row.align,
     approach: row.approach,
     layout: row.layout,
+    theme: row.theme,
   });
 }
 

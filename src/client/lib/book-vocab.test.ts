@@ -6,7 +6,9 @@ import {
   bookVocabKey,
   buildBookVocabManifest,
   loadBookVocab,
+  slimBatchLookup,
 } from "./book-vocab";
+import * as lexiconModule from "./lexicon";
 import type { LexiconEntry } from "./lexicon";
 import type { StoredBook } from "./idb";
 import { LEXICON_CATALOG_REV } from "./catalog";
@@ -160,6 +162,49 @@ describe("analyzeStoredBook", () => {
       }),
     });
     expect(manifest!.occurrences).toEqual({ casa: 2, perenne: 1 });
+  });
+
+  it("por defecto consulta con slim y arma el mismo manifiesto sin tocar la caché léxica", async () => {
+    const full = await analyzeStoredBook("h1", undefined, {
+      open: fakeOpen(["casa perenne"]),
+      extractWords: async () => ["casa", "perenne"],
+      lookup: async () => ({
+        ok: true as const,
+        entries: { casa: [entry("casa", 6.1)], perenne: [entry("perenne", 2.1, "adjetivo")] },
+      }),
+    });
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body)).slim).toBe(true);
+      return new Response(
+        JSON.stringify({
+          entries: { casa: [entry("casa", 6.1)], perenne: [entry("perenne", 2.1, "adjetivo")] },
+        }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const saveSpy = vi.spyOn(lexiconModule, "saveCachedLexiconBatch");
+    try {
+      const slim = await analyzeStoredBook("h1", undefined, {
+        open: fakeOpen(["casa perenne"]),
+        extractWords: async () => ["casa", "perenne"],
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(slim).toEqual(full);
+      expect(saveSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      saveSpy.mockRestore();
+    }
+  });
+
+  it("slimBatchLookup devuelve ok:false ante error HTTP o de red", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "x" }), { status: 502 })));
+    expect(await slimBatchLookup(["casa"], "es")).toEqual({ ok: false, error: "x", entries: {} });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("caído"); }));
+    const result = await slimBatchLookup(["casa"], "es");
+    expect(result.ok).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it("sin libro guardado devuelve null sin escribir nada", async () => {

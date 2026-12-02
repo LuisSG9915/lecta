@@ -13,6 +13,7 @@ import {
   type KindleChapterPrimingViewProps,
 } from "./views";
 import type { KindlePrimingWord } from "./epub-reader";
+import { DEFAULT_KINDLE_PREFS } from "../../shared/kindle-prefs";
 
 describe("Kindle Views - Espacio de Pre-lectura Adaptativo (Fase 3)", () => {
   const sampleWords: KindlePrimingWord[] = [
@@ -519,6 +520,7 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
           align: "left",
           approach: "anchors",
           layout: "scroll",
+          theme: "normal",
         },
         returnTo: '/k/read/abc" onclick="evil()',
         saved: true,
@@ -540,5 +542,20 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
       expect(html).toContain("No pudimos guardar los ajustes ahora.");
       expect(html).toContain('value="literata" selected'); // defaults
     });
+  });
+});
+
+describe("fondo invertido (037)", () => {
+  it("el ajuste «Fondo» aparece en /k/ajustes y la clase inverted en html y body", () => {
+    const html = renderKindleSettingsView({
+      prefs: { ...DEFAULT_KINDLE_PREFS, theme: "inverted" },
+      inverted: true,
+      returnTo: "/k",
+      saved: false,
+      error: null,
+    });
+    expect(html).toContain('name="theme"');
+    expect(html).toContain('<html lang="es" class="inverted">');
+    expect(html).toContain('<body class="inverted">');
   });
 });

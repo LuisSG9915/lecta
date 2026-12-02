@@ -723,6 +723,18 @@ button.app-nav-sync-indicator:focus-visible {
   overflow: hidden;
 }
 
+/* Fondo invertido: papel y tinta cambian de lugar (para Kindles sin modo oscuro). */
+.kindle-preview--inverted {
+  background: var(--eink-ink);
+  color: var(--eink-paper);
+  border-color: var(--eink-paper);
+}
+
+.kindle-preview--inverted .kindle-preview-bar {
+  color: var(--eink-paper);
+  border-top-color: color-mix(in srgb, var(--eink-paper) 30%, transparent);
+}
+
 .kindle-preview--paged .kindle-preview-content {
   flex: 1 1 auto;
   overflow: hidden;

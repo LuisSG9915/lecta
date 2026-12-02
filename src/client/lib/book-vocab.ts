@@ -8,7 +8,8 @@ import {
 } from "./idb";
 import { cliticBaseForms, dedupeKey, isWordToken, menteBaseForms } from "../../shared/word-form";
 import { LEXICON_CATALOG_REV, type BookVocabManifest } from "./catalog";
-import { batchLookup, type LexiconEntry } from "./lexicon";
+import { accountFetch } from "./account-fetch";
+import { BATCH_LOOKUP_LIMIT, type BatchLookupResult, type LexiconEntry } from "./lexicon";
 import { extractUniqueWords } from "./segmenter";
 import { sanitizeSectionDocument } from "./sanitize";
 import { normalizeBlockText } from "./reading-location";
@@ -125,6 +126,47 @@ export function bookFrequenciesOf(
   return new Map(Object.entries(manifest.occurrences).map(([k, v]) => [k.toLowerCase(), v]));
 }
 
+// Consulta ligera para el análisis del libro: `slim` pide al catálogo solo
+// id, lema, categoría y frecuencia (sin acepciones; ~la mitad de RU por lote).
+// Deliberadamente NO toca batchMemory ni la caché IndexedDB: guardarían
+// entradas sin acepciones como si fueran fichas completas. Sin red o ante un
+// error devuelve ok:false (el análisis se reintenta más tarde).
+export async function slimBatchLookup(
+  forms: string[],
+  language = "es",
+  scope?: DbScope,
+): Promise<BatchLookupResult> {
+  const unique = [...new Set(forms.filter(Boolean))];
+  if (!unique.length) return { ok: true, entries: {} };
+  if (typeof navigator !== "undefined" && !navigator.onLine)
+    return { ok: false, error: "Sin conexión con el catálogo.", entries: {} };
+  const entries: Record<string, LexiconEntry[]> = {};
+  for (let i = 0; i < unique.length; i += BATCH_LOOKUP_LIMIT) {
+    const chunk = unique.slice(i, i + BATCH_LOOKUP_LIMIT);
+    try {
+      const response = await accountFetch(
+        "/api/lexicon/batch",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ forms: chunk, language, slim: true }),
+        },
+        scope,
+      );
+      const data = (await response.json()) as {
+        entries?: Record<string, LexiconEntry[]>;
+        error?: string;
+      };
+      if (!response.ok)
+        return { ok: false, error: data.error ?? "No se pudo consultar el catálogo.", entries: {} };
+      Object.assign(entries, data.entries ?? {});
+    } catch {
+      return { ok: false, error: "Sin conexión con el catálogo.", entries: {} };
+    }
+  }
+  return { ok: true, entries };
+}
+
 // Analiza el EPUB guardado de punta a punta: texto por sección con el
 // mismo saneamiento del lector, formas únicas con las mismas barreras
 // (token de palabra, no stopword, minúsculas) y las bases derivadas en
@@ -135,13 +177,17 @@ export async function analyzeStoredBook(
   scope?: DbScope,
   deps: {
     open?: typeof openEpub;
-    lookup?: typeof batchLookup;
+    lookup?: (
+      forms: string[],
+      language?: string,
+      scope?: DbScope,
+    ) => Promise<BatchLookupResult>;
     extractWords?: typeof extractUniqueWords;
   } = {},
 ): Promise<BookVocabManifest | null> {
   const {
     open = openEpub,
-    lookup = batchLookup,
+    lookup = slimBatchLookup,
     extractWords = extractUniqueWords,
   } = deps;
 

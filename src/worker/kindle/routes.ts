@@ -3,7 +3,7 @@
 
 import { Hono, type Context } from "hono";
 import { getCookie, setSignedCookie } from "hono/cookie";
-import { getConnectionString, withClient, type WorkerEnv } from "../db";
+import { getConnectionString, isMissingColumnError, withClient, type WorkerEnv } from "../db";
 import { getSession } from "../session";
 import { loadUserPlan } from "../plan-store";
 import {
@@ -69,6 +69,7 @@ import {
 import {
   KINDLE_FONT_FAMILIES,
   kindlePreviewSampleHtml,
+  hasKindleTheme,
   normalizeKindlePrefs,
   prefsFromRow,
   type KindlePrefs,
@@ -146,18 +147,65 @@ export const KINDLE_DUE_SQL =
 export async function loadKindlePrefs(
   env: WorkerEnv,
   userId: string,
-): Promise<{ prefs: KindlePrefs; persisted: boolean }> {
-  const row = await withClient(env, (client) =>
+): Promise<{ prefs: KindlePrefs; persisted: boolean; themePersisted: boolean }> {
+  const base = "font_family, font_size, line_height, margin, align, approach, layout";
+  const read = (client: Parameters<Parameters<typeof withClient>[1]>[0], cols: string) =>
     client
       .query<Record<string, unknown>>(
-        `SELECT font_family, font_size, line_height, margin, align, approach, layout
-         FROM lecta_kindle_prefs WHERE user_id = $1`,
+        `SELECT ${cols} FROM lecta_kindle_prefs WHERE user_id = $1`,
         [userId],
       )
-      .then((res): Record<string, unknown> | null => res.rows[0] ?? null)
-      .catch((): null => null),
-  );
-  return { prefs: prefsFromRow(row), persisted: row != null };
+      .then((res): Record<string, unknown> | null => res.rows[0] ?? null);
+  const result = await withClient(env, async (client) => {
+    try {
+      return { row: await read(client, `${base}, theme`), themeColumn: true };
+    } catch (err) {
+      // Sin la migración 037 la columna no existe: se lee lo demás.
+      if (!isMissingColumnError(err)) return { row: null, themeColumn: false };
+      return {
+        row: await read(client, base).catch((): null => null),
+        themeColumn: false,
+      };
+    }
+  });
+  const row = result?.row ?? null;
+  return {
+    prefs: prefsFromRow(row),
+    persisted: row != null,
+    // Solo una fila con la columna le gana a la cookie del dispositivo.
+    themePersisted: row != null && result?.themeColumn === true,
+  };
+}
+
+/** Fondo invertido para pantallas sin `/k/read` (estantería, diccionario,
+ * práctica): lee la fila de la cuenta (una consulta por clave primaria). */
+async function kindleInvertedFor(
+  c: Context<{ Bindings: WorkerEnv }>,
+  userId: string | null | undefined,
+): Promise<boolean> {
+  const { prefs, themePersisted } = userId
+    ? await loadKindlePrefs(c.env, userId)
+    : { prefs: normalizeKindlePrefs({}), themePersisted: false };
+  return resolveKindleInverted({
+    rawInvert: c.req.query("invert"),
+    prefs,
+    themePersisted,
+    cookieHeader: c.req.header("cookie"),
+  });
+}
+
+/** Fondo invertido: parámetro explícito > cuenta (si la fila trae la
+ * columna) > cookie del dispositivo > claro. */
+export function resolveKindleInverted(opts: {
+  rawInvert?: string | null | undefined;
+  prefs: KindlePrefs;
+  themePersisted: boolean;
+  cookieHeader?: string | null | undefined;
+}): boolean {
+  if (opts.rawInvert === "1") return true;
+  if (opts.rawInvert === "0") return false;
+  if (opts.themePersisted) return opts.prefs.theme === "inverted";
+  return (opts.cookieHeader ?? "").includes("lecta_k_invert=1");
 }
 
 /** UPSERT en lecta_kindle_prefs. Devuelve false si la tabla no existe o la
@@ -166,14 +214,27 @@ async function persistKindlePrefs(
   env: WorkerEnv,
   userId: string,
   prefs: KindlePrefs,
+  opts: { themeProvided: boolean } = { themeProvided: true },
 ): Promise<boolean> {
   const now = Date.now();
-  const ok = await withClient(env, (client) =>
-    client
-      .query(
+  const common = [
+    userId,
+    prefs.fontFamily,
+    prefs.fontSize,
+    prefs.lineHeight,
+    prefs.margin,
+    prefs.align,
+    prefs.approach,
+    prefs.layout,
+    now,
+  ];
+  const ok = await withClient(env, async (client) => {
+    try {
+      // Un cliente que no manda `theme` no pisa el fondo guardado.
+      await client.query(
         `INSERT INTO lecta_kindle_prefs
-           (user_id, font_family, font_size, line_height, margin, align, approach, layout, updated_at, synced_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+           (user_id, font_family, font_size, line_height, margin, align, approach, layout, updated_at, synced_at, theme)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)
          ON CONFLICT (user_id) DO UPDATE SET
            font_family = excluded.font_family,
            font_size = excluded.font_size,
@@ -183,22 +244,35 @@ async function persistKindlePrefs(
            approach = excluded.approach,
            layout = excluded.layout,
            updated_at = excluded.updated_at,
-           synced_at = excluded.synced_at`,
-        [
-          userId,
-          prefs.fontFamily,
-          prefs.fontSize,
-          prefs.lineHeight,
-          prefs.margin,
-          prefs.align,
-          prefs.approach,
-          prefs.layout,
-          now,
-        ],
-      )
-      .then(() => true)
-      .catch(() => false),
-  );
+           synced_at = excluded.synced_at,
+           theme = CASE WHEN $11 THEN excluded.theme ELSE lecta_kindle_prefs.theme END`,
+        [...common, prefs.theme, opts.themeProvided],
+      );
+      return true;
+    } catch (err) {
+      if (!isMissingColumnError(err)) return false;
+      // Sin la migración 037: se guardan los otros ajustes y el fondo se queda en la cookie.
+      return client
+        .query(
+          `INSERT INTO lecta_kindle_prefs
+             (user_id, font_family, font_size, line_height, margin, align, approach, layout, updated_at, synced_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+           ON CONFLICT (user_id) DO UPDATE SET
+             font_family = excluded.font_family,
+             font_size = excluded.font_size,
+             line_height = excluded.line_height,
+             margin = excluded.margin,
+             align = excluded.align,
+             approach = excluded.approach,
+             layout = excluded.layout,
+             updated_at = excluded.updated_at,
+             synced_at = excluded.synced_at`,
+          common,
+        )
+        .then(() => true)
+        .catch(() => false);
+    }
+  });
   return ok === true;
 }
 
@@ -219,7 +293,9 @@ export async function handleKindlePrefsApiPut(c: Context<{ Bindings: WorkerEnv }
   }
   const body = (await c.req.json().catch(() => null)) as { prefs?: unknown } | null;
   const prefs = normalizeKindlePrefs(body?.prefs ?? body);
-  const ok = await persistKindlePrefs(c.env, session.user.id, prefs);
+  const ok = await persistKindlePrefs(c.env, session.user.id, prefs, {
+    themeProvided: hasKindleTheme(body?.prefs ?? body),
+  });
   if (!ok) {
     return c.json(
       { error: "El servicio de ajustes no está disponible todavía. Intenta de nuevo en unos minutos." },
@@ -236,11 +312,17 @@ async function kindleSettingsGet(c: Context<{ Bindings: WorkerEnv }>) {
   if (!session?.user?.id) {
     return c.redirect("/k/login?returnTo=" + encodeURIComponent("/k/ajustes"));
   }
-  const { prefs } = await loadKindlePrefs(c.env, session.user.id);
+  const { prefs, themePersisted } = await loadKindlePrefs(c.env, session.user.id);
   const returnTo = safeKindleReturn(c.req.query("returnTo"), "/k/ajustes");
+  const inverted = resolveKindleInverted({
+    prefs,
+    themePersisted,
+    cookieHeader: c.req.header("cookie"),
+  });
   return c.html(
     renderKindleSettingsView({
-      prefs,
+      prefs: { ...prefs, theme: inverted ? "inverted" : "normal" },
+      inverted,
       returnTo,
       saved: c.req.query("saved") === "1",
       error: null,
@@ -262,14 +344,18 @@ async function kindleSettingsPost(c: Context<{ Bindings: WorkerEnv }>) {
     align: form["align"],
     approach: form["approach"],
     layout: form["layout"],
+    theme: form["theme"],
   });
   const returnTo = safeKindleReturn(form["returnTo"], "/k/ajustes");
-  const ok = await persistKindlePrefs(c.env, session.user.id, prefs);
+  const ok = await persistKindlePrefs(c.env, session.user.id, prefs, {
+    themeProvided: hasKindleTheme({ theme: form["theme"] }),
+  });
   if (!ok) {
     return c.html(
       renderKindleSettingsView({
         prefs,
         returnTo,
+        inverted: prefs.theme === "inverted",
         saved: false,
         error: "No pudimos guardar los ajustes ahora. Intenta de nuevo en unos minutos.",
       }),
@@ -287,6 +373,13 @@ async function kindleSettingsPost(c: Context<{ Bindings: WorkerEnv }>) {
     `lecta_k_margin=${prefs.margin}; Path=/; Max-Age=31536000; SameSite=Lax`,
     { append: true },
   );
+  if (hasKindleTheme({ theme: form["theme"] })) {
+    c.header(
+      "Set-Cookie",
+      `lecta_k_invert=${prefs.theme === "inverted" ? "1" : "0"}; Path=/; Max-Age=31536000; SameSite=Lax`,
+      { append: true },
+    );
+  }
   const target = `${returnTo}${returnTo.includes("?") ? "&" : "?"}saved=1`;
   return c.redirect(target, 303);
 }
@@ -1010,7 +1103,14 @@ kindleRoutes.get("/preview/page", async (c) => {
     name: session.user.name,
   };
 
-  const { prefs } = await loadKindlePrefs(c.env, user.id);
+  const { prefs, themePersisted } = await loadKindlePrefs(c.env, user.id);
+  // El panel del celular manda invert=1|0 con el valor aún sin guardar.
+  const inverted = resolveKindleInverted({
+    rawInvert: c.req.query("invert"),
+    prefs,
+    themePersisted,
+    cookieHeader: c.req.header("cookie"),
+  });
   // Overrides por query: el panel del celular recarga este iframe con la
   // combinación elegida ANTES de guardarla en la cuenta.
   const vp = normalizeKindlePrefs({
@@ -1063,13 +1163,13 @@ kindleRoutes.get("/preview/page", async (c) => {
   const totalSections = chapter?.totalSections ?? 1;
   const bookLang = normalizeKindleLanguage(chapter?.language);
   const displayHash = bookHash || "muestra";
-  const renderQuerySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(vp.fontFamily)}`;
+  const renderQuerySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(vp.fontFamily)}&invert=${inverted ? "1" : "0"}`;
 
   // Reescribe los enlaces internos del HTML renderizado para que la
   // navegación siga dentro de la vista previa (con los mismos overrides), y
   // los enlaces de salida (/k, /k/ajustes) abran la página real en pestaña
   // nueva en vez de cargarse dentro del marco.
-  const previewExtra = `&font=${encodeURIComponent(vp.fontFamily)}&lh=${encodeURIComponent(vp.lineHeight)}&align=${encodeURIComponent(vp.align)}`;
+  const previewExtra = `&font=${encodeURIComponent(vp.fontFamily)}&lh=${encodeURIComponent(vp.lineHeight)}&align=${encodeURIComponent(vp.align)}&invert=${inverted ? "1" : "0"}`;
   const hashRe = displayHash.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const toPreviewLinks = (html: string): string =>
     html
@@ -1091,6 +1191,7 @@ kindleRoutes.get("/preview/page", async (c) => {
       toPreviewLinks(
         renderKindleTocView({
           user,
+          inverted,
           bookHash: displayHash,
           bookTitle,
           bookAuthor,
@@ -1126,6 +1227,7 @@ kindleRoutes.get("/preview/page", async (c) => {
     toPreviewLinks(
       renderReaderView({
         user,
+        inverted,
         bookHash: displayHash,
         bookTitle,
         bookAuthor,
@@ -1167,7 +1269,7 @@ kindleRoutes.get("/", async (c) => {
     return c.redirect("/kindle");
   }
   if (!c.env.BOOKS) {
-    return c.html(renderHomeView({ user, books: [] }));
+    return c.html(renderHomeView({ user, books: [], inverted: await kindleInvertedFor(c, user.id) }));
   }
 
   // Listar libros del usuario en R2
@@ -1346,9 +1448,11 @@ kindleRoutes.get("/", async (c) => {
   const page = Math.min(Math.max(1, requestedPage), totalPages);
   const pageBooks = gridBooks.slice((page - 1) * pageSize, page * pageSize);
 
+  const inverted = await kindleInvertedFor(c, user.id);
   return c.html(
     renderHomeView({
       user,
+      inverted,
       books: pageBooks,
       heroBook,
       dueCount,
@@ -1783,7 +1887,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
   // Preferencias de la cuenta + posición guardada en una sola ronda paralela
   const needsPosition = requestedSection === undefined || requestedPage === undefined;
-  const [{ prefs, persisted: prefsPersisted }, lastPos] = await Promise.all([
+  const [{ prefs, persisted: prefsPersisted, themePersisted }, lastPos] = await Promise.all([
     loadKindlePrefs(c.env, user.id),
     needsPosition
       ? withClient(c.env, (client) =>
@@ -1828,17 +1932,15 @@ kindleRoutes.get("/read/:hash", async (c) => {
     : prefsPersisted ? prefs.fontFamily : "literata");
   const cookieHeader = c.req.header("cookie") || "";
   const cookieLayout = cookieHeader.includes("lecta_k_layout=scroll") ? "scroll" : "paged";
-  let inverted = cookieHeader.includes("lecta_k_invert=1");
-  if (rawInvert === "1") { inverted = true; }
-  if (rawInvert === "0") { inverted = false; }
+  const inverted = resolveKindleInverted({ rawInvert, prefs, themePersisted, cookieHeader });
   if (rawInvert === "1" || rawInvert === "0") {
     c.header("Set-Cookie", `lecta_k_invert=${inverted ? "1" : "0"}; Path=/; Max-Age=31536000; SameSite=Lax`, { append: true });
   }
   const layout: "paged" | "scroll" = rawLayout === "scroll" || rawLayout === "paged"
     ? rawLayout
     : (prefsPersisted ? prefs.layout : cookieLayout);
-  const querySuffix = `${rawMode ? `&mode=${encodeURIComponent(rawMode)}` : ""}${rawSize ? `&size=${encodeURIComponent(rawSize)}` : ""}${layout !== "paged" ? `&layout=${layout}` : ""}&margin=${margin}${rawFont ? `&font=${encodeURIComponent(rawFont)}` : ""}`;
-  const renderQuerySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(fontFamily)}`;
+  const querySuffix = `${rawMode ? `&mode=${encodeURIComponent(rawMode)}` : ""}${rawSize ? `&size=${encodeURIComponent(rawSize)}` : ""}${layout !== "paged" ? `&layout=${layout}` : ""}&margin=${margin}${rawFont ? `&font=${encodeURIComponent(rawFont)}` : ""}${rawInvert === "1" || rawInvert === "0" ? `&invert=${rawInvert}` : ""}`;
+  const renderQuerySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(fontFamily)}&invert=${inverted ? "1" : "0"}`;
 
   if (requestedSection === undefined) {
     const targetSection = lastPos ? Number(lastPos.sectionIndex) || 0 : 0;
@@ -1880,6 +1982,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
     return html(
       renderKindleTocView({
         user,
+        inverted,
         bookHash: hash,
         bookTitle: chapter.bookTitle,
         bookAuthor: chapter.bookAuthor,
@@ -2094,6 +2197,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
       return html(
         renderKindleChapterPrimingView({
           user,
+          inverted,
           bookId: hash,
           bookHash: hash,
           bookTitle: chapter.bookTitle,
@@ -2404,9 +2508,11 @@ kindleRoutes.get("/lookup", async (c) => {
     }
   }
 
+  const inverted = await kindleInvertedFor(c, user?.id);
   return c.html(
     renderLookupView({
       user,
+      inverted,
       query,
       entries,
       saved,
@@ -2559,6 +2665,7 @@ kindleRoutes.get("/practice", async (c) => {
   }
 
   const user = { id: session.user.id, email: session.user.email, name: session.user.name };
+  const inverted = await kindleInvertedFor(c, user.id);
   const qIndex = Math.max(0, parseInt(c.req.query("q") || "0", 10) || 0);
   const correctCount = Math.max(0, parseInt(c.req.query("score") || "0", 10) || 0);
   const bookHash = c.req.query("bookHash") || "";
@@ -2575,6 +2682,7 @@ kindleRoutes.get("/practice", async (c) => {
   if (isDone) {
     return c.html(
       renderPracticeView({
+        inverted,
         user,
         isFinished: true,
         correctCount,
@@ -2604,6 +2712,7 @@ kindleRoutes.get("/practice", async (c) => {
     // Ya no quedan vencidas a mitad de sesión: se cierra con lo respondido.
     return c.html(
       renderPracticeView({
+        inverted,
         user,
         isFinished: true,
         correctCount,
@@ -2616,6 +2725,7 @@ kindleRoutes.get("/practice", async (c) => {
   if (pool.length === 0) {
     return c.html(
       renderPracticeView({
+        inverted,
         user,
         question: null,
         isFinished: false,
@@ -2693,6 +2803,7 @@ kindleRoutes.get("/practice", async (c) => {
 
   return c.html(
     renderPracticeView({
+        inverted,
       user,
       question: {
         word: targetWord.form,

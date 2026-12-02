@@ -1,3 +1,4 @@
+import { hasKindleTheme } from "./kindle-prefs";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -58,6 +59,7 @@ describe("kindle-prefs (K2)", () => {
       align: "left",
       approach: "paragraphs",
       layout: "scroll",
+      theme: "inverted",
     });
     expect(prefs).toEqual({
       fontFamily: "atkinson",
@@ -67,6 +69,7 @@ describe("kindle-prefs (K2)", () => {
       align: "left",
       approach: "paragraphs",
       layout: "scroll",
+      theme: "inverted",
     });
   });
 
@@ -79,7 +82,7 @@ describe("kindle-prefs (K2)", () => {
   it("cada preset sobrevive la normalización y se identifica al revés", () => {
     for (const preset of KINDLE_PRESETS) {
       const normalized = normalizeKindlePrefs(preset.prefs);
-      expect(normalized).toEqual(preset.prefs);
+      expect(normalized).toEqual({ ...preset.prefs, theme: "normal" });
       expect(matchKindlePreset(normalized)).toBe(preset.id);
     }
   });
@@ -99,5 +102,20 @@ describe("kindle-prefs (K2)", () => {
       const families = [...stack.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
       expect(families.some((family) => declared.has(family)), id).toBe(true);
     }
+  });
+
+  it("el fondo (theme) es «normal» por defecto, descarta valores inválidos y acepta el alias viejo", () => {
+    expect(DEFAULT_KINDLE_PREFS.theme).toBe("normal");
+    expect(normalizeKindlePrefs({ theme: "sepia" }).theme).toBe("normal");
+    expect(normalizeKindlePrefs({ theme: "inverted" }).theme).toBe("inverted");
+    expect(normalizeKindlePrefs({ inverted: true }).theme).toBe("inverted");
+  });
+
+  it("matchKindlePreset ignora el fondo y hasKindleTheme distingue ausente de válido", () => {
+    expect(matchKindlePreset({ ...DEFAULT_KINDLE_PREFS, theme: "inverted" })).toBe("clasico");
+    expect(hasKindleTheme({ theme: "inverted" })).toBe(true);
+    expect(hasKindleTheme({ theme: "x" })).toBe(false);
+    expect(hasKindleTheme({ fontSize: "md" })).toBe(false);
+    expect(hasKindleTheme(null)).toBe(false);
   });
 });
