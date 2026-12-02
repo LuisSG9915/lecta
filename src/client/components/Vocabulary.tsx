@@ -48,7 +48,6 @@ import {
   MODES,
   ratingString,
   GROUP_PAGE,
-  UNDO_MS,
   UNDO_NOTICE_MS,
   retentionCheckAged,
   isEligible,
@@ -574,7 +573,7 @@ export function Vocabulary({
     setQuotes((prev) => (prev ? prev.filter((q) => q.key !== item.key) : []));
     window.clearTimeout(quoteUndoTimer.current);
     setQuoteUndo(item);
-    quoteUndoTimer.current = window.setTimeout(() => setQuoteUndo(null), UNDO_MS);
+    quoteUndoTimer.current = window.setTimeout(() => setQuoteUndo(null), UNDO_NOTICE_MS);
   };
 
   const restoreQuote = async () => {
