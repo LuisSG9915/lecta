@@ -1242,13 +1242,10 @@ mark.saved-passage--dario {
   color: var(--ink);
 }
 
-/* En páginas el pie (.page-nav: contador y «Ver colofón») ocupa ese carril. */
-.reader[data-layout="pages"] .reader-return {
-  inset-block-end: calc(9rem + env(safe-area-inset-bottom, 0px));
-}
-
-.reader[data-layout="pages"]:has(.reader__pacer-bar) .reader-return {
-  inset-block-end: calc(9rem + 62px + env(safe-area-inset-bottom, 0px));
+/* En páginas el pie (.page-nav: contador y «Ver colofón») ocupa el carril de 6rem:
+   el carril entero sube, porque dentro de él los hijos son static. */
+.reader[data-layout="pages"] .reader-floating-lane {
+  bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
 }
 
 .reader:has(.reader__pacer-bar) .reader-return {
