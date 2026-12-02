@@ -8,12 +8,12 @@ import {
   loadBookVocab,
   slimBatchLookup,
 } from "./book-vocab";
-import * as lexiconModule from "./lexicon";
 import type { LexiconEntry } from "./lexicon";
 import type { StoredBook } from "./idb";
 import { LEXICON_CATALOG_REV } from "./catalog";
 
 const store = vi.hoisted(() => new Map<string, string>());
+const saveLexiconCacheMock = vi.hoisted(() => vi.fn(async () => undefined));
 const booksMock = vi.hoisted(() => ({
   books: new Map<string, StoredBook>(),
 }));
@@ -22,6 +22,7 @@ vi.mock("./idb", async (importOriginal) => {
   const mod = await importOriginal<typeof import("./idb")>();
   return {
     ...mod,
+    saveCachedLexiconBatch: saveLexiconCacheMock,
     getStoredBook: vi.fn(async (hash: string) => booksMock.books.get(hash)),
     loadSessionValue: vi.fn(async (key: string) => store.get(key) ?? null),
     saveSessionValue: vi.fn(async (key: string, value: string) => {
@@ -183,7 +184,7 @@ describe("analyzeStoredBook", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    const saveSpy = vi.spyOn(lexiconModule, "saveCachedLexiconBatch");
+    saveLexiconCacheMock.mockClear();
     try {
       const slim = await analyzeStoredBook("h1", undefined, {
         open: fakeOpen(["casa perenne"]),
@@ -191,10 +192,9 @@ describe("analyzeStoredBook", () => {
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(slim).toEqual(full);
-      expect(saveSpy).not.toHaveBeenCalled();
+      expect(saveLexiconCacheMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
-      saveSpy.mockRestore();
     }
   });
 
