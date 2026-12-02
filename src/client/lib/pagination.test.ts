@@ -269,3 +269,17 @@ describe("pageForFragment sin destello", () => {
     expect(h2.classList.contains("search-flash")).toBe(true);
   });
 });
+
+describe("pageOfElement con celdas de tabla", () => {
+  const l: PageLayout = { numCols: 1, colW: 328, gap: GAP, boxW: 328 };
+
+  it("suma el offsetLeft de la tabla: la celda no se mide desde la celda", () => {
+    const table = document.createElement("table");
+    const td = document.createElement("td");
+    Object.defineProperty(table, "offsetLeft", { value: 32000 });
+    Object.defineProperty(td, "offsetLeft", { value: 626 });
+    Object.defineProperty(td, "offsetParent", { value: table });
+    Object.defineProperty(table, "offsetParent", { value: document.createElement("div") });
+    expect(pageOfElement(td, l)).toBe(columnOfOffset(32626, l));
+  });
+});

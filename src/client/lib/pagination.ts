@@ -56,8 +56,20 @@ const blocks = (container: HTMLElement) =>
 
 // Página del bloque: offsetLeft da la columna (el transform del
 // contenedor no afecta offsetLeft — mide el flujo sin desplazar).
+// Una celda de tabla mide su offsetLeft desde la TABLE (no es posicionada):
+// se suman los ancestros de tabla hasta llegar al contenedor paginado.
 export function pageOfElement(el: HTMLElement, l: PageLayout): number {
-  return pageOfColumn(columnOfOffset(el.offsetLeft, l), l);
+  return pageOfColumn(columnOfOffset(offsetLeftInFlow(el), l), l);
+}
+
+function offsetLeftInFlow(el: HTMLElement): number {
+  let x = el.offsetLeft;
+  let p = el.offsetParent as HTMLElement | null;
+  while (p && /^(TABLE|TD|TH)$/.test(p.tagName)) {
+    x += p.offsetLeft;
+    p = p.offsetParent as HTMLElement | null;
+  }
+  return x;
 }
 
 // Trozos del bloque en columnas: un párrafo que cruza de columna da un
@@ -70,7 +82,7 @@ function blockFragments(
   l: PageLayout,
 ): Array<{ col: number; h: number }> {
   const rects = [...el.getClientRects()].filter((r) => r.height > 0 || r.width > 0);
-  if (!rects.length) return [{ col: columnOfOffset(el.offsetLeft, l), h: 1 }];
+  if (!rects.length) return [{ col: columnOfOffset(offsetLeftInFlow(el), l), h: 1 }];
   const left = container.getBoundingClientRect().left;
   return rects.map((r) => ({ col: columnOfOffset(r.left - left, l), h: r.height }));
 }
