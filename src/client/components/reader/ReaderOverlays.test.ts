@@ -304,3 +304,66 @@ describe("ReaderOverlays: Integración flujo postal y unicidad de capas (FASE 3)
     expect(document.activeElement).toBe(anchorBtn);
   });
 });
+
+describe("ReaderOverlays: PrimingCardView ligero antes de leer", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    document.body.innerHTML = "";
+  });
+
+  it("conecta PrimingCardView en Sheet (máx. 5 palabras, audio funcional, sin gotas de tinta ni lista de 40 filas)", async () => {
+    const onSpeakPrepWord = vi.fn();
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      key: `en:word${i}`,
+      form: `word${i}`,
+      lemma: `word${i}`,
+      meaning: `Definición ${i}`,
+      context: `Sentence with word${i} from the chapter.`,
+      zipf: 3.1,
+    }));
+
+    await act(async () => {
+      root.render(
+        h(ReaderOverlays, {
+          ...defaultProps,
+          language: "en",
+          prep: {
+            target: { id: "ch-1", label: "Chapter 1", sectionIndex: 0, href: "ch1.xhtml", depth: 0, kind: "chapter" },
+            analysis: "ready",
+            rows,
+            uncertain: [],
+            deferred: [],
+            answers: {},
+            saving: false,
+          },
+          onSpeakPrepWord,
+          onStartReading: vi.fn(),
+        }),
+      );
+    });
+
+    expect(container.querySelector(".lecta-chapter-priming")).not.toBeNull();
+    expect(container.querySelectorAll(".lecta-priming-card")).toHaveLength(5);
+    expect(container.querySelector(".portico-ink-badge")).toBeNull();
+    expect(container.querySelector(".section-preview-list")).toBeNull();
+
+    const audioBtn = container.querySelector<HTMLButtonElement>(".lecta-priming-card__audio")!;
+    expect(audioBtn).toBeTruthy();
+    await act(async () => {
+      audioBtn.click();
+    });
+    expect(onSpeakPrepWord).toHaveBeenCalledWith("word0", "en");
+  });
+});

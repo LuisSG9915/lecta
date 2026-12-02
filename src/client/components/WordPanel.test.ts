@@ -2025,4 +2025,194 @@ describe("WordPanel - Quick Win A1 (matiz, acepción elegida y locución)", () =
       expect.objectContaining({ id: expect.stringMatching(/^saved:/) }),
     );
   });
+
+  it("recordLookupLapse justo: no castiga al montar ni al cerrar rápido ni al usar solo audio; sí tras ≥1.5 s leyendo significado o al pedir contexto", async () => {
+    const { loadSavedWord } = await import("../lib/idb");
+    const { recordLookupLapse } = await import("../lib/reviews");
+    const savedWithReps = {
+      key: "es:efimero",
+      language: "es",
+      form: "efimero",
+      lemma: "efimero",
+      meaning: "De corta duración.",
+      savedAt: Date.now() - 86_400_000,
+      card: {
+        state: 2,
+        due: new Date(Date.now() + 86_400_000),
+        stability: 5,
+        difficulty: 5,
+        elapsed_days: 1,
+        scheduled_days: 2,
+        learning_steps: 0,
+        reps: 2,
+        lapses: 0,
+      },
+    };
+    vi.mocked(loadSavedWord).mockResolvedValue(savedWithReps as never);
+    vi.mocked(recordLookupLapse).mockClear();
+
+    try {
+      // 1. Al montar NO se dispara lapse inmediato; cerrar en <1.5 s tampoco.
+      render(
+        h(WordPanel, {
+          word: "efimero",
+          context: "Un destello efimero cruzó el cielo.",
+          language: "es",
+          bookHash: "book123",
+          isSavedInitial: true,
+          onClose: vi.fn(),
+        }),
+      );
+      await flush();
+      expect(recordLookupLapse).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(recordLookupLapse).not.toHaveBeenCalled();
+
+      // Desmontar antes de 1.5 s cancela el temporizador.
+      act(() => root.unmount());
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(recordLookupLapse).not.toHaveBeenCalled();
+
+      // 2. Si el usuario solo pulsa pronunciar, tampoco castiga tras 1.5 s.
+      root = createRoot(host);
+      render(
+        h(WordPanel, {
+          word: "efimero",
+          context: "Un destello efimero cruzó el cielo.",
+          language: "es",
+          bookHash: "book123",
+          isSavedInitial: true,
+          onClose: vi.fn(),
+        }),
+      );
+      await flush();
+      const audioBtn = host.querySelector<HTMLButtonElement>(".word-card-audio-btn")!;
+      expect(audioBtn).toBeTruthy();
+      click(audioBtn);
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(recordLookupLapse).not.toHaveBeenCalled();
+
+      // 3. Si permanece ≥1.5 s en diccionario con definición lista, sí registra 1 lapse.
+      act(() => root.unmount());
+      root = createRoot(host);
+      render(
+        h(WordPanel, {
+          word: "efimero",
+          context: "Un destello efimero cruzó el cielo.",
+          language: "es",
+          bookHash: "book123",
+          isSavedInitial: true,
+          onClose: vi.fn(),
+        }),
+      );
+      await flush();
+      act(() => {
+        vi.advanceTimersByTime(1600);
+      });
+      expect(recordLookupLapse).toHaveBeenCalledTimes(1);
+
+      // 4. Pedir «¿Qué significa aquí?» registra lapse de inmediato (y no se duplica al vencer 1.5 s).
+      vi.mocked(recordLookupLapse).mockClear();
+      act(() => root.unmount());
+      root = createRoot(host);
+      render(
+        h(WordPanel, {
+          word: "efimero",
+          context: "Un destello efimero cruzó el cielo.",
+          language: "es",
+          bookHash: "book123",
+          canExplain: true,
+          isSavedInitial: true,
+          onClose: vi.fn(),
+        }),
+      );
+      await flush();
+      const revealBtn = host.querySelector<HTMLButtonElement>(".btn--explain-passage")!;
+      expect(revealBtn).toBeTruthy();
+      click(revealBtn);
+      await flush();
+      expect(recordLookupLapse).toHaveBeenCalledTimes(1);
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(recordLookupLapse).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(loadSavedWord).mockResolvedValue(null);
+    }
+  });
+
+  it("guardar con significado visible asigna presentedAt y card.due para mañana; sin significado mantiene el flujo actual", async () => {
+    const { saveWordWithKnowledge } = await import("../lib/idb");
+    const { lookupWord } = await import("../lib/lexicon");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+    const baseNow = new Date("2026-12-02T12:00:00Z").getTime();
+    vi.setSystemTime(baseNow);
+
+    // Con significado visible del diccionario
+    render(
+      h(WordPanel, {
+        word: "efimero",
+        context: "Un destello efimero cruzó el cielo.",
+        language: "es",
+        bookHash: "book123",
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+      }),
+    );
+    await flush();
+
+    const saveBtn = host.querySelector<HTMLButtonElement>(".word-card-save-btn")!;
+    click(saveBtn);
+    await flush();
+
+    const withMeaningCall = vi.mocked(saveWordWithKnowledge).mock.calls[0]?.[0] as {
+      word: { presentedAt?: number; card?: { due: Date } };
+    };
+    expect(withMeaningCall.word.presentedAt).toBe(baseNow);
+    expect(withMeaningCall.word.card?.due).toBeInstanceOf(Date);
+    expect(withMeaningCall.word.card?.due.getTime()).toBe(baseNow + 86_400_000);
+
+    // Sin significado disponible: no asigna presentedAt ni card
+    const { enrichWord } = await import("../lib/lexicon");
+    vi.mocked(saveWordWithKnowledge).mockClear();
+    vi.mocked(lookupWord).mockResolvedValueOnce({
+      ok: true,
+      found: false,
+      entries: [],
+    } as never);
+    vi.mocked(enrichWord).mockResolvedValueOnce({
+      ok: true,
+      found: false,
+      entries: [],
+    } as never);
+    act(() => root.unmount());
+    root = createRoot(host);
+    render(
+      h(WordPanel, {
+        word: "inexistente",
+        context: "Una palabra inexistente aquí.",
+        language: "es",
+        bookHash: "book123",
+        onClose: vi.fn(),
+        onSaved: vi.fn(),
+      }),
+    );
+    await flush();
+
+    const saveEmptyBtn = host.querySelector<HTMLButtonElement>(".word-card-save-btn")!;
+    click(saveEmptyBtn);
+    await flush();
+
+    const withoutMeaningCall = vi.mocked(saveWordWithKnowledge).mock.calls[0]?.[0] as {
+      word: { presentedAt?: number; card?: unknown };
+    };
+    expect(withoutMeaningCall.word.presentedAt).toBeUndefined();
+    expect(withoutMeaningCall.word.card).toBeUndefined();
+  });
 });

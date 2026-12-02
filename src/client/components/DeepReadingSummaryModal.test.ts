@@ -827,4 +827,82 @@ describe("DeepReadingSummaryModal: cortesía de IA agotada", () => {
     act(() => root.unmount());
     host.remove();
   });
+
+  it("runner de cierre: prefiere cloze contextual con ≥2 opciones incluso si modality='word-scramble' y quita el reloj de 10 s del fallback", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    // 1. Con ≥2 opciones usa cloze contextual aunque modality diga word-scramble
+    act(() => {
+      root.render(
+        h(DeepReadingSummaryModal, {
+          summary: {
+            durationMinutes: 6,
+            targetMinutes: 15,
+            sectionsRead: 1,
+            completedNaturally: true,
+            source: "chapter",
+            startInRunner: true,
+          },
+          consolidationQueue: [
+            {
+              item: {
+                lemma: "atisbo",
+                surfaceForm: "atisbo",
+                lang: "es",
+                shortGloss: "Indicio leve",
+                chapterSentence: "Apenas hubo un atisbo de duda.",
+                chapterTitle: "Capítulo 1",
+                source: "in-chapter-lookup",
+                options: ["atisbo", "sendero", "lámpara"],
+              },
+              modality: "word-scramble",
+            },
+          ],
+          onClose: vi.fn(),
+        }),
+      );
+    });
+    expect(host.querySelector(".sentence-cloze-game")).not.toBeNull();
+    expect(host.querySelector(".scramble-game")).toBeNull();
+
+    // 2. Fallback sin opciones (<2) usa WordScrambleGame sin cronómetro de 10 s
+    act(() => {
+      root.render(
+        h(DeepReadingSummaryModal, {
+          summary: {
+            durationMinutes: 6,
+            targetMinutes: 15,
+            sectionsRead: 1,
+            completedNaturally: true,
+            source: "chapter",
+            startInRunner: true,
+          },
+          consolidationQueue: [
+            {
+              item: {
+                lemma: "albo",
+                surfaceForm: "albo",
+                lang: "es",
+                shortGloss: "Blanco puro",
+                chapterSentence: "Un manto albo cubría la sierra.",
+                chapterTitle: "Capítulo 1",
+                source: "in-chapter-lookup",
+                options: [],
+              },
+              modality: "word-scramble",
+            },
+          ],
+          onClose: vi.fn(),
+        }),
+      );
+    });
+    expect(host.querySelector(".scramble-game")).not.toBeNull();
+    expect(host.querySelector(".scramble-timer")).toBeNull();
+    expect(host.textContent).not.toContain("10s");
+
+    act(() => root.unmount());
+    host.remove();
+  });
 });

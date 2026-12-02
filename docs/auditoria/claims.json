@@ -263,7 +263,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 4060,
+          "line": 4051,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
@@ -279,7 +279,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/WordPanel.tsx",
-          "line": 987,
+          "line": 1059,
           "window": 15,
           "expect": "award: false",
           "why": "el autoinforme no paga XP de repaso"

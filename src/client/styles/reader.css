@@ -2273,15 +2273,31 @@ mark.resolved-word:hover,
   border-bottom-color: var(--vermilion);
 }
 
-/* Marca persistente de palabra en el cuaderno */
+/* Marca persistente de palabra en el Herbario: nueva → en aprendizaje → asentada */
 .lecta-saved-word {
   text-decoration: underline solid var(--accent-primary);
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
   background: rgba(224, 138, 88, 0.12);
   border-radius: 3px;
   padding-inline: 1px;
-  transition: background-color 0.25s ease;
+  transition:
+    background-color 0.25s ease,
+    text-decoration-color 0.25s ease;
+}
+
+mark.lecta-saved-word[data-level="learning"] {
+  background: rgba(224, 138, 88, 0.05);
+  text-decoration-color: var(--ochre);
+  text-decoration-thickness: 1px;
+}
+
+mark.lecta-saved-word[data-level="settled"] {
+  background: transparent;
+  padding-inline: 0;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--graphite);
+  text-decoration-thickness: 1px;
 }
 
 @media (forced-colors: active) {
@@ -2828,28 +2844,38 @@ b.lecta-anchor {
   background: transparent !important;
 }
 
-:root[data-theme="noche"] .reader__stage mark.lecta-saved-word,
-:root[data-theme="night"] .reader__stage mark.lecta-saved-word,
-:root[data-theme="oled"] .reader__stage mark.lecta-saved-word,
-:root[data-theme="noche"] .reader__stage--chromatic mark.lecta-saved-word,
-:root[data-theme="night"] .reader__stage--chromatic mark.lecta-saved-word,
-:root[data-theme="oled"] .reader__stage--chromatic mark.lecta-saved-word,
-:root[data-theme="noche"] .lecta-syntactic-line mark.lecta-saved-word,
-:root[data-theme="night"] .lecta-syntactic-line mark.lecta-saved-word,
-:root[data-theme="oled"] .lecta-syntactic-line mark.lecta-saved-word,
-:root[data-theme="noche"] .lecta-syntactic-chunk mark.lecta-saved-word,
-:root[data-theme="night"] .lecta-syntactic-chunk mark.lecta-saved-word,
-:root[data-theme="oled"] .lecta-syntactic-chunk mark.lecta-saved-word,
-[data-theme="noche"] mark.lecta-saved-word,
-[data-theme="night"] mark.lecta-saved-word,
-[data-theme="oled"] mark.lecta-saved-word {
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
+  :is(.reader__stage, .reader__stage--chromatic, .lecta-syntactic-line, .lecta-syntactic-chunk)
+  mark.lecta-saved-word,
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"]) mark.lecta-saved-word {
   opacity: 1 !important;
   color: var(--ink) !important;
   -webkit-text-fill-color: var(--ink) !important;
-  text-decoration: underline solid rgba(255, 210, 140, 0.85) !important;
+  text-decoration: underline solid rgba(255, 210, 140, 0.78) !important;
   text-underline-offset: 4px !important;
-  text-decoration-thickness: 2px !important;
-  background: rgba(224, 138, 88, 0.16) !important;
+  text-decoration-thickness: 1.5px !important;
+  background: rgba(224, 138, 88, 0.14) !important;
+}
+
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
+  :is(.reader__stage, .reader__stage--chromatic, .lecta-syntactic-line, .lecta-syntactic-chunk)
+  mark.lecta-saved-word[data-level="learning"],
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
+  mark.lecta-saved-word[data-level="learning"] {
+  text-decoration: underline solid rgba(255, 210, 140, 0.44) !important;
+  text-decoration-thickness: 1px !important;
+  background: rgba(224, 138, 88, 0.06) !important;
+}
+
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
+  :is(.reader__stage, .reader__stage--chromatic, .lecta-syntactic-line, .lecta-syntactic-chunk)
+  mark.lecta-saved-word[data-level="settled"],
+:is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
+  mark.lecta-saved-word[data-level="settled"] {
+  text-decoration: underline dotted rgba(255, 210, 140, 0.28) !important;
+  text-decoration-thickness: 1px !important;
+  background: transparent !important;
+  padding-inline: 0 !important;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2865,10 +2891,21 @@ b.lecta-anchor {
     opacity: 1 !important;
     color: var(--ink) !important;
     -webkit-text-fill-color: var(--ink) !important;
-    text-decoration: underline solid rgba(255, 210, 140, 0.85) !important;
+    text-decoration: underline solid rgba(255, 210, 140, 0.78) !important;
     text-underline-offset: 4px !important;
-    text-decoration-thickness: 2px !important;
-    background: rgba(224, 138, 88, 0.16) !important;
+    text-decoration-thickness: 1.5px !important;
+    background: rgba(224, 138, 88, 0.14) !important;
+  }
+  :root:not([data-theme]) mark.lecta-saved-word[data-level="learning"] {
+    text-decoration: underline solid rgba(255, 210, 140, 0.44) !important;
+    text-decoration-thickness: 1px !important;
+    background: rgba(224, 138, 88, 0.06) !important;
+  }
+  :root:not([data-theme]) mark.lecta-saved-word[data-level="settled"] {
+    text-decoration: underline dotted rgba(255, 210, 140, 0.28) !important;
+    text-decoration-thickness: 1px !important;
+    background: transparent !important;
+    padding-inline: 0 !important;
   }
 }
 
@@ -8202,9 +8239,47 @@ b.lecta-anchor {
   margin: var(--s-1) 0 var(--s-2);
   font-size: var(--fs-sm);
   color: var(--ink-soft);
+  flex-basis: 100%;
 }
 .chapter-summary-reencounters em {
   color: var(--ink);
+}
+.chapter-summary-reencounter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+}
+.chapter-summary-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-xs);
+}
+.chapter-summary-follow {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding-block-start: var(--s-2);
+  border-top: var(--border);
+}
+.chapter-summary-follow-prompt,
+.chapter-summary-follow-done {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.chapter-summary-follow-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.chapter-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  flex-basis: 100%;
 }
 
 .dock-rhythm-label {

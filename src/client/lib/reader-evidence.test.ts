@@ -9,11 +9,17 @@ const mocks = vi.hoisted(() => ({
   listKnowledge: vi.fn(),
   listSavedWords: vi.fn(),
   recordPassiveExposure: vi.fn(),
+  recordPassiveReencounter: vi.fn(async (_word?: { lemma?: string; form?: string }) => null),
   captureDbScope: vi.fn(() => ({})),
   batchLookup: vi.fn(),
   loadUserLanguageProfile: vi.fn(),
   updateLanguageTheta: vi.fn(),
   betaFromZipf: vi.fn(),
+}));
+
+vi.mock("./reviews", async (orig) => ({
+  ...(await orig<typeof import("./reviews")>()),
+  recordPassiveReencounter: mocks.recordPassiveReencounter,
 }));
 
 vi.mock("./idb", async (orig) => ({
@@ -243,5 +249,45 @@ describe("checkPassiveExposure", () => {
     checkPassiveExposure(refs, data);
     expect(mocks.recordPassiveExposure).toHaveBeenCalled();
     expect(mocks.updateLanguageTheta).not.toHaveBeenCalled();
+  });
+
+  it("registra reencuentros de palabras guardadas aunque aparezcan más allá del tope de 8 lemas desconocidos", () => {
+    const forms = [
+      "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+      "atisbo", "atisbo", "sesgo", "consultada",
+    ];
+    const savedWords = [
+      { key: "es:atisbo", form: "atisbo", lemma: "atisbo", language: "es", savedAt: 1 },
+      { key: "es:sesgo", form: "sesgo", lemma: "sesgo", language: "es", savedAt: 1 },
+      { key: "es:consultada", form: "consultada", lemma: "consultada", language: "es", savedAt: 1 },
+    ];
+    const refs = exposure({
+      savedWordsRef: ref(savedWords),
+    });
+    refs.savedForms.current.set("atisbo", "learning" as never);
+    refs.savedForms.current.set("sesgo", "new" as never);
+    refs.savedForms.current.set("consultada", "learning" as never);
+    refs.consultedInPageRef.current.add("consultada");
+
+    const data = input({
+      sectionWords: forms.length,
+      analysisFor: vi.fn(() => ({
+        state: "ready" as const,
+        forms,
+        entries: {},
+        capitalOnly: new Set<string>(),
+        text: forms.join(" "),
+      })),
+    });
+
+    checkPassiveExposure(refs, data);
+
+    // Las desconocidas siguen acotadas a 8 lemas.
+    expect(mocks.recordPassiveExposure).toHaveBeenCalledTimes(8);
+    // Las guardadas leídas sin consulta se registran todas (deduplicadas) sin truncar.
+    const reencountered = mocks.recordPassiveReencounter.mock.calls.map(
+      (call) => call[0]?.lemma,
+    );
+    expect(reencountered).toEqual(["atisbo", "sesgo"]);
   });
 });

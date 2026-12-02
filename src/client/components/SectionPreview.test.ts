@@ -643,6 +643,65 @@ describe("SectionPreview", () => {
       expect(knownBtns[0]?.textContent?.trim()).toBe("Ya la conozco");
       expect(knownBtns[0]?.querySelector(".icon--check")).toBeTruthy();
     });
+
+    it("en mode='priming' + asSheet envuelve en Sheet, acota a 5 palabras, soporta audio L1/L2 y muestra PlanNote", () => {
+      const onSpeak = vi.fn();
+      const onRowsPresented = vi.fn();
+      const rows = Array.from({ length: 8 }, (_, i) =>
+        row(`es:w${i}`, {
+          form: `palabra${i}`,
+          lemma: `palabra${i}`,
+          meaning: `Glosa ${i}`,
+          context: `Oración del capítulo con palabra${i}.`,
+        }),
+      );
+      render(
+        base({
+          mode: "priming",
+          asSheet: true,
+          bookId: "b-sheet",
+          bookLang: "es",
+          userNativeLang: "es",
+          rows,
+          planHiddenCount: 3,
+          onSpeak,
+          onRowsPresented,
+          onStartReading: vi.fn(),
+        }),
+      );
+
+      // Envuelto en Sheet y sin gotas de tinta ni lista de 40 filas
+      expect(host.querySelector(".sheet")).toBeTruthy();
+      expect(host.querySelector(".portico-ink-badge")).toBeNull();
+      expect(host.querySelectorAll(".lecta-priming-card")).toHaveLength(5);
+      expect(onRowsPresented).toHaveBeenCalledTimes(1);
+      expect(onRowsPresented.mock.calls[0]?.[0]).toHaveLength(5);
+      expect(host.querySelector(".plan-note")?.textContent).toContain("Lecta+");
+
+      // Botón de audio disponible también en L1 y delega en onSpeak
+      const audioBtn = host.querySelector<HTMLButtonElement>(".lecta-priming-card__audio")!;
+      expect(audioBtn).toBeTruthy();
+      act(() => audioBtn.click());
+      expect(onSpeak).toHaveBeenCalledWith("palabra0", "es");
+    });
+
+    it("en mode='priming' + asSheet maneja loading, error y vacío sin bloquear la lectura", () => {
+      const onStartReading = vi.fn();
+      const onRetry = vi.fn();
+
+      render(base({ mode: "priming", asSheet: true, analysis: "loading", rows: [], onStartReading }));
+      expect(text()).toContain("Preparando vocabulario del capítulo");
+      click("Entrar al capítulo →");
+      expect(onStartReading).toHaveBeenCalledTimes(1);
+
+      render(base({ mode: "priming", asSheet: true, analysis: "error", rows: [], onRetry, onStartReading }));
+      expect(host.querySelector("[role='alert']")).toBeTruthy();
+      click("Reintentar");
+      expect(onRetry).toHaveBeenCalledTimes(1);
+
+      render(base({ mode: "priming", asSheet: true, analysis: "ready", rows: [], onStartReading }));
+      expect(text()).toContain("Todo despejado en este capítulo");
+    });
   });
 });
 

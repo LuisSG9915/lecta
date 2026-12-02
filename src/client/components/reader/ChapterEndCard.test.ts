@@ -3,8 +3,14 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChapterEndCard } from "./ChapterEndCard";
+import { saveChapterFollowAnswer } from "../../lib/chapter-follow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("../../lib/chapter-follow", async (orig) => ({
+  ...(await orig<typeof import("../../lib/chapter-follow")>()),
+  saveChapterFollowAnswer: vi.fn(async () => undefined),
+}));
 
 describe("ChapterEndCard", () => {
   let host: HTMLDivElement;
@@ -92,13 +98,68 @@ describe("ChapterEndCard", () => {
       );
     });
     expect(host.textContent).toContain(
-      "Te reencontraste con 4 palabras de tu Herbario: atisbo, sesgo, efímero y 1 más.",
+      "Leíste sin detenerte 4 palabras de tu Herbario: atisbo, sesgo, efímero y 1 más.",
     );
+  });
+
+  it("permite confirmar en 1 toque un reencuentro con «La tengo clara» sin duplicar envío", () => {
+    const onConfirmReencounter = vi.fn();
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 2",
+          summaryParts: "",
+          wordCount: 0,
+          reencounters: ["atisbo"],
+          bookId: "book-1",
+          chapterId: "ch-2",
+          onConfirmReencounter,
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+        }),
+      );
+    });
+    const clearBtn = host.querySelector<HTMLButtonElement>(".chapter-summary-clear-btn")!;
+    expect(clearBtn).toBeTruthy();
+    expect(clearBtn.textContent).toContain("La tengo clara");
+    act(() => clearBtn.click());
+    expect(onConfirmReencounter).toHaveBeenCalledTimes(1);
+    expect(onConfirmReencounter).toHaveBeenCalledWith("atisbo");
+    expect(clearBtn.disabled).toBe(true);
+    expect(clearBtn.textContent).toContain("Anotada");
+    act(() => clearBtn.click());
+    expect(onConfirmReencounter).toHaveBeenCalledTimes(1);
+  });
+
+  it("muestra el pulso de comprensión inline (1 toque) y guarda vía chapter-follow sin modal", () => {
+    vi.mocked(saveChapterFollowAnswer).mockClear();
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 1",
+          summaryParts: "",
+          wordCount: 0,
+          bookId: "book-1",
+          chapterId: "ch-1",
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+        }),
+      );
+    });
+    expect(host.textContent).toContain("¿Cómo llevaste el capítulo?");
+    const followBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "Seguí el hilo",
+    )!;
+    expect(followBtn).toBeTruthy();
+    act(() => followBtn.click());
+    expect(saveChapterFollowAnswer).toHaveBeenCalledWith("book-1", "ch-1", "al-dia");
+    expect(host.textContent).toContain("Anotado. Tu recorrido lo muestra como tu propia valoración.");
+    expect(document.querySelector(".dialog-scrim")).toBeNull();
   });
 
   it("sin reencuentros no hay línea", () => {
     render(1);
-    expect(host.textContent).not.toContain("Te reencontraste");
+    expect(host.textContent).not.toContain("Leíste sin detenerte");
   });
 
   it("en el último capítulo ofrece el colofón", () => {

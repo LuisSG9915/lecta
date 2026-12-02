@@ -46,7 +46,8 @@ import {
   type SavedBookPosition,
 } from "../lib/idb";
 import { lookupWord } from "../lib/lexicon";
-import { consolidateEpisodicWord, scheduleCapturedReview, type EpisodicOutcome } from "../lib/reviews";
+import { consolidateEpisodicWord, scheduleCapturedReview } from "../lib/reviews";
+import { cardDueTomorrow } from "./WordPanel";
 import {
   DEFAULT_THRESHOLD_LEARNER,
   DEFAULT_THRESHOLD_NATIVE,
@@ -111,7 +112,6 @@ import {
   type ReaderSettings,
   type ReadingStrategyPreset,
   type ThemeChoice,
-  isFeatureFlagEnabled,
 } from "../lib/settings";
 import {
   viewTopAnchor,
@@ -174,9 +174,7 @@ import { useReaderTranslateHint } from "../hooks/useReaderTranslateHint";
 import {
   type EpisodicWordItem,
   type ConsolidationModality,
-  isConsolidationActive,
 } from "../lib/practice";
-import { midChapterRecallKey, pickMidChapterRecall } from "../lib/mid-chapter-recall";
 import { extractSamplePassage } from "../lib/optical-recipe";
 import { removeSavedWord, upsertSavedWord } from "../lib/episodic-cloze";
 import { BilingueParagraph } from "./BilingueParagraph";
@@ -224,7 +222,6 @@ import { useReaderSyntacticLines } from "../hooks/useReaderSyntacticLines";
 import { useReaderParagraphTranslation } from "../hooks/useReaderParagraphTranslation";
 import { useReaderScrollBars } from "../hooks/useReaderScrollBars";
 import { useReaderRefMirrors } from "../hooks/useReaderRefMirrors";
-import { useReaderRecallStep } from "../hooks/useReaderRecallStep";
 import { useReaderPhrases } from "../hooks/useReaderPhrases";
 import { useReaderOverlayWiring } from "../hooks/useReaderOverlayWiring";
 import { useReaderToast } from "../hooks/useReaderToast";
@@ -1103,39 +1100,6 @@ export default function Reader({
     () => chapterOrdinal(catalog, currentChapterTarget),
     [catalog, currentChapterTarget],
   );
-
-  const [midChapterRecall, setMidChapterRecall] = useState<{ section: number; item: EpisodicWordItem } | null>(null);
-  const previousRecallSectionRef = useRef(-1);
-  const pendingRecallSectionRef = useRef<number | null>(null);
-  // Espejo del paso de sección para recall — extraído a useReaderRecallStep (B7).
-  useReaderRecallStep({ sectionIndex, previousRecallSectionRef, pendingRecallSectionRef });
-  useEffect(() => {
-    if (state !== "ready" || pendingRecallSectionRef.current !== sectionIndex) return;
-    pendingRecallSectionRef.current = null;
-    if (!isFeatureFlagEnabled("vocabGames") || !isConsolidationActive(bookHash)) return;
-    const chapterId = currentChapterId;
-    const chapterTitle = currentChapterTarget?.label ?? "";
-    const scope = captureDbScope();
-    void (async () => {
-      const flagKey = midChapterRecallKey(bookHash, chapterId);
-      if ((await Promise.resolve(loadSessionValue(flagKey, scope)).catch(() => null)) === "1") return;
-      const words = await Promise.resolve(listSavedWords(undefined, scope)).catch(() => []);
-      const item = pickMidChapterRecall(words, sectionTextRef.current, language);
-      if (!item || sectionIndexRef.current !== sectionIndex) return;
-      // La tarjeta no espera a la persistencia: se muestra ya y la marca
-      // de «una vez por capítulo» se guarda en segundo plano.
-      setMidChapterRecall({ section: sectionIndex, item: { ...item, chapterTitle } });
-      void Promise.resolve(saveSessionValue(flagKey, "1", scope)).catch(() => undefined);
-    })().catch(() => undefined);
-  }, [state, sectionIndex, bookHash, language, currentChapterId, currentChapterTarget]);
-  const visibleMidChapterRecall =
-    midChapterRecall && midChapterRecall.section === sectionIndex ? midChapterRecall.item : null;
-  const solveMidChapterRecall = (outcome?: EpisodicOutcome) => {
-    setMidChapterRecall(null);
-    if (visibleMidChapterRecall)
-      void consolidateEpisodicWord(visibleMidChapterRecall, bookHash, undefined, outcome).catch(() => undefined);
-  };
-  const skipMidChapterRecall = () => setMidChapterRecall(null);
 
   const {
     annotations,
@@ -3240,9 +3204,10 @@ export default function Reader({
   // `currentChapterLookups` se reinicia al cambiar de capítulo y el chip
   // de «Fijar palabras» debe usarla aunque el scroll baje del umbral.
   const [endWordQueue, setEndWordQueue] = useState<ReturnType<typeof buildChapterQueue>>([]);
-  // Palabras del Herbario que reaparecen en el capítulo, congeladas con el
-  // resumen: la tarjeta de cierre las nombra.
+  // Palabras del Herbario que reaparecen en el capítulo sin consulta, congeladas
+  // con el resumen: la tarjeta de cierre las nombra y permite confirmarlas en 1 toque.
   const [endReencounters, setEndReencounters] = useState<string[]>([]);
+  const [endReencounterItems, setEndReencounterItems] = useState<EpisodicWordItem[]>([]);
   // Ex-libris del libro con sus palabras y su tiempo de lectura (lo abren el
   // resumen profundo y el colofón).
   const openBookExlibris = useCallback(() => {
@@ -3270,15 +3235,23 @@ export default function Reader({
       if (!value) {
         setEndWordQueue([]);
         setEndReencounters([]);
+        setEndReencounterItems([]);
         return;
       }
-      setEndReencounters([
-        ...new Set(
-          currentChapterPrimedWordsRef.current
-            .filter((item) => item.source === "notebook-reencounter")
-            .map((item) => item.surfaceForm),
-        ),
-      ]);
+      const lookedUpLemmas = new Set(
+        currentChapterLookups.current.map((item) => (item.lemma || item.surfaceForm).toLowerCase()),
+      );
+      const cleanReencounters: EpisodicWordItem[] = [];
+      const seenReencounters = new Set<string>();
+      for (const item of currentChapterPrimedWordsRef.current) {
+        if (item.source !== "notebook-reencounter") continue;
+        const lemmaKey = (item.lemma || item.surfaceForm).toLowerCase();
+        if (lookedUpLemmas.has(lemmaKey) || seenReencounters.has(lemmaKey)) continue;
+        seenReencounters.add(lemmaKey);
+        cleanReencounters.push(item);
+      }
+      setEndReencounterItems(cleanReencounters);
+      setEndReencounters(cleanReencounters.map((item) => item.surfaceForm));
       const lang = language || (bookRef.current ? getBookLanguage(bookRef.current) : "es");
       setEndWordQueue(
         buildChapterQueue({
@@ -3340,6 +3313,24 @@ export default function Reader({
         .join(" · ")
     : "";
 
+  const handleConfirmReencounter = useCallback(
+    async (form: string) => {
+      const target = form.toLowerCase();
+      const item = endReencounterItems.find(
+        (entry) =>
+          entry.surfaceForm.toLowerCase() === target ||
+          entry.lemma.toLowerCase() === target,
+      );
+      if (!item) return;
+      const updated = await consolidateEpisodicWord(item, bookHash, undefined, {
+        errorCount: 0,
+        usedHint: false,
+      }).catch(() => null);
+      if (updated) recordWordSaved(updated);
+    },
+    [endReencounterItems, bookHash, recordWordSaved],
+  );
+
   // Una vez calculado el resumen queda fijo aunque el scroll baje del
   // umbral (la propia tarjeta empuja el contenido al aparecer). Solo
   // se muestra en la última sección del tramo — no en las anteriores.
@@ -3354,6 +3345,9 @@ export default function Reader({
         summaryParts={summaryParts}
         wordCount={endWordQueue.length}
         reencounters={endReencounters}
+        bookId={bookHash}
+        chapterId={endTarget.id}
+        onConfirmReencounter={handleConfirmReencounter}
         onOpenColophon={
           endRange.endSection >= sectionTotal ? () => setColophonOpen(true) : undefined
         }
@@ -3645,9 +3639,6 @@ export default function Reader({
         lastTapRef={lastTapRef}
         lastPointerTypeRef={lastPointerTypeRef}
         pacerIndexRef={pacerIndexRef}
-        midChapterRecall={visibleMidChapterRecall}
-        onMidChapterRecallSolve={solveMidChapterRecall}
-        onMidChapterRecallSkip={skipMidChapterRecall}
         onInternalLinkClick={handleInternalLinkClick}
         onBack={handleBack}
         onOpenColophon={() => setColophonOpen(true)}
@@ -4065,14 +4056,21 @@ export default function Reader({
           const currentLang = language || (bookRef.current ? getBookLanguage(bookRef.current) : "es");
           // «Quiero aprenderla» = no la conocía: la misma señal que consultarla.
           applyWordPanelLookupSignal(currentLang, beta);
+          const row = prep?.rows.find((r) => (r.lemma ?? r.form) === lemma || r.form === lemma);
+          const meaning = row?.meaning?.trim() || undefined;
+          const now = Date.now();
           const scope = captureDbScope();
           void saveWordWithKnowledge(
             {
               word: {
-                form: lemma,
+                form: row?.form?.trim() || lemma,
                 lemma,
                 language: currentLang,
                 bookHash,
+                pos: row?.pos ?? null,
+                meaning,
+                context: (row?.context ?? row?.contextSnippet)?.trim() || undefined,
+                ...(meaning ? { presentedAt: now, card: cardDueTomorrow(now) } : {}),
               },
               knowledge: {
                 language: currentLang,

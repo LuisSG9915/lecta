@@ -15,8 +15,6 @@ import { isLinkedImageSideTap, tapZone } from "../../lib/page-gesture";
 import { triggerHaptic } from "../../lib/haptics";
 import { captureDbScope, saveSessionValue } from "../../lib/idb";
 import type { WordHit } from "../../lib/words";
-import type { EpisodicWordItem } from "../../lib/practice";
-import { MidChapterRecallCard } from "./MidChapterRecallCard";
 import ReaderChapterHeader from "./ReaderChapterHeader";
 import Icon from "../Icon";
 
@@ -87,9 +85,6 @@ export interface ReaderContentProps {
   onBack: () => void;
   /** Al final del libro, «Fin del libro» abre el colofón. */
   onOpenColophon?: () => void;
-  midChapterRecall?: EpisodicWordItem | null;
-  onMidChapterRecallSolve?: (outcome?: { errorCount?: number; usedHint?: boolean }) => void;
-  onMidChapterRecallSkip?: () => void;
 }
 
 // Presión sostenida en táctil: el gesto que consulta una palabra no es el
@@ -225,9 +220,6 @@ export function ReaderContent(props: ReaderContentProps) {
   pacerIndexRef,
   onBack,
   onOpenColophon,
-  midChapterRecall,
-  onMidChapterRecallSolve,
-  onMidChapterRecallSkip,
   } = props;
 
   return (
@@ -276,16 +268,6 @@ export function ReaderContent(props: ReaderContentProps) {
         });
       }}
       onDisableCharacterMemory={() => saveCharacterMemoryEnabled(false)}
-    />
-  ) : null}
-  {/* En modo páginas el texto vive en columnas de alto fijo: una tarjeta
-      arriba le quita casi todo el área de lectura (medido: 248 px de 687).
-      Ahí el repaso llega en el cierre de capítulo, que ya lo cubre. */}
-  {midChapterRecall && onMidChapterRecallSolve && onMidChapterRecallSkip && settings.layout !== "pages" ? (
-    <MidChapterRecallCard
-      item={midChapterRecall}
-      onSolve={onMidChapterRecallSolve}
-      onSkip={onMidChapterRecallSkip}
     />
   ) : null}
   <div className="page-viewport" ref={viewportRef}>

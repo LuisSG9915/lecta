@@ -33,6 +33,7 @@ import { pushKnowledgeToServer, scheduleReadingSyncPush } from "../lib/reading-s
 import { pushWordsToServer } from "../lib/vocab";
 import { incrementCollectionPendingCount } from "../lib/sync-state";
 import { recordLookupLapse, recordReview } from "../lib/reviews";
+import type { Card } from "../lib/fsrs-light";
 import { loadUseAi } from "../lib/ai-pref";
 import { loadNativeLanguage } from "../lib/settings";
 import { setFreeAiRemaining } from "../lib/account-plan";
@@ -114,6 +115,23 @@ const senseDetailsOf = (
     }));
 
 const NATIVE_LABELS: Record<string, string> = { es: "al español", en: "al inglés" };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LOOKUP_LAPSE_DWELL_MS = 1500;
+
+export function cardDueTomorrow(nowMs: number): Card {
+  return {
+    due: new Date(nowMs + DAY_MS),
+    stability: 0,
+    difficulty: 0,
+    elapsed_days: 0,
+    scheduled_days: 0,
+    learning_steps: 0,
+    reps: 0,
+    lapses: 0,
+    state: 0,
+  };
+}
 
 const normalizeForCompare = (s: string) =>
   s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -301,13 +319,33 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   const savedRef = useRef<boolean>(isSavedInitial);
   const pressConsumedRef = useRef<boolean>(false);
   const longPressTimerRef = useRef<number | null>(null);
+  const lapseRecordedRef = useRef<boolean>(false);
+  const audioInteractedRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       passageAbortRef.current?.abort();
       passageAbortRef.current = null;
     };
   }, []);
+
+  const triggerLookupLapse = useCallback(
+    (entry: SavedWord | null) => {
+      if (!bookHash || !entry || entry.deleted || (entry.card?.reps ?? 0) <= 0) return;
+      if (lapseRecordedRef.current) return;
+      lapseRecordedRef.current = true;
+      const scope = captureDbScope();
+      void recordLookupLapse(entry, scope)
+        .then((lapsed) => {
+          if (lapsed && mountedRef.current) setSavedEntry(lapsed);
+        })
+        .catch(() => {});
+    },
+    [bookHash],
+  );
 
   const runPassageFetch = useCallback(
     (opts: {
@@ -425,6 +463,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   // NUEVO: Handler para revelar nivel 2 (matiz contextual)
   const handleRevealPassage = () => {
     triggerHaptic(8);
+    triggerLookupLapse(savedEntry);
     if (planLocked && freeAiRemaining === 0) {
       setPlanNoteShown(true);
       return;
@@ -483,6 +522,8 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   useEffect(() => {
     const abortCtrl = new AbortController();
     const scope = captureDbScope();
+    lapseRecordedRef.current = false;
+    audioInteractedRef.current = false;
 
     onRecordSilentCalibration(cleanWord, "lookup", effectiveLang, zipfForRef.current?.(cleanWord));
     if (bookHash) {
@@ -490,16 +531,11 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     }
 
     void loadSavedWord(effectiveLang, cleanWord, scope)
-      .then(async (stored) => {
+      .then((stored) => {
         if (abortCtrl.signal.aborted || !stored) return;
         savedRef.current = true;
         setSavedEntry(stored);
         setIsSaved(true);
-        // Consultar en el libro una palabra ya repasada = no la recordó.
-        if (bookHash) {
-          const lapsed = await recordLookupLapse(stored, scope).catch(() => null);
-          if (lapsed && !abortCtrl.signal.aborted) setSavedEntry(lapsed);
-        }
       })
       .catch(() => {});
 
@@ -576,6 +612,29 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
     return () => abortCtrl.abort();
   }, [cleanWord, effectiveLang, lookupLocalLexicon, onRecordSilentCalibration, bookHash, canExplain, requestAiMeaning, phrase?.lemma]);
+
+  // Lapse justo: no castigar al montar si solo abrió para oír pronunciación,
+  // ver un personaje, subrayar o cerró en <1.5 s. Solo aplica si lee el
+  // significado en diccionario ≥1.5 s sin interacción puramente de audio.
+  useEffect(() => {
+    if (
+      !bookHash ||
+      !savedEntry ||
+      savedEntry.deleted ||
+      (savedEntry.card?.reps ?? 0) <= 0 ||
+      viewMode !== "dictionary" ||
+      meaningStatus !== "ready" ||
+      lapseRecordedRef.current
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!audioInteractedRef.current) {
+        triggerLookupLapse(savedEntry);
+      }
+    }, LOOKUP_LAPSE_DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, [bookHash, savedEntry, viewMode, meaningStatus, triggerLookupLapse]);
 
   useEffect(() => {
     let cancelled = false;
@@ -707,6 +766,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
       pressConsumedRef.current = false;
       return;
     }
+    audioInteractedRef.current = true;
     triggerHaptic(6);
     if (onSpeakWord) {
       onSpeakWord(cleanWord, effectiveLang);
@@ -717,6 +777,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
   // Despacio (0.6×): botón «Lento», Shift+P o presión larga sobre el altavoz.
   const speakSlow = () => {
+    audioInteractedRef.current = true;
     triggerHaptic(12);
     if (onSpeakWord) {
       onSpeakWord(cleanWord, effectiveLang, 0.6);
@@ -788,6 +849,10 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
         }
 
         const scope = captureDbScope();
+        const now = Date.now();
+        const initialSchedule = effectiveMeaning.trim()
+          ? { presentedAt: now, card: cardDueTomorrow(now) }
+          : {};
         const { word: saved } = await saveWordWithKnowledge({
           word: {
             form: cleanWord,
@@ -801,6 +866,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             senseEntryId,
             senseOrder,
             priority: true,
+            ...initialSchedule,
           },
           knowledge: {
             language: effectiveLang,
@@ -912,18 +978,24 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     try {
       const scope = captureDbScope();
       const lemma = phrase.lemma.toLowerCase();
+      const phraseMeaning = phrase.definitions[0] ?? "";
+      const now = Date.now();
+      const initialSchedule = phraseMeaning.trim()
+        ? { presentedAt: now, card: cardDueTomorrow(now) }
+        : {};
       const { word: saved } = await saveWordWithKnowledge(
         {
           word: {
             form: phrase.lemma,
             lemma,
-            meaning: phrase.definitions[0] ?? "",
+            meaning: phraseMeaning,
             pos: phrase.pos ?? "loc.",
             language: effectiveLang,
             context: effectiveContext || undefined,
             bookHash,
             bookTitle: bookTitle || undefined,
             priority: true,
+            ...initialSchedule,
           },
           knowledge: {
             language: effectiveLang,
@@ -1521,7 +1593,12 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                   </div>
                 ) : null}
                 {extraSenses.length > 0 && (
-                  <details className="word-card-more-senses">
+                  <details
+                    className="word-card-more-senses"
+                    onToggle={(e) => {
+                      if (e.currentTarget.open) triggerLookupLapse(savedEntry);
+                    }}
+                  >
                     <summary>Otras acepciones ({extraSenses.length})</summary>
                     <ol className="word-card-more-senses-list">
                       {extraSenses.map((def) => {

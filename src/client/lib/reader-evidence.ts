@@ -260,6 +260,8 @@ export function checkPassiveExposure(
   for (const w of savedWordsRef?.current ?? []) {
     if (!w.deleted) savedByLemma.set((w.lemma || w.form).toLowerCase(), w);
   }
+  const scope = captureDbScope();
+  const reencountered = new Set<string>();
   const uniqueLemmas = new Set<string>();
   for (const f of candidates) {
     const entry = analysis.entries[f]?.[0];
@@ -267,19 +269,19 @@ export function checkPassiveExposure(
     const savedWord = savedByLemma.get(lemma);
     if (savedWord) {
       // Reencuentro pasivo: la palabra guardada apareció sin ser
-      // consultada. Se anota como repaso «reencounter» (sin XP ni grado
-      // FSRS) para que cuente como exposición.
-      const scope = captureDbScope();
-      void recordPassiveReencounter(savedWord, scope).catch(() => {});
+      // consultada. Nunca se trunca por el tope de 8 lemas desconocidos.
+      if (!reencountered.has(lemma)) {
+        reencountered.add(lemma);
+        void recordPassiveReencounter(savedWord, scope).catch(() => {});
+      }
       continue;
     }
+    if (uniqueLemmas.size >= 8) continue;
     if (!savedForms.current.has(f) && !savedForms.current.has(lemma)) {
       uniqueLemmas.add(lemma);
     }
-    if (uniqueLemmas.size >= 8) break;
   }
 
-  const scope = captureDbScope();
   for (const lemma of uniqueLemmas) {
     void recordPassiveExposure(lang, lemma, scope).catch(() => {});
   }

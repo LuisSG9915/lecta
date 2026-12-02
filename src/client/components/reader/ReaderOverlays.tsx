@@ -4,7 +4,8 @@ import type { SavedWord, KnownWord } from "../../lib/idb";
 import type { SearchSection } from "../../lib/book-search";
 import type { DeepReadingSummary, DeepReadingConfig } from "../../lib/deep-reading";
 import type { ConsolidationModality, EpisodicWordItem } from "../../lib/practice";
-import { isFeatureFlagEnabled, type ReaderSettings, type StrategyPreset } from "../../lib/settings";
+import { isFeatureFlagEnabled, loadNativeLanguage, type ReaderSettings, type StrategyPreset } from "../../lib/settings";
+import { speakWord } from "../../lib/speech";
 import type { TtsEngineMode, TtsSnapshot } from "../../lib/ttsTypes";
 import PlanNote from "../PlanNote";
 import type { PageRecapResult } from "../../lib/page-recap";
@@ -122,6 +123,7 @@ export interface ReaderOverlaysProps {
   onSelectStrategy?: (preset: StrategyPreset) => void;
   onMarkKnown?: (lemma: string, beta: number) => void;
   onSaveToPractice?: (lemma: string, beta: number) => void;
+  onSpeakPrepWord?: (word: string, lang: string) => void;
   onMuteForBook?: (id: string) => void;
   onDisableGlobally?: () => void;
   onStartReading?: () => void;
@@ -222,16 +224,11 @@ export function ReaderOverlays({
 
   prep,
   onRowsPresented,
-  onAnswerPrep,
-  onConfirmPrep,
-  onSkipPrep,
   onRetryPrep,
   onClosePrep,
-  onDiscardPrep,
-  initialStrategy,
-  onSelectStrategy,
   onMarkKnown,
   onSaveToPractice,
+  onSpeakPrepWord,
   onMuteForBook,
   onDisableGlobally,
   onStartReading,
@@ -303,34 +300,26 @@ export function ReaderOverlays({
     <>
       {prep && isFeatureFlagEnabled("chapterPriming") ? (
         <SectionPreview
-          mode="modal"
+          mode="priming"
+          asSheet
           title={prep.target.label}
           chapterTitle={prep.target.label}
           bookId={bookHash}
           bookLang={language}
+          userNativeLang={loadNativeLanguage()}
           analysis={prep.analysis}
-          rows={planLocked ? prep.rows.slice(0, FREE_PREP_WORDS) : prep.rows}
-          uncertainRows={planLocked ? [] : prep.uncertain}
-          deferredRows={planLocked ? [] : prep.deferred}
+          rows={planLocked ? prep.rows.slice(0, FREE_PREP_WORDS) : prep.rows.slice(0, 5)}
           planHiddenCount={
             planLocked
-              ? Math.max(0, prep.rows.length + prep.uncertain.length + prep.deferred.length - FREE_PREP_WORDS)
+              ? Math.max(0, prep.rows.length - FREE_PREP_WORDS)
               : undefined
           }
           onRowsPresented={onRowsPresented ?? (() => {})}
-          answers={prep.answers}
-          estimatedMinutes={prep.estimatedMinutes}
-          saving={prep.saving}
-          onAnswer={onAnswerPrep ?? (() => {})}
-          onConfirm={onConfirmPrep ?? (() => {})}
-          onSkip={onSkipPrep ?? (() => {})}
           onRetry={onRetryPrep ?? (() => {})}
           onClose={onClosePrep ?? (() => {})}
-          onDiscard={onDiscardPrep ?? (() => {})}
-          initialStrategy={initialStrategy}
-          onSelectStrategy={onSelectStrategy}
           onMarkKnown={onMarkKnown}
           onSaveToPractice={onSaveToPractice}
+          onSpeak={onSpeakPrepWord ?? ((w, lang) => void speakWord(w, lang))}
           onMuteForBook={onMuteForBook}
           onDisableGlobally={onDisableGlobally}
           onStartReading={onStartReading ?? (() => {})}

@@ -24,4 +24,23 @@ describe("reader.css en páginas", () => {
     expect(block).not.toContain("152px");
     expect(block).toMatch(/\.reader-dock\s*\{/);
   });
+
+  it("palabras guardadas se desvanecen progresivamente en claro, noche/OLED y prefers-color-scheme: dark", () => {
+    // Claro/base: nueva → aprendiendo → asentada (sin fondo)
+    expect(css).toMatch(/mark\.lecta-saved-word\[data-level="learning"\]\s*\{/);
+    expect(css).toMatch(/mark\.lecta-saved-word\[data-level="settled"\]\s*\{[^}]*background:\s*transparent;/s);
+
+    // Temas oscuros explícitos (noche / night / oled)
+    expect(css).toMatch(
+      /:is\(\[data-theme="noche"\], \[data-theme="night"\], \[data-theme="oled"\]\)\s*mark\.lecta-saved-word\[data-level="learning"\]\s*\{/,
+    );
+    expect(css).toMatch(
+      /:is\(\[data-theme="noche"\], \[data-theme="night"\], \[data-theme="oled"\]\)\s*mark\.lecta-saved-word\[data-level="settled"\]\s*\{[^}]*background:\s*transparent\s*!important;/s,
+    );
+
+    // Modo oscuro automático del sistema
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*mark\.lecta-saved-word\[data-level="learning"\][\s\S]*mark\.lecta-saved-word\[data-level="settled"\][^}]*background:\s*transparent\s*!important;/,
+    );
+  });
 });

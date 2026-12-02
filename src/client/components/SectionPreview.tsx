@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Sheet from "./Sheet";
 import PlanNote from "./PlanNote";
 import { triggerHaptic } from "../lib/haptics";
@@ -81,14 +81,18 @@ export type SectionPreviewProps = {
   onMarkKnown?: (lemma: string, beta: number) => void;
   onSaveToPractice?: (lemma: string, beta: number) => void;
   onPronounce?: (word: string, lang: string) => void;
+  onSpeak?: (word: string, lang: string) => void;
   onStartReading?: () => void;
   onMuteForBook?: (bookId: string) => void;
   onDisableGlobally?: () => void;
+  /** Envuelve PrimingCardView en Sheet modal accesible (usado por ReaderOverlays). */
+  asSheet?: boolean;
   /** Cuenta free: palabras de la lista que no se muestran (la lista completa es de Lecta+). */
   planHiddenCount?: number;
 };
 
 const PAGE_SIZE = 8;
+const MAX_PRIMING_WORDS = 5;
 
 // Los mismos modos del dock del lector: Papel, Enfoque, Cadencia, Escucha.
 type PorticoMode = "clean" | "adhd" | "guided" | "audio";
@@ -210,10 +214,15 @@ function PrimingCardView({
   bookLang,
   userNativeLang,
   words,
+  analysis = "ready",
+  asSheet = false,
+  planHiddenCount,
   onMarkKnown,
   onSaveToPractice,
   onPronounce,
   onStartReading,
+  onRetry,
+  onClose,
   onMuteForBook,
   onDisableGlobally,
 }: {
@@ -222,10 +231,15 @@ function PrimingCardView({
   bookLang: string;
   userNativeLang: string;
   words: ScoredPrimingWord[];
+  analysis?: SectionPreviewAnalysis;
+  asSheet?: boolean;
+  planHiddenCount?: number;
   onMarkKnown: (lemma: string, beta: number) => void;
   onSaveToPractice: (lemma: string, beta: number) => void;
   onPronounce?: (word: string, lang: string) => void;
   onStartReading: () => void;
+  onRetry?: () => void;
+  onClose?: () => void;
   onMuteForBook: (bookId: string) => void;
   onDisableGlobally: () => void;
 }) {
@@ -238,9 +252,85 @@ function PrimingCardView({
 
   const visibleWords = words.filter((w) => !dismissedLemmas.has(w.lemma));
 
-  // Si el usuario ya conoce todas las palabras sugeridas o no hay candidatas, pasa directo
+  const wrap = (content: ReactNode) => {
+    if (!asSheet) return <>{content}</>;
+    return (
+      <Sheet
+        label={`Antes de leer — ${chapterTitle}`}
+        onClose={onClose ?? onStartReading}
+        closeOnBack={false}
+      >
+        <div className="sheet-head">
+          <strong className="sheet-title">Antes de leer — {chapterTitle}</strong>
+          <button
+            type="button"
+            className="btn--quiet"
+            onClick={onClose ?? onStartReading}
+            aria-label="Cerrar preparación"
+            data-autofocus
+          >
+            Cerrar
+          </button>
+        </div>
+        {content}
+      </Sheet>
+    );
+  };
+
+  if (analysis === "loading") {
+    return wrap(
+      <section className="lecta-chapter-priming" aria-label="Preparación de vocabulario del capítulo">
+        <p className="meta">Preparando vocabulario del capítulo…</p>
+        <footer className="lecta-chapter-priming__footer">
+          <button
+            type="button"
+            className="lecta-chapter-priming__start-btn"
+            onClick={onStartReading}
+          >
+            Entrar al capítulo →
+          </button>
+        </footer>
+      </section>,
+    );
+  }
+
+  if (analysis === "error") {
+    return wrap(
+      <section className="lecta-chapter-priming" aria-label="Preparación de vocabulario del capítulo">
+        <p role="alert" className="status">
+          No se pudo analizar el vocabulario de esta parte.
+        </p>
+        <div className="actions">
+          {onRetry ? (
+            <button type="button" className="btn" onClick={onRetry}>
+              Reintentar
+            </button>
+          ) : null}
+          <button type="button" className="btn btn--primary" onClick={onStartReading}>
+            Entrar al capítulo →
+          </button>
+        </div>
+      </section>,
+    );
+  }
+
+  // Si el usuario ya conoce todas las palabras sugeridas o no hay candidatas
   if (visibleWords.length === 0) {
-    return null;
+    if (!asSheet) return null;
+    return wrap(
+      <section className="lecta-chapter-priming" aria-label="Preparación de vocabulario del capítulo">
+        <p className="meta">Todo despejado en este capítulo: puedes leer tranquilo.</p>
+        <footer className="lecta-chapter-priming__footer">
+          <button
+            type="button"
+            className="lecta-chapter-priming__start-btn"
+            onClick={onStartReading}
+          >
+            Entrar al capítulo →
+          </button>
+        </footer>
+      </section>,
+    );
   }
 
   const handleKnown = (word: ScoredPrimingWord) => {
@@ -266,7 +356,7 @@ function PrimingCardView({
 
   const estimatedSeconds = Math.max(10, visibleWords.length * 5);
 
-  return (
+  return wrap(
     <section
       className="lecta-chapter-priming"
       aria-label="Preparación de vocabulario del capítulo"
@@ -328,7 +418,7 @@ function PrimingCardView({
         </div>
       </header>
 
-      {chapterTitle ? (
+      {chapterTitle && !asSheet ? (
         <p className="meta" style={{ margin: "0 0 0.25rem 0", fontWeight: 600 }}>
           {chapterTitle}
         </p>
@@ -395,6 +485,14 @@ function PrimingCardView({
         })}
       </ul>
 
+      {planHiddenCount && planHiddenCount > 0 ? (
+        <PlanNote
+          feature="prep-list-preview"
+          title={`Ves 3 de ${3 + planHiddenCount} palabras de este capítulo.`}
+          detail="La lista completa de palabras previstas es de Lecta+."
+        />
+      ) : null}
+
       <footer className="lecta-chapter-priming__footer">
         <button
           type="button"
@@ -404,8 +502,28 @@ function PrimingCardView({
           Entrar al capítulo →
         </button>
       </footer>
-    </section>
+    </section>,
   );
+}
+
+function PrimingSheetBridge({
+  rows,
+  onRowsPresented,
+  children,
+}: {
+  rows: SectionPreviewRow[];
+  onRowsPresented?: (rows: SectionPreviewRow[]) => void;
+  children: ReactNode;
+}) {
+  const sigRef = useRef("");
+  useEffect(() => {
+    if (!onRowsPresented || rows.length === 0) return;
+    const sig = rows.map((r) => r.key).join("|");
+    if (sig === sigRef.current) return;
+    sigRef.current = sig;
+    onRowsPresented(rows);
+  }, [rows, onRowsPresented]);
+  return <>{children}</>;
 }
 
 // Preparación «Antes de leer»: hoja controlada que lista el
@@ -417,10 +535,17 @@ export default function SectionPreview(props: SectionPreviewProps) {
     chapterTitle,
     bookLang = "es",
     userNativeLang = "es",
+    analysis = "ready",
+    asSheet = false,
+    planHiddenCount,
+    onRowsPresented,
     onMarkKnown,
     onSaveToPractice,
     onPronounce,
+    onSpeak,
     onStartReading,
+    onRetry,
+    onClose,
     onMuteForBook,
     onDisableGlobally,
     title = "",
@@ -456,10 +581,11 @@ export default function SectionPreview(props: SectionPreviewProps) {
       "beta" in props.words[0]);
 
   if (isPrimingMode) {
+    const cappedRows = rows.slice(0, MAX_PRIMING_WORDS);
     const primingWords: ScoredPrimingWord[] =
       Array.isArray(words) && words.length > 0 && "beta" in words[0]
-        ? (words as ScoredPrimingWord[])
-        : rows.map((r) => ({
+        ? (words as ScoredPrimingWord[]).slice(0, MAX_PRIMING_WORDS)
+        : cappedRows.map((r) => ({
             lemma: r.lemma ?? r.form.toLowerCase(),
             surfaceForm: r.form,
             lang: bookLang,
@@ -473,22 +599,35 @@ export default function SectionPreview(props: SectionPreviewProps) {
           }));
 
     return (
-      <PrimingCardView
-        bookId={bookId}
-        chapterTitle={chapterTitle || title || "Preparación del capítulo"}
-        bookLang={bookLang}
-        userNativeLang={userNativeLang}
-        words={primingWords}
-        onMarkKnown={onMarkKnown ?? (() => {})}
-        onSaveToPractice={onSaveToPractice ?? (() => {})}
-        onPronounce={onPronounce}
-        onStartReading={() => {
-          onStartReading?.();
-          onConfirm();
-        }}
-        onMuteForBook={onMuteForBook ?? (() => {})}
-        onDisableGlobally={onDisableGlobally ?? (() => {})}
-      />
+      <PrimingSheetBridge
+        rows={analysis === "ready" ? cappedRows : []}
+        onRowsPresented={onRowsPresented}
+      >
+        <PrimingCardView
+          bookId={bookId}
+          chapterTitle={chapterTitle || title || "Preparación del capítulo"}
+          bookLang={bookLang}
+          userNativeLang={userNativeLang}
+          words={primingWords}
+          analysis={analysis}
+          asSheet={asSheet}
+          planHiddenCount={planHiddenCount}
+          onMarkKnown={onMarkKnown ?? (() => {})}
+          onSaveToPractice={onSaveToPractice ?? (() => {})}
+          onPronounce={onPronounce ?? onSpeak}
+          onStartReading={() => {
+            if (onStartReading) {
+              onStartReading();
+            } else {
+              onConfirm();
+            }
+          }}
+          onRetry={onRetry}
+          onClose={onClose}
+          onMuteForBook={onMuteForBook ?? (() => {})}
+          onDisableGlobally={onDisableGlobally ?? (() => {})}
+        />
+      </PrimingSheetBridge>
     );
   }
 
