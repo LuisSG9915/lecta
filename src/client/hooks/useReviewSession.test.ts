@@ -13,12 +13,21 @@ import { useReviewSession, type UseReviewSessionResult } from "./useReviewSessio
 
 const recordReviewMock = vi.hoisted(() => vi.fn(async () => {}));
 const updateSavedWordMock = vi.hoisted(() => vi.fn(async (w: unknown) => w));
+const saveKnowledgeMock = vi.hoisted(() =>
+  vi.fn(async (row: Record<string, unknown>) => ({
+    key: `${row.language}:${row.lemma}`,
+    updatedAt: 1,
+    ...row,
+  })),
+);
 
 vi.mock("../lib/idb", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/idb")>()),
   captureDbScope: vi.fn(() => ({})),
+  saveKnowledge: (row: Record<string, unknown>) => saveKnowledgeMock(row),
   updateSavedWord: (w: unknown) => updateSavedWordMock(w),
 }));
+vi.mock("../lib/reading-sync", () => ({ pushKnowledgeToServer: vi.fn(async () => {}) }));
 vi.mock("../lib/reviews", () => ({ scheduleCapturedReview: vi.fn(), recordReview: (...a: unknown[]) => recordReviewMock(...(a as [])) }));
 vi.mock("../lib/vocab", () => ({ pushWordsToServer: vi.fn(async () => {}) }));
 vi.mock("../lib/lexicon", () => ({
@@ -93,7 +102,7 @@ describe("useReviewSession: fallo + rescate = Again", () => {
     return (recordReviewMock.mock.calls[0] as unknown as [{ rating: string }])[0].rating;
   }
 
-  it("rescate de un reto de nivel 2: el acierto posterior se guarda como again", async () => {
+  it("rescate de un reto de nivel 2: marca missed y el acierto posterior se guarda como again", async () => {
     const item = {
       word,
       mode: "meaning",
@@ -105,13 +114,50 @@ describe("useReviewSession: fallo + rescate = Again", () => {
       rescued = session.tryRescue(item, "");
     });
     expect(rescued).toBe(true);
+    expect(session.missed).toBe(true);
     expect(await gradeGood(item)).toBe("again");
+    expect(session.missed).toBe(false);
+    expect(session.sessionFailedCount).toBe(1);
   });
 
-  it("sin fallo previo, el mismo acierto se guarda como good", async () => {
+  it("sin fallo previo, el mismo acierto se guarda como good y sessionFailedCount sigue en 0", async () => {
     const item = { word, mode: "meaning" } as unknown as QueueItem;
     act(() => session.setQueue({ total: 1, items: [item] }));
     expect(await gradeGood(item)).toBe("good");
+    expect(session.sessionFailedCount).toBe(0);
+  });
+
+  it("markCurrentKnown declara la palabra conocida y avanza la cola", async () => {
+    saveKnowledgeMock.mockClear();
+    const item = { word, mode: "meaning" } as unknown as QueueItem;
+    act(() => session.setQueue({ total: 1, items: [item] }));
+    await act(async () => {
+      await session.markCurrentKnown();
+    });
+    expect(saveKnowledgeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ lemma: "casa", known: true, source: "declared" }),
+    );
+    expect(session.queue?.items).toHaveLength(0);
+  });
+
+  it("parkCurrentWord pospone la palabra 30 días, reinicia lapses y avanza la cola", async () => {
+    const leech = {
+      ...word,
+      key: "es:ignoto",
+      form: "ignoto",
+      card: { ...newCard(), reps: 5, stability: 4, lapses: 4, state: 2 },
+    } as unknown as SavedWord;
+    const item = { word: leech, mode: "meaning" } as unknown as QueueItem;
+    act(() => session.setQueue({ total: 1, items: [item] }));
+    await act(async () => {
+      await session.parkCurrentWord();
+    });
+    expect(updateSavedWordMock).toHaveBeenCalledTimes(1);
+    const saved = updateSavedWordMock.mock.calls[0][0] as SavedWord;
+    expect(saved.card?.lapses).toBe(0);
+    expect(saved.card?.stability).toBe(4);
+    expect(new Date(saved.card!.due).getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000);
+    expect(session.queue?.items).toHaveLength(0);
   });
 
   it("chequeo de 30 días: acertar no reprograma la tarjeta; fallar sí", async () => {

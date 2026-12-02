@@ -99,7 +99,7 @@ describe("AppNav", () => {
     expect(onNavigate).toHaveBeenCalledWith("shelf");
   });
 
-  it("muestra el badge numérico únicamente si hay palabras pendientes para repasar", () => {
+  it("muestra el badge numérico únicamente si hay palabras pendientes para repasar y topa en la dosis diaria de 5", () => {
     render("shelf", vi.fn(), 0);
     expect(host.querySelector(".app-nav-badge")).toBeNull();
 
@@ -107,6 +107,11 @@ describe("AppNav", () => {
     const badge = host.querySelector(".app-nav-badge");
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toBe("4");
+
+    render("shelf", vi.fn(), 38);
+    const capped = host.querySelector(".app-nav-badge");
+    expect(capped?.textContent).toBe("5");
+    expect(capped?.getAttribute("aria-label")).toContain("Dosis de hoy: 5");
   });
 
   it("muestra el destello de novedad en Camino cuando hay alerta de jornada", () => {

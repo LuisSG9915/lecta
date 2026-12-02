@@ -420,23 +420,85 @@ describe("reviewQueue", () => {
     expect(reviewQueue([item], new Set(), emptyLearnExposure(), now)).toEqual([]);
   });
 
-  it("ordena por priority y después por lo más atrasado", () => {
+  it("ordena por priority, libro activo y mayor recuperabilidad antes que las más atrasadas", () => {
     const words = [
-      reviewed({ key: "es:b", form: "b", card: { reps: 2, stability: 5, due: past } as never }),
-      reviewed({ key: "es:a", form: "a", card: { reps: 2, stability: 5, due: past } as never }),
+      reviewed({ key: "es:b", form: "b", bookHash: "book-other", card: { reps: 2, stability: 5, due: past } as never }),
+      reviewed({ key: "es:a", form: "a", bookHash: "book-other", card: { reps: 2, stability: 5, due: past } as never }),
       reviewed({
         key: "es:vieja",
         form: "vieja",
+        bookHash: "book-other",
         card: { reps: 2, stability: 5, due: new Date("2026-10-20T12:00:00Z").toISOString() } as never,
       }),
-      reviewed({ key: "es:prio", form: "prio", priority: true }),
+      reviewed({
+        key: "es:activo",
+        form: "activo",
+        bookHash: "book-active",
+        card: { reps: 2, stability: 5, due: new Date("2026-10-15T12:00:00Z").toISOString() } as never,
+      }),
+      reviewed({ key: "es:prio", form: "prio", priority: true, bookHash: "book-other" }),
     ];
-    expect(reviewQueue(words, new Set(), emptyLearnExposure(), now).map((w) => w.key)).toEqual([
+    expect(
+      reviewQueue(words, new Set(), emptyLearnExposure(), now, {
+        preferredBookHash: "book-active",
+      }).map((w) => w.key),
+    ).toEqual([
       "es:prio",
-      "es:vieja",
+      "es:activo",
       "es:a",
       "es:b",
+      "es:vieja",
     ]);
+  });
+
+  it("contrato Prioridad 2: palabra guardada con presentedAt y due mañana no entra a Aprender ni a Repasar hoy, sí mañana", () => {
+    const tomorrow = new Date(now.getTime() + 86_400_000);
+    const savedFromReader = word({
+      key: "es:albor",
+      form: "albor",
+      meaning: "luz del alba",
+      presentedAt: now.getTime(),
+      card: { reps: 0, stability: 0, due: tomorrow } as never,
+    });
+    expect(isLearnPending(savedFromReader, new Set(), emptyLearnExposure())).toBe(false);
+    expect(reviewQueue([savedFromReader], new Set(), emptyLearnExposure(), now)).toEqual([]);
+    expect(
+      reviewQueue([savedFromReader], new Set(), emptyLearnExposure(), new Date(tomorrow.getTime() + 1000)).map(
+        (w) => w.key,
+      ),
+    ).toEqual(["es:albor"]);
+  });
+
+  it("spreadBacklogAcrossWeek mantiene la dosis de hoy y reparte el resto en 7 días sin tocar estabilidad ni reps", async () => {
+    const { spreadBacklogAcrossWeek } = await import("./learn");
+    const dueWords = Array.from({ length: 26 }, (_, i) =>
+      reviewed({
+        key: `es:w${String(i).padStart(2, "0")}`,
+        form: `w${i}`,
+        card: {
+          reps: 3,
+          stability: 8.5,
+          difficulty: 4.2,
+          lapses: 1,
+          state: 2,
+          due: new Date(past),
+        } as never,
+      }),
+    );
+    const moved = spreadBacklogAcrossWeek(dueWords, now);
+    expect(moved).toHaveLength(21);
+    const dayOffsets = new Set(
+      moved.map((w) => Math.round((new Date(w.card!.due).getTime() - now.getTime()) / 86_400_000)),
+    );
+    expect(Math.min(...dayOffsets)).toBe(1);
+    expect(Math.max(...dayOffsets)).toBe(7);
+    expect(dayOffsets.size).toBe(7);
+    for (const w of moved) {
+      expect(w.card?.stability).toBe(8.5);
+      expect(w.card?.difficulty).toBe(4.2);
+      expect(w.card?.reps).toBe(3);
+      expect(w.card?.lapses).toBe(1);
+    }
   });
 
   it("la sesión sirve como máximo REVIEW_SESSION_SIZE palabras", () => {

@@ -98,9 +98,13 @@ export function AppNav({
             {dueCount > 0 && (
               <span
                 className="app-nav-badge"
-                aria-label={`${dueCount} palabras listas para repasar`}
+                aria-label={
+                  dueCount > 5
+                    ? "Dosis de hoy: 5 palabras para repasar"
+                    : `${dueCount} ${dueCount === 1 ? "palabra lista" : "palabras listas"} para repasar`
+                }
               >
-                {dueCount}
+                {Math.min(5, dueCount)}
               </span>
             )}
           </div>

@@ -1435,7 +1435,9 @@ export default function Shelf({
                   <div className="shelf-cat-pending-note" role="status">
                     <span className="cat-note-icon" aria-hidden="true"><Icon name="notebook" size={14} /></span>
                     <span className="cat-note-text">
-                      Tienes {effectiveDueWordsCount} palabra{effectiveDueWordsCount === 1 ? "" : "s"} {effectiveDueWordsCount === 1 ? "lista" : "listas"} en tu Herbario
+                      {effectiveDueWordsCount > 5
+                        ? "Tu dosis de hoy: 5 palabras listas en tu Herbario (~2 min)"
+                        : `Tienes ${effectiveDueWordsCount} palabra${effectiveDueWordsCount === 1 ? "" : "s"} ${effectiveDueWordsCount === 1 ? "lista" : "listas"} en tu Herbario`}
                     </span>
                   </div>
                 ) : null}
@@ -1483,7 +1485,13 @@ export default function Shelf({
                       }}
                     >
                       <Icon name="sparkles" size={16} />
-                      <span>Practicar {effectiveDueWordsCount} palabra{effectiveDueWordsCount === 1 ? "" : "s"} pendiente{effectiveDueWordsCount === 1 ? "" : "s"}</span>
+                      <span>
+                        {effectiveDueWordsCount > 5
+                          ? "Repasar 5 palabras (~2 min)"
+                          : effectiveDueWordsCount === 1
+                            ? "Repasar 1 palabra"
+                            : `Repasar ${effectiveDueWordsCount} palabras (~2 min)`}
+                      </span>
                     </button>
                   ) : null}
                 </div>

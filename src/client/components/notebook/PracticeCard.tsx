@@ -15,7 +15,6 @@ import {
   type QueueItem,
   MODES,
   EXERCISE_MODES,
-  GRADES,
   VERIFY_PLAN_REQUIRED,
 } from "../../lib/notebook-model";
 import { PracticeContext } from "../PracticeContext";
@@ -73,8 +72,10 @@ export function PracticeCard({
     matchLeft,
     matchRight,
     matchSel,
+    markCurrentKnown,
+    missed,
+    parkCurrentWord,
     pickMeaning,
-    previews,
     queueTotal,
     reveal,
     revealButtonRef,
@@ -122,6 +123,7 @@ export function PracticeCard({
     setCombo(0);
     settleCatAfter(2200);
   };
+  const isLeech = current.mode !== "match" && (current.word.card?.lapses ?? 0) >= 4;
   const hintBox =
     hintText && current.mode !== "write" ? (
       <p className="scramble-hint-box" role="status">
@@ -167,6 +169,32 @@ export function PracticeCard({
           {MODES.find((m) => m.id === current.mode)?.label ?? ""}
         </span>
       </div>
+
+      {isLeech ? (
+        <div className="nb-leech-banner" role="note">
+          <p className="meta">
+            Esta palabra te ha costado varias veces. No tienes que forzarla ahora.
+          </p>
+          <div className="nb-leech-actions">
+            <button
+              type="button"
+              className="btn--quiet"
+              disabled={grading}
+              onClick={() => void parkCurrentWord()}
+            >
+              Aparcar palabra
+            </button>
+            <button
+              type="button"
+              className="btn--quiet"
+              disabled={grading}
+              onClick={() => void markCurrentKnown()}
+            >
+              Ya la sé
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {current.mode === "match" ? (
         <>
@@ -231,9 +259,12 @@ export function PracticeCard({
           hintText={hintText}
           hintBusy={hintBusy}
           onAskHint={canHint ? askCatHint : undefined}
-          onSolve={() => {
+          onSolve={(metrics) => {
             solveReaction("¡Palabra descifrada!", (n) => `¡En racha! x${n}`);
-            void grade(current, EXERCISE_RATING.correct);
+            void grade(
+              current,
+              metrics?.usedHint || hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
+            );
           }}
           onWrong={() => {
             if (tryRescue(current, "¡No pasa nada! El gato te ayuda: inténtalo en contexto.")) return;
@@ -254,7 +285,10 @@ export function PracticeCard({
           onAskHint={canHint ? askCatHint : undefined}
           onSolve={() => {
             solveReaction("¡Categoría acertada!", (n) => `¡Gramática en racha! x${n}`);
-            void grade(current, EXERCISE_RATING.correct);
+            void grade(
+              current,
+              hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
+            );
           }}
           onWrong={() => {
             if (tryRescue(current, "¡Tranquilo! Vamos a ver la palabra en su oración.")) return;
@@ -272,9 +306,12 @@ export function PracticeCard({
           hintText={hintText}
           hintBusy={hintBusy}
           onAskHint={canHint ? askCatHint : undefined}
-          onSolve={() => {
+          onSolve={(metrics) => {
             solveReaction("¡Oración ordenada!", (n) => `¡Sintaxis en racha! x${n}`);
-            void grade(current, EXERCISE_RATING.correct);
+            void grade(
+              current,
+              metrics?.usedHint || hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
+            );
           }}
           onWrong={() => {
             if (tryRescue(current, "¡No pasa nada! Reconozcamos la palabra primero.")) return;
@@ -556,7 +593,11 @@ export function PracticeCard({
               onClick={() =>
                 void grade(
                   current,
-                  answered.correct ? EXERCISE_RATING.correct : EXERCISE_RATING.wrong,
+                  answered.correct
+                    ? hintUsed
+                      ? EXERCISE_RATING.withHint
+                      : EXERCISE_RATING.correct
+                    : EXERCISE_RATING.wrong,
                 )
               }
             >
@@ -645,29 +686,68 @@ export function PracticeCard({
           </div>
 
           {revealed ? (
-            <>
-              <div className="practice-grades" role="group" aria-label="Calificar recuerdo">
-                {GRADES.map(({ rating, label }, index) => (
-                  <div key={rating} className="grade-col">
+            missed ? (
+              <div
+                className="practice-grades practice-grades--rescue"
+                role="group"
+                aria-label="Confirmar repaso"
+              >
+                <button
+                  type="button"
+                  className="btn btn--primary nb-continue"
+                  ref={firstGradeRef}
+                  disabled={grading}
+                  onClick={() => void grade(current, Rating.Again)}
+                >
+                  Entendido, volverá pronto
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="practice-grades" role="group" aria-label="Calificar recuerdo">
+                  <div className="grade-col">
                     <button
                       type="button"
                       className="btn"
-                      ref={index === 0 ? firstGradeRef : undefined}
+                      ref={firstGradeRef}
                       disabled={grading}
-                      aria-label={`${label}, en ${previews?.[index] ?? ""}`}
-                      onClick={() => void grade(current, rating)}
+                      onClick={() => void grade(current, Rating.Again)}
                     >
-                      {label}
+                      Aún me cuesta
                     </button>
-                    <span className="grade-interval">{previews?.[index] ?? ""}</span>
                   </div>
-                ))}
-              </div>
-              <p className="meta nb-keys-hint nb-keys-hint--kbd">Teclas 1–4 califican · Espacio muestra la respuesta</p>
-            </>
+                  <div className="grade-col">
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={grading}
+                      onClick={() => void grade(current, Rating.Good)}
+                    >
+                      La recordé
+                    </button>
+                  </div>
+                </div>
+                <p className="meta nb-keys-hint nb-keys-hint--kbd">
+                  Teclas 1–2 califican · Espacio muestra la respuesta
+                </p>
+              </>
+            )
           ) : null}
         </>
       )}
+
+      {current.mode !== "match" && !isLeech ? (
+        <div className="nb-card-retire">
+          <button
+            type="button"
+            className="btn--quiet"
+            disabled={grading}
+            onClick={() => void markCurrentKnown()}
+          >
+            Ya la sé
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

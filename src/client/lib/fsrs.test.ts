@@ -20,9 +20,25 @@ vi.mock("./idb", async (importOriginal) => ({
 
 describe("scheduleReview", () => {
   it("una tarjeta nueva queda programada y no vence de inmediato si va bien", () => {
-    const card = scheduleReview(undefined, Rating.Good);
+    const now = new Date("2026-01-01T10:00:00Z");
+    const card = scheduleReview(undefined, Rating.Good, now);
     expect(card.due).toBeInstanceOf(Date);
-    expect(isDue(card)).toBe(false);
+    expect(isDue(card, now)).toBe(false);
+    // Trampa de 6 minutos resuelta: un acierto limpio gradúa a días (>= 1 día),
+    // nunca queda atrapada en pasos cortos de aprendizaje.
+    expect(card.scheduled_days).toBeGreaterThanOrEqual(1);
+    expect(card.due.getTime() - now.getTime()).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+  });
+
+  it("tras un fallo en aprendizaje, un acierto limpio gradúa a al menos 1 día", () => {
+    const t0 = new Date("2026-01-01T10:00:00Z");
+    const failed = scheduleReview(undefined, Rating.Again, t0);
+    expect(failed.due.getTime() - t0.getTime()).toBeLessThan(60 * 60 * 1000);
+    const recovered = scheduleReview(failed, Rating.Good, failed.due);
+    expect(recovered.scheduled_days).toBeGreaterThanOrEqual(1);
+    expect(recovered.due.getTime() - failed.due.getTime()).toBeGreaterThanOrEqual(
+      24 * 60 * 60 * 1000,
+    );
   });
 
   it("'Otra vez' la programa en un paso corto de reaprendizaje", () => {

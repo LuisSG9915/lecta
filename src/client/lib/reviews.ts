@@ -96,13 +96,17 @@ export type EpisodicOutcome = { errorCount?: number; usedHint?: boolean };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Nota FSRS de un reto de cierre o micro-cloze. Elegir entre opciones
- * vale lo mismo que en el Cuaderno (`Hard`); cualquier error o pista es
- * un fallo (`Again`). Nunca `Good`: el ejercicio deja reintentar.
+ * Nota FSRS de un reto de cierre o micro-cloze:
+ * - Acierto limpio a la primera sin pista → `Good` (gradúa a días en FSRS).
+ * - Sin errores pero con pista → `Hard`.
+ * - Con al menos un error previo → `Again`.
  */
-export function episodicRating(outcome?: EpisodicOutcome): typeof Rating.Again | typeof Rating.Hard {
-  const failed = (outcome?.errorCount ?? 0) > 0 || outcome?.usedHint === true;
-  return failed ? Rating.Again : Rating.Hard;
+export function episodicRating(
+  outcome?: EpisodicOutcome,
+): typeof Rating.Again | typeof Rating.Hard | typeof Rating.Good {
+  if ((outcome?.errorCount ?? 0) > 0) return Rating.Again;
+  if (outcome?.usedHint === true) return Rating.Hard;
+  return Rating.Good;
 }
 
 /**
@@ -218,7 +222,7 @@ export async function consolidateEpisodicWord(
         language,
         form,
         kind: "context",
-        rating: rating === Rating.Again ? "again" : "hard",
+        rating: rating === Rating.Again ? "again" : rating === Rating.Hard ? "hard" : "good",
         hints: outcome?.usedHint ? 1 : 0,
       },
       bound,

@@ -318,7 +318,7 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     // Botón de práctica rápida de 1 clic para palabras pendientes
     const quickPracticeBtn = host.querySelector(".btn--quick-practice") as HTMLButtonElement;
     expect(quickPracticeBtn).toBeTruthy();
-    expect(quickPracticeBtn.textContent).toContain("Practicar 1 palabra pendiente");
+    expect(quickPracticeBtn.textContent).toContain("Repasar 1 palabra");
 
     // Al pulsar práctica rápida, ejecuta onOpenPractice
     await act(async () => {
@@ -1057,5 +1057,56 @@ describe("Shelf - Continuar escuchando", () => {
     expect(archiveBtn).toBeTruthy();
     await act(async () => archiveBtn!.click());
     expect(onRemove).toHaveBeenCalledWith("h-art-1");
+  });
+
+  it("muestra la dosis diaria de 5 palabras (~2 min) cuando hay backlog grande, sin gritar 38 pendientes", async () => {
+    const { loadShelfBootstrap } = await import("../lib/idb");
+    vi.mocked(loadShelfBootstrap).mockResolvedValueOnce({
+      positions: [
+        {
+          bookHash: "h-dose-1",
+          sectionIndex: 1,
+          scrollTop: 0,
+          ratio: 0.3,
+          progress: 0.3,
+          updatedAt: Date.now(),
+        },
+      ],
+      savedWords: [],
+      latestHash: "h-dose-1",
+      readingDays: [],
+      intervals: [],
+      rawGoal: undefined,
+    });
+    await act(async () => {
+      root.render(
+        h(Shelf, {
+          library: [
+            {
+              hash: "h-dose-1",
+              name: "libro.epub",
+              title: "El libro de arena",
+              author: "Borges",
+              addedAt: Date.now() - 1000,
+              sectionCount: 10,
+              language: "es",
+            },
+          ],
+          vocabCount: 40,
+          dueReviewsCount: 38,
+          onSelect: vi.fn(),
+          onRemove: vi.fn(),
+          onOpenPractice: vi.fn(),
+        }),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+
+    const note = host.querySelector(".shelf-cat-pending-note");
+    const cta = host.querySelector(".btn--quick-practice");
+    expect(note?.textContent).toContain("Tu dosis de hoy: 5 palabras listas en tu Herbario (~2 min)");
+    expect(note?.textContent).not.toContain("38");
+    expect(cta?.textContent).toContain("Repasar 5 palabras (~2 min)");
+    expect(cta?.textContent).not.toContain("38");
   });
 });

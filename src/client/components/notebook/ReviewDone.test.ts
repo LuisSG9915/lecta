@@ -9,14 +9,19 @@ describe("nextReviewNote", () => {
     expect(nextReviewNote(12, end + 5_000, end)).toBe(" Te quedan 12 palabras para repasar.");
   });
 
-  it("una palabra que vuelve en segundos se anuncia como «en un momento»", () => {
-    expect(nextReviewNote(0, end + 20_000, end)).toBe(" Una palabra fallada vuelve en un momento.");
+  it("una palabra fallada que vuelve en segundos se anuncia como «en un momento»", () => {
+    expect(nextReviewNote(0, end + 20_000, end, 1)).toBe(" Una palabra fallada vuelve en un momento.");
+  });
+
+  it("si no hubo fallos en la sesión jamás acusa «Una palabra fallada» aunque wait < 1h", () => {
+    expect(nextReviewNote(0, end + 20_000, end, 0)).toBe(" La próxima vuelve en un momento.");
+    expect(nextReviewNote(0, end + 6 * 60_000, end, 0)).toBe(" La próxima vuelve en 6 min.");
   });
 
   it("con una espera real da el intervalo", () => {
-    expect(nextReviewNote(0, end + 10 * 60_000, end)).toBe(" Una palabra fallada vuelve en 10 min.");
-    expect(nextReviewNote(0, end + 2 * 3_600_000, end)).toBe(" La próxima vuelve en 2 h.");
-    expect(nextReviewNote(0, end + 3 * 86_400_000, end)).toBe(" La próxima vuelve en 3 d.");
+    expect(nextReviewNote(0, end + 10 * 60_000, end, 1)).toBe(" Una palabra fallada vuelve en 10 min.");
+    expect(nextReviewNote(0, end + 2 * 3_600_000, end, 0)).toBe(" La próxima vuelve en 2 h.");
+    expect(nextReviewNote(0, end + 3 * 86_400_000, end, 0)).toBe(" La próxima vuelve en 3 d.");
   });
 
   it("sin próximas fechas no hay nada pendiente", () => {
@@ -28,18 +33,22 @@ describe("nextReviewNote", () => {
 describe("reviewDoneTitle", () => {
   const end = new Date(2026, 10, 30, 10, 0).getTime();
 
-  it("una fallada que vuelve en minutos no dice «Terminado por hoy.»", () => {
-    expect(reviewDoneTitle(0, end + 6 * 60_000, end)).toBe("Repaso terminado.");
+  it("una fallada real que vuelve en minutos no dice «Terminado por hoy.»", () => {
+    expect(reviewDoneTitle(0, end + 6 * 60_000, end, 1)).toBe("Repaso terminado.");
+  });
+
+  it("una sesión 100 % acertada sin pendientes celebra «Terminado por hoy.»", () => {
+    expect(reviewDoneTitle(0, end + 6 * 60_000, end, 0)).toBe("Terminado por hoy.");
   });
 
   it("con vencidas pendientes tampoco", () => {
-    expect(reviewDoneTitle(3, end + 86_400_000, end)).toBe("Repaso terminado.");
+    expect(reviewDoneTitle(3, end + 86_400_000, end, 0)).toBe("Repaso terminado.");
   });
 
-  it("solo es «Terminado por hoy.» si lo siguiente es mañana o después", () => {
-    expect(reviewDoneTitle(0, new Date(2026, 11, 1, 0, 5).getTime(), end)).toBe(
+  it("solo es «Terminado por hoy.» si lo siguiente es mañana o después cuando hubo fallos", () => {
+    expect(reviewDoneTitle(0, new Date(2026, 11, 1, 0, 5).getTime(), end, 1)).toBe(
       "Terminado por hoy.",
     );
-    expect(reviewDoneTitle(0, Infinity, end)).toBe("Terminado por hoy.");
+    expect(reviewDoneTitle(0, Infinity, end, 1)).toBe("Terminado por hoy.");
   });
 });

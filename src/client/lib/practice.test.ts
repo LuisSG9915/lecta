@@ -4,6 +4,7 @@ import {
   blankWordInContext,
   buildAdaptivePracticeQueue,
   conciseMeaning,
+  EXERCISE_RATING,
   modeForWord,
   pickDistractors,
   pickLevelDistractors,
@@ -226,6 +227,12 @@ describe("ratingToCorrect", () => {
     expect(ratingToCorrect(Rating.Hard)).toBe(true);
     expect(ratingToCorrect(Rating.Good)).toBe(true);
     expect(ratingToCorrect(Rating.Easy)).toBe(true);
+  });
+
+  it("EXERCISE_RATING otorga Good a un acierto limpio, Hard con pista y Again al fallo", () => {
+    expect(EXERCISE_RATING.correct).toBe(Rating.Good);
+    expect(EXERCISE_RATING.withHint).toBe(Rating.Hard);
+    expect(EXERCISE_RATING.wrong).toBe(Rating.Again);
   });
 });
 

@@ -120,7 +120,6 @@ export function WordScrambleGame({
   hintBusy,
   chapterSentence,
   shortGloss,
-  timeLimitSeconds,
   autoPronounceOnSolve = true,
 }: WordScrambleGameProps) {
   const instanceId = useId();
@@ -129,25 +128,6 @@ export function WordScrambleGame({
   const effectiveContext = chapterSentence ?? context;
   const effectiveMeaning = shortGloss ?? meaning;
   const isForeign = Boolean(language && !language.toLowerCase().startsWith("es"));
-
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(() =>
-    timeLimitSeconds !== undefined && timeLimitSeconds !== null
-      ? timeLimitSeconds
-      : null,
-  );
-
-  const [prevTimerKey, setPrevTimerKey] = useState(
-    () => `${cleanTarget}:${timeLimitSeconds ?? "none"}`,
-  );
-  const currentTimerKey = `${cleanTarget}:${timeLimitSeconds ?? "none"}`;
-  if (currentTimerKey !== prevTimerKey) {
-    setPrevTimerKey(currentTimerKey);
-    setSecondsLeft(
-      timeLimitSeconds !== undefined && timeLimitSeconds !== null
-        ? timeLimitSeconds
-        : null,
-    );
-  }
 
   const expectedChunks = useMemo(
     () => splitWordIntoSyllables(cleanTarget).map((c) => c.toUpperCase()),
@@ -176,27 +156,9 @@ export function WordScrambleGame({
   const [shaking, setShaking] = useState(false);
   const shakeTimer = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (secondsLeft === null || solved || disabled || secondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev === null || prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [secondsLeft, solved, disabled]);
-
   const startTimeRef = useRef<number>(0);
   const errorCountRef = useRef<number>(0);
   const usedHintRef = useRef<boolean>(false);
-
-  // Auto-ayuda por inactividad: si pasan 8s sin tocar ninguna ficha, hacer brillar la primera ficha correcta
-  const [idleHintId, setIdleHintId] = useState<string | null>(null);
-  const idleTimer = useRef<number | null>(null);
 
   const [prevTarget, setPrevTarget] = useState(cleanTarget);
   if (cleanTarget !== prevTarget) {
@@ -216,7 +178,6 @@ export function WordScrambleGame({
     setSlots(new Array(newExpected.length).fill(null));
     setSolved(false);
     setShaking(false);
-    setIdleHintId(null);
   }
 
   useEffect(() => {
@@ -230,40 +191,8 @@ export function WordScrambleGame({
       if (shakeTimer.current !== null) {
         window.clearTimeout(shakeTimer.current);
       }
-      if (idleTimer.current !== null) {
-        window.clearTimeout(idleTimer.current);
-      }
     };
   }, []);
-
-  // Temporizador de inactividad de 8 segundos
-  useEffect(() => {
-    if (disabled || solved) return;
-    if (idleTimer.current !== null) {
-      window.clearTimeout(idleTimer.current);
-    }
-    idleTimer.current = window.setTimeout(() => {
-      const nextSlotIdx = slots.findIndex((s) => s === null);
-      if (nextSlotIdx !== -1) {
-        const nextExpected = expectedChunks[nextSlotIdx];
-        const matchingTile = tiles.find(
-          (t) => !t.used && t.char === nextExpected,
-        );
-        if (matchingTile) {
-          // Iluminar la ficha correcta es una pista: el acierto ya no es
-          // recuperación sin ayuda.
-          usedHintRef.current = true;
-          setIdleHintId(matchingTile.id);
-        }
-      }
-    }, 8000);
-
-    return () => {
-      if (idleTimer.current !== null) {
-        window.clearTimeout(idleTimer.current);
-      }
-    };
-  }, [slots, tiles, expectedChunks, disabled, solved]);
 
   const checkSolution = (currentSlots: (Slot | null)[]) => {
     // Si aún quedan casillas vacías, no verifica todavía
@@ -275,7 +204,6 @@ export function WordScrambleGame({
     if (spelled === targetUpper) {
       if (solved) return;
       setSolved(true);
-      setIdleHintId(null);
       triggerPurrHaptic();
       if (isForeign && autoPronounceOnSolve !== false) {
         void speakWord(cleanTarget, language).catch(() => {});
@@ -307,7 +235,6 @@ export function WordScrambleGame({
 
   const pickTile = (tileId: string) => {
     if (disabled || solved) return;
-    setIdleHintId(null);
     const tileIndex = tiles.findIndex((t) => t.id === tileId);
     if (tileIndex === -1 || tiles[tileIndex].used) return;
 
@@ -336,7 +263,6 @@ export function WordScrambleGame({
 
   const removeSlot = (slotIndex: number) => {
     if (disabled || solved) return;
-    setIdleHintId(null);
     const slot = slots[slotIndex];
     if (!slot) return;
 
@@ -354,7 +280,6 @@ export function WordScrambleGame({
 
   const removeLastSlot = () => {
     if (disabled || solved) return;
-    setIdleHintId(null);
     for (let i = slots.length - 1; i >= 0; i--) {
       if (slots[i] !== null) {
         removeSlot(i);
@@ -365,7 +290,6 @@ export function WordScrambleGame({
 
   const clearAllSlots = () => {
     if (disabled || solved) return;
-    setIdleHintId(null);
     triggerHaptic(10);
     setTiles((prev) => prev.map((t) => ({ ...t, used: false })));
     setSlots(new Array(expectedChunks.length).fill(null));
@@ -373,7 +297,6 @@ export function WordScrambleGame({
 
   const shufflePool = () => {
     if (disabled || solved) return;
-    setIdleHintId(null);
     triggerHaptic(10);
     setTiles((prev) => {
       const unused = prev.filter((t) => !t.used);
@@ -387,7 +310,6 @@ export function WordScrambleGame({
   const provideNextLetterHint = () => {
     if (disabled || solved) return;
     usedHintRef.current = true;
-    setIdleHintId(null);
     // Buscar la primera casilla que esté vacía o que tenga una letra/sílaba incorrecta
     let targetIndex = -1;
     for (let i = 0; i < expectedChunks.length; i++) {
@@ -465,7 +387,6 @@ export function WordScrambleGame({
 
       if (event.key === "Backspace") {
         event.preventDefault();
-        setIdleHintId(null);
         removeLastSlot();
         return;
       }
@@ -494,7 +415,6 @@ export function WordScrambleGame({
           return false;
         });
         if (match) {
-          setIdleHintId(null);
           pickTile(match.id);
         }
       }
@@ -507,31 +427,6 @@ export function WordScrambleGame({
 
   return (
     <div className="scramble-game">
-      {secondsLeft !== null ? (
-        <div
-          className="scramble-timer"
-          role="timer"
-          aria-label={`Tiempo restante: ${secondsLeft} segundos`}
-        >
-          <span
-            className={`scramble-timer-badge${secondsLeft <= 3 ? " is-urgent" : ""}`}
-          >
-            <Icon name="clock" size={14} /> {secondsLeft}s
-          </span>
-          <div className="scramble-timer-track">
-            <div
-              className={`scramble-timer-fill${secondsLeft <= 3 ? " is-urgent" : ""}`}
-              style={{
-                width: `${Math.max(
-                  0,
-                  Math.min(100, (secondsLeft / (timeLimitSeconds || 10)) * 100),
-                )}%`,
-              }}
-            />
-          </div>
-        </div>
-      ) : null}
-
       <div className="index-card nb-card scramble-card">
         <p className="nb-card-front">
           <span className="scramble-card-prompt">Alquimia de Palabras</span>
@@ -572,7 +467,6 @@ export function WordScrambleGame({
             }${solved ? " is-correct" : ""}`}
             disabled={!slot || disabled || solved}
             onClick={() => {
-              setIdleHintId(null);
               removeSlot(index);
             }}
             aria-label={
@@ -598,10 +492,9 @@ export function WordScrambleGame({
             type="button"
             className={`scramble-tile${tile.used ? " is-used" : ""}${
               isSyllableMode ? " is-syllable" : ""
-            }${idleHintId === tile.id ? " pulse-hint" : ""}`}
+            }`}
             disabled={tile.used || disabled || solved}
             onClick={() => {
-              setIdleHintId(null);
               pickTile(tile.id);
             }}
             aria-label={`${isSyllableMode ? "Sílaba" : "Letra"} ${tile.char}`}

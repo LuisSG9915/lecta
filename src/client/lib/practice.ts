@@ -108,11 +108,12 @@ export function smartContextSnippet(
 
 // ---------- Ejercicios con opciones ----------
 
-// Acertar eligiendo entre opciones vale menos que recordar la
-// respuesta sin ayuda: por eso un acierto programa «Difícil» (Hard)
-// y no «Bien». El fallo siempre vuelve a empezar (Again).
-export const EXERCISE_RATING: Record<"correct" | "wrong", Grade> = {
-  correct: Rating.Hard,
+// Acertar a la primera sin pista gradúa la tarjeta como «Bien» (Good) para
+// que avance a días en FSRS y no quede atrapada en pasos de 6 minutos.
+// Acertar con pista cuenta como «Difícil» (Hard); fallar vuelve a empezar (Again).
+export const EXERCISE_RATING: Record<"correct" | "withHint" | "wrong", Grade> = {
+  correct: Rating.Good,
+  withHint: Rating.Hard,
   wrong: Rating.Again,
 };
 

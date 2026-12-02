@@ -2,6 +2,7 @@
 // resumen del día, el progreso por etapa, el botón principal (repasar o
 // aprender) y el hueco para los modos libres.
 import {
+  BACKLOG_SPREAD_THRESHOLD,
   REVIEW_SESSION_SIZE,
 } from "../../lib/learn";
 import {
@@ -40,6 +41,8 @@ type NotebookHeroProps = {
   startLearn: () => void;
   startAdaptiveFlow: () => void;
   onStartAudioReview?: () => void;
+  onSpreadBacklog?: () => void;
+  spreadingBacklog?: boolean;
   onClose: () => void;
   /** Modos libres (plegable), debajo del botón principal. */
   children?: ReactNode;
@@ -62,6 +65,8 @@ export function NotebookHero({
   startLearn,
   startAdaptiveFlow,
   onStartAudioReview,
+  onSpreadBacklog,
+  spreadingBacklog = false,
   onClose,
   children,
 }: NotebookHeroProps) {
@@ -105,18 +110,38 @@ export function NotebookHero({
           <div className="nb-hero-header">
             <span className="nb-hero-eyebrow">La Mesa de Estudio</span>
             <h2 className="nb-hero-title">
-              {reviewWordCount > 0
-                ? `Tienes ${reviewWordCount} ${
-                    reviewWordCount === 1 ? "palabra" : "palabras"
-                  } para repasar hoy`
-                : learnableCount > 0
-                  ? `Tienes ${learnableCount} ${
-                      learnableCount === 1 ? "palabra nueva" : "palabras nuevas"
-                    } para aprender`
-                  : wordCount === 0
-                    ? "Tu Herbario está esperando tus lecturas"
-                    : `Estás al día. ${nextDueTs !== null ? `El próximo repaso: ${futureRelativeDay(nextDueTs)}` : "Tu mente descansa hoy."}`}
+              {reviewWordCount > REVIEW_SESSION_SIZE
+                ? `Tu dosis de hoy: ${REVIEW_SESSION_SIZE} palabras (~2 min)`
+                : reviewWordCount > 0
+                  ? `Tienes ${reviewWordCount} ${
+                      reviewWordCount === 1 ? "palabra" : "palabras"
+                    } para repasar hoy`
+                  : learnableCount > 0
+                    ? `Tienes ${learnableCount} ${
+                        learnableCount === 1 ? "palabra nueva" : "palabras nuevas"
+                      } para aprender`
+                    : wordCount === 0
+                      ? "Tu Herbario está esperando tus lecturas"
+                      : `Estás al día. ${nextDueTs !== null ? `El próximo repaso: ${futureRelativeDay(nextDueTs)}` : "Tu mente descansa hoy."}`}
             </h2>
+            {reviewWordCount > REVIEW_SESSION_SIZE ? (
+              <p className="meta nb-hero-backlog">
+                {reviewWordCount} acumuladas en tu Herbario.
+                {reviewWordCount > BACKLOG_SPREAD_THRESHOLD && onSpreadBacklog ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="btn--quiet nb-spread-backlog-btn"
+                      disabled={spreadingBacklog}
+                      onClick={onSpreadBacklog}
+                    >
+                      {spreadingBacklog ? "Repartiendo…" : "Repartir en la semana"}
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
 
           {wordCount > 0 ? (

@@ -34,6 +34,7 @@ export function nextReviewNote(
   pendingCount: number,
   nextDue: number,
   finishedAt: number | null,
+  failedCount = 0,
 ): string {
   if (pendingCount > 0)
     return pendingCount === 1
@@ -41,19 +42,23 @@ export function nextReviewNote(
       : ` Te quedan ${pendingCount} palabras para repasar.`;
   if (!Number.isFinite(nextDue) || finishedAt === null) return " Nada pendiente por ahora.";
   const wait = nextDue - finishedAt;
-  if (wait < 60_000) return " Una palabra fallada vuelve en un momento.";
-  if (wait < HOUR_MS) return ` Una palabra fallada vuelve en ${formatInterval(wait)}.`;
+  if (failedCount > 0 && wait < 60_000) return " Una palabra fallada vuelve en un momento.";
+  if (failedCount > 0 && wait < HOUR_MS) return ` Una palabra fallada vuelve en ${formatInterval(wait)}.`;
+  if (wait < 60_000) return " La próxima vuelve en un momento.";
   return ` La próxima vuelve en ${formatInterval(wait)}.`;
 }
 
-// «Terminado por hoy.» solo si no queda nada hasta mañana: con una fallada
-// que vuelve en 6 min el título contradecía a la nota.
+// «Terminado por hoy.» tras una sesión 100 % acertada sin pendientes, o
+// cuando lo siguiente vence mañana o después. Solo si hubo fallos reales
+// en la sesión que vuelven hoy en minutos se muestra «Repaso terminado.».
 export function reviewDoneTitle(
   pendingCount: number,
   nextDue: number,
   finishedAt: number | null,
+  failedCount = 0,
 ): string {
   if (pendingCount > 0) return "Repaso terminado.";
+  if (failedCount === 0) return "Terminado por hoy.";
   if (!Number.isFinite(nextDue) || finishedAt === null) return "Terminado por hoy.";
   const endOfDay = new Date(finishedAt);
   endOfDay.setHours(24, 0, 0, 0);
@@ -67,7 +72,7 @@ export function ReviewDone({
   pendingCount,
   onClose,
 }: ReviewDoneProps) {
-  const { finishedAt, nextDue, queueTotal, setQueue } = review;
+  const { finishedAt, nextDue, queueTotal, sessionFailedCount, setQueue } = review;
   const { combo, companionMode, updateCompanionMode } = practiceCompanion;
 
   return (
@@ -79,10 +84,12 @@ export function ReviewDone({
         mode={companionMode}
         onModeChange={updateCompanionMode}
       />
-      <p className="nb-done-title">{reviewDoneTitle(pendingCount, nextDue, finishedAt)}</p>
+      <p className="nb-done-title">
+        {reviewDoneTitle(pendingCount, nextDue, finishedAt, sessionFailedCount)}
+      </p>
       <p className="meta">
         {queueTotal} {queueTotal === 1 ? "palabra repasada" : "palabras repasadas"}.
-        {nextReviewNote(pendingCount, nextDue, finishedAt)}
+        {nextReviewNote(pendingCount, nextDue, finishedAt, sessionFailedCount)}
         {streakDays && streakDays > 1 ? ` Racha de ${streakDays} días.` : ""}
       </p>
 

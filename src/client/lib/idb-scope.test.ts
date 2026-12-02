@@ -848,12 +848,13 @@ describe("palabras guardadas y tarjetas FSRS", () => {
     expect(new Date(first!.card!.due).getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000);
     expect(reviewsOf()).toHaveLength(0);
 
-    // Ya vencida: acierto al primer intento = Hard (como el Cuaderno).
+    // Ya vencida: acierto limpio a la primera sin pista = Good (gradúa a días).
     const due = { ...first!, card: { ...first!.card!, due: new Date(Date.now() - 1000) } };
     dbFor("lecta").stores.get("savedWords")!.set(due.key, due);
     const second = await consolidateEpisodicWord(item, "book-1", scope, { errorCount: 0, usedHint: false });
     expect(second?.card?.reps).toBe(1);
-    expect(reviewsOf().map((r) => r.rating)).toEqual(["hard"]);
+    expect(second?.card?.scheduled_days).toBeGreaterThanOrEqual(1);
+    expect(reviewsOf().map((r) => r.rating)).toEqual(["good"]);
     expect(reviewsOf()[0].kind).toBe("context");
 
     // No vencida y acertada: no se adelanta el repaso.
@@ -865,7 +866,7 @@ describe("palabras guardadas y tarjetas FSRS", () => {
     const fourth = await consolidateEpisodicWord(item, "book-1", scope, { errorCount: 1 });
     expect(fourth?.card?.reps).toBe(2);
     expect(new Date(fourth!.card!.due).getTime()).toBeLessThan(Date.now() + 3600_000);
-    expect(reviewsOf().map((r) => r.rating)).toEqual(["hard", "again"]);
+    expect(reviewsOf().map((r) => r.rating)).toEqual(["good", "again"]);
   });
 });
 

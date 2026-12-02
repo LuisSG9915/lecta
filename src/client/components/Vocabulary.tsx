@@ -20,6 +20,7 @@ import {
   getActiveUserId,
   listAllAnnotations,
   listAnnotations,
+  loadSessionValue,
   putSavedWord,
   saveAnnotation,
   updateAnnotation,
@@ -33,9 +34,12 @@ import BookGlossaryModal from "./BookGlossaryModal";
 import Notice from "./Notice";
 import { useCloseOnBack } from "../hooks/useCloseOnBack";
 import {
+  BACKLOG_SPREAD_THRESHOLD,
   isLearnPending,
   LEARN_SESSION_SIZE,
+  REVIEW_SESSION_SIZE,
   reviewQueue,
+  spreadBacklogAcrossWeek,
 } from "../lib/learn";
 import { pushWordsToServer, removeWord } from "../lib/vocab";
 import { recordReview } from "../lib/reviews";
@@ -177,6 +181,24 @@ export function Vocabulary({
   const [retentionHorizon, setRetentionHorizon] = useState<RetentionHorizon>(() =>
     loadRetentionHorizon(),
   );
+  const [latestBookHash, setLatestBookHash] = useState<string | null>(null);
+  const [spreadingBacklog, setSpreadingBacklog] = useState(false);
+  const [spreadNotice, setSpreadNotice] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    const scope = captureDbScope();
+    void loadSessionValue("latestBookHash", scope)
+      .then((value) => {
+        if (!cancelled && typeof value === "string" && value.trim()) {
+          setLatestBookHash(value);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const workshopAnchorRef = useRef<HTMLDivElement>(null);
   const wordsTabsRef = useRef<HTMLDivElement>(null);
@@ -299,10 +321,17 @@ export function Vocabulary({
     const id = window.setInterval(() => setNowTick((n) => n + 1), 60_000);
     return () => window.clearInterval(id);
   }, []);
+  const preferredBookHash =
+    view.bookFilter !== "all"
+      ? view.bookFilter
+      : initialBookFilter || latestBookHash;
   const reviewWords = useMemo(
-    () => reviewQueue(scopedWords, knownKeys, exposure),
+    () =>
+      reviewQueue(scopedWords, knownKeys, exposure, new Date(), {
+        preferredBookHash,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nowTick fuerza la relectura de la hora
-    [scopedWords, knownKeys, exposure, nowTick],
+    [scopedWords, knownKeys, exposure, nowTick, preferredBookHash],
   );
   // Cuántas palabras de la cola puede cumplir cada modo: un solo recorrido,
   // no un filter con regex por botón y por render.
@@ -372,6 +401,7 @@ export function Vocabulary({
     useAi,
     canHint,
     setWords,
+    setKnowledge,
     wordsRef,
     notifyVocabChange,
     onRetentionChecked: markReviewed,
@@ -460,6 +490,32 @@ export function Vocabulary({
   const changeRetentionHorizon = (next: RetentionHorizon) => {
     void saveRetentionHorizon(next).catch(() => {});
     setRetentionHorizon(next);
+  };
+
+  const handleSpreadBacklog = async () => {
+    if (spreadingBacklog || reviewWords.length <= BACKLOG_SPREAD_THRESHOLD) return;
+    setSpreadingBacklog(true);
+    setSaveError("");
+    try {
+      const scope = captureDbScope();
+      const moved = spreadBacklogAcrossWeek(reviewWords);
+      if (!moved.length) return;
+      const persisted: SavedWord[] = [];
+      for (const item of moved) {
+        persisted.push(await updateSavedWord(item, scope));
+      }
+      void pushWordsToServer(persisted, scope);
+      const byKey = new Map(persisted.map((w) => [w.key, w]));
+      setWords((list) => list?.map((w) => byKey.get(w.key) ?? w) ?? list);
+      notifyVocabChange();
+      setSpreadNotice(
+        `Repartimos ${persisted.length} palabras en los próximos 7 días. Hoy te quedan ${Math.min(REVIEW_SESSION_SIZE, reviewWords.length)}.`,
+      );
+    } catch {
+      setSaveError("No se pudieron repartir los repasos. Intenta de nuevo.");
+    } finally {
+      setSpreadingBacklog(false);
+    }
   };
 
   // ---------- Aprender (primera exposición guiada) ----------
@@ -777,6 +833,13 @@ export function Vocabulary({
           onDismissMessage={() => setQuoteUndo(null)}
         />
       ) : null}
+      {spreadNotice ? (
+        <Notice
+          message={spreadNotice}
+          durationMs={UNDO_NOTICE_MS}
+          onDismissMessage={() => setSpreadNotice("")}
+        />
+      ) : null}
       <header className="notebook-bar">
         {isOverlay ? (
           <button
@@ -812,7 +875,11 @@ export function Vocabulary({
               : words
                 ? `${scopedWords.length === all.length ? all.length : `${scopedWords.length} de ${all.length}`} guardadas${
                     learnable.length > 0 ? ` · ${learnable.length} por aprender` : ""
-                  } · ${reviewWords.length} para repasar`
+                  } · ${
+                    reviewWords.length > REVIEW_SESSION_SIZE
+                      ? `${REVIEW_SESSION_SIZE} de ${reviewWords.length}`
+                      : reviewWords.length
+                  } para repasar`
                 : ""}
         </span>
       </header>
@@ -842,6 +909,12 @@ export function Vocabulary({
                   ? () => setAudioReviewList(audioReviewWords)
                   : undefined
               }
+              onSpreadBacklog={
+                reviewWords.length > BACKLOG_SPREAD_THRESHOLD
+                  ? () => void handleSpreadBacklog()
+                  : undefined
+              }
+              spreadingBacklog={spreadingBacklog}
               onClose={onClose}
             >
               {/* Modos libres: un solo plegable, cerrado por defecto. El héroe

@@ -12,7 +12,9 @@ import {
 } from "../lib/fsrs";
 import {
   captureDbScope,
+  saveKnowledge,
   updateSavedWord,
+  type KnownWord,
   type SavedWord,
 } from "../lib/idb";
 import {
@@ -25,8 +27,11 @@ import {
 import {
   REVIEW_SESSION_SIZE,
 } from "../lib/learn";
+import { pushKnowledgeToServer } from "../lib/reading-sync";
 import { pushWordsToServer } from "../lib/vocab";
 import { recordReview } from "../lib/reviews";
+import { applyPreviewKnownSignal, calibrationBankZipf } from "../lib/knowledge";
+import { betaFromZipf } from "../lib/profile-models";
 import {
   findEpisodicHighlightRange,
   renderHighlightedContext,
@@ -95,6 +100,7 @@ export type UseReviewSessionArgs = {
   /** Hay sesión + «Usar IA»: se ofrece la pista del gato. */
   canHint: boolean;
   setWords: React.Dispatch<React.SetStateAction<SavedWord[] | null>>;
+  setKnowledge?: React.Dispatch<React.SetStateAction<KnownWord[]>>;
   wordsRef: React.RefObject<SavedWord[] | null>;
   notifyVocabChange: () => void;
   onRetentionChecked?: (wordKey: string, at: number) => void;
@@ -110,6 +116,7 @@ export function useReviewSession({
   useAi,
   canHint,
   setWords,
+  setKnowledge,
   wordsRef,
   notifyVocabChange,
   onRetentionChecked,
@@ -176,6 +183,10 @@ export function useReviewSession({
   // Un fallo en el reto actual (también antes de un rescate a un modo más
   // fácil): el acierto posterior ya no es recuperación y se califica Again.
   const missedRef = useRef(false);
+  const [missed, setMissed] = useState(false);
+  // Palabras falladas (Again) en esta sesión: ReviewDone distingue entre
+  // un repaso con fallos reales y una sesión 100 % acertada.
+  const [sessionFailedCount, setSessionFailedCount] = useState(0);
   const petIndexRef = useRef(0);
 
   const resetExercise = () => {
@@ -188,6 +199,7 @@ export function useReviewSession({
     hintForRef.current = null;
     hintsUsedRef.current = 0;
     missedRef.current = false;
+    setMissed(false);
     setHintUsed(false);
     setMatchSel(null);
     setMatchDone(new Set());
@@ -205,6 +217,7 @@ export function useReviewSession({
   const beginQueue = (items: QueueItem[]) => {
     setQueue({ total: items.length, items });
     setFinishedAt(null);
+    setSessionFailedCount(0);
     resetExercise();
   };
 
@@ -510,7 +523,11 @@ export function useReviewSession({
   const grade = async (item: QueueItem, requested: Grade): Promise<boolean> => {
     // Bloqueo inmediato: un doble clic o dos teclas no avanzan dos tarjetas.
     if (gradingRef.current) return false;
-    const rating: Grade = missedRef.current ? Rating.Again : requested;
+    const rating: Grade = missedRef.current
+      ? Rating.Again
+      : requested === Rating.Good && hintsUsedRef.current > 0 && EXERCISE_MODES.has(item.mode)
+        ? Rating.Hard
+        : requested;
     gradingRef.current = true;
     setGrading(true);
     setSaveError("");
@@ -579,6 +596,7 @@ export function useReviewSession({
         resetCat();
       }
 
+      if (rating === Rating.Again) setSessionFailedCount((n) => n + 1);
       setWords((list) => list?.map((w) => (w.key === word.key ? stored : w)) ?? list);
       notifyVocabChange();
       setQueue((current) => {
@@ -594,6 +612,7 @@ export function useReviewSession({
       hintForRef.current = null;
       hintsUsedRef.current = 0;
       missedRef.current = false;
+      setMissed(false);
       setHintUsed(false);
       setWriteText("");
       setWritePick(null);
@@ -763,6 +782,7 @@ export function useReviewSession({
   // hay significado no se rescata y el reto se reintenta como estaba.
   const tryRescue = (item: QueueItem, speech: string): boolean => {
     missedRef.current = true;
+    setMissed(true);
     const challenge = item.adaptiveChallenge;
     if (!challenge || challenge.level <= 1) return false;
     const rescueMode: PracticeMode | null = isEligible(item.word, "choose")
@@ -778,11 +798,108 @@ export function useReviewSession({
       nextItems[0] = { ...item, mode: rescueMode, adaptiveChallenge: rescued };
       return { ...prev, items: nextItems };
     });
+    setRevealed(false);
+    setAnswered(null);
     setCatPose("greet");
     setCatSpeech(rescueMode === "choose" ? speech : "¡Tranquilo! Probemos con el significado.");
     setHintText(rescued.hint ?? null);
     setCombo(0);
     return true;
+  };
+
+  // «Ya la sé» durante el repaso: retira de inmediato una palabra obvia
+  // marcándola conocida (misma evidencia que en la ficha de Aprender).
+  const markCurrentKnown = async (): Promise<boolean> => {
+    const item = queue?.items[0];
+    if (!item || gradingRef.current) return false;
+    gradingRef.current = true;
+    setGrading(true);
+    setSaveError("");
+    try {
+      const scope = captureDbScope();
+      const word =
+        wordsRef.current?.find((w) => w.key === item.word.key && !w.deleted) ?? item.word;
+      const lang = word.language || "es";
+      const lemma = (word.lemma ?? word.form).toLowerCase();
+      const row = await saveKnowledge(
+        {
+          language: lang,
+          lemma,
+          known: true,
+          source: "declared",
+          status: "known",
+        },
+        scope,
+      );
+      setKnowledge?.((list) => [...list.filter((entry) => entry.key !== row.key), row]);
+      void pushKnowledgeToServer([row], scope);
+      void recordReview(
+        {
+          language: lang,
+          form: word.form,
+          kind: "declared",
+          rating: "known",
+        },
+        scope,
+        { award: false },
+      ).catch(() => {});
+      applyPreviewKnownSignal(lang, betaFromZipf(calibrationBankZipf(lemma, lang)));
+      triggerHaptic(12);
+      resetCat();
+      notifyVocabChange();
+      setQueue((prev) => {
+        if (!prev) return prev;
+        if (prev.items.length === 1) setFinishedAt(Date.now());
+        return { ...prev, items: prev.items.slice(1) };
+      });
+      resetExercise();
+      return true;
+    } catch {
+      setSaveError("No se pudo marcar como conocida. Intenta de nuevo.");
+      return false;
+    } finally {
+      gradingRef.current = false;
+      setGrading(false);
+    }
+  };
+
+  // «Aparcar palabra» (sanguijuela con varios fallos): la saca de la cola
+  // diaria 30 días sin borrarla del Herbario ni perder su contexto.
+  const parkCurrentWord = async (): Promise<boolean> => {
+    const item = queue?.items[0];
+    if (!item || gradingRef.current) return false;
+    gradingRef.current = true;
+    setGrading(true);
+    setSaveError("");
+    try {
+      const scope = captureDbScope();
+      const word =
+        wordsRef.current?.find((w) => w.key === item.word.key && !w.deleted) ?? item.word;
+      const due = new Date(Date.now() + 30 * 86_400_000);
+      const baseCard = word.card ?? scheduleReview(undefined, Rating.Good);
+      const stored = await updateSavedWord(
+        { ...word, card: { ...baseCard, due, lapses: 0 } },
+        scope,
+      );
+      void pushWordsToServer([stored], scope);
+      setWords((list) => list?.map((w) => (w.key === word.key ? stored : w)) ?? list);
+      triggerHaptic(10);
+      resetCat();
+      notifyVocabChange();
+      setQueue((prev) => {
+        if (!prev) return prev;
+        if (prev.items.length === 1) setFinishedAt(Date.now());
+        return { ...prev, items: prev.items.slice(1) };
+      });
+      resetExercise();
+      return true;
+    } catch {
+      setSaveError("No se pudo aparcar la palabra. Intenta de nuevo.");
+      return false;
+    } finally {
+      gradingRef.current = false;
+      setGrading(false);
+    }
   };
 
   // Una pista por reto: el gato, el botón «💡 Pista» y los minijuegos pasan por
@@ -959,10 +1076,20 @@ export function useReviewSession({
         reveal();
         return;
       }
-      const match = GRADES.find((item) => item.key === event.key);
-      if (match && revealed) {
+      if (!revealed) return;
+      if (missedRef.current) {
+        if (event.key === "1") {
+          event.preventDefault();
+          void grade(current, Rating.Again);
+        }
+        return;
+      }
+      if (event.key === "1") {
         event.preventDefault();
-        void grade(current, match.rating);
+        void grade(current, Rating.Again);
+      } else if (event.key === "2") {
+        event.preventDefault();
+        void grade(current, Rating.Good);
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -1031,7 +1158,10 @@ export function useReviewSession({
     matchLeft,
     matchRight,
     matchSel,
+    markCurrentKnown,
+    missed,
     nextDue,
+    parkCurrentWord,
     pickMeaning,
     practiceNote,
     previews,
@@ -1042,6 +1172,7 @@ export function useReviewSession({
     revealed,
     senseLikeAnswer,
     senseLikeOptions,
+    sessionFailedCount,
     setAnswered,
     setFinishedAt,
     setGrading,

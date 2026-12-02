@@ -23,7 +23,17 @@ function schedulerFor(requestRetention: number): ReturnType<typeof fsrs> {
   const clamped = Number(Math.max(0.75, Math.min(0.97, requestRetention)).toFixed(2));
   let instance = schedulers.get(clamped);
   if (!instance) {
-    instance = fsrs(generatorParameters({ enable_fuzz: true, request_retention: clamped }));
+    instance = fsrs(
+      generatorParameters({
+        enable_fuzz: true,
+        request_retention: clamped,
+        // Un solo paso corto de aprendizaje (1 min) para «Otra vez»/«Difícil»:
+        // un acierto limpio («Bien») gradúa la tarjeta a días desde el primer
+        // repaso en vez de atraparla en pasos de 6–10 minutos.
+        learning_steps: ["1m"],
+        relearning_steps: ["10m"],
+      }),
+    );
     schedulers.set(clamped, instance);
   }
   return instance;

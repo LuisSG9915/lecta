@@ -483,16 +483,19 @@ describe("Ritmo de repaso", () => {
       .find((b) => b.textContent === label)
       ?.getAttribute("aria-pressed");
 
-  it("muestra el ritmo equilibrado por defecto y guarda el que elijas", async () => {
+  it("muestra el ritmo equilibrado por defecto y guarda el que elijas sin porcentajes técnicos", async () => {
     listWordsMock.mockResolvedValue([word({ form: "casa", meaning: "hogar" })]);
     await render();
-    expect(pressed("Equilibrado 90%")).toBe("true");
-    expect(pressed("Fluido 85%")).toBe("false");
+    expect(pressed("Equilibrado")).toBe("true");
+    expect(pressed("Fluido")).toBe("false");
+    expect(text()).not.toContain("85%");
+    expect(text()).not.toContain("90%");
+    expect(text()).not.toContain("93%");
 
-    await click("Fluido 85%");
+    await click("Fluido");
     expect(saveSessionMock).toHaveBeenCalledWith(RETENTION_HORIZON_KEY, "relaxed", undefined);
-    expect(pressed("Fluido 85%")).toBe("true");
-    expect(pressed("Equilibrado 90%")).toBe("false");
+    expect(pressed("Fluido")).toBe("true");
+    expect(pressed("Equilibrado")).toBe("false");
   });
 });
 
@@ -1799,18 +1802,18 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await click("Continuar");
   };
 
-  // La palabra recién repasada vuelve en minutos: no se dice «por hoy»
-  // («Terminado por hoy.» solo cuando lo siguiente vence mañana o después).
-  it("vaciar la cola cierra con «Repaso terminado.» y la próxima fecha", async () => {
+  // Un acierto limpio gradúa la tarjeta a días y celebra «Terminado por hoy.»
+  // sin acusar falsas palabras falladas.
+  it("vaciar la cola sin fallos cierra con «Terminado por hoy.» y la próxima fecha en días", async () => {
     listWordsMock.mockResolvedValue([dueWord("brisa", 1)]);
     exposureFor(["es:brisa"]);
     await render();
     await click("Repasar 1 palabra");
     await responder();
-    expect(text()).toContain("Repaso terminado.");
-    expect(text()).not.toContain("Terminado por hoy.");
+    expect(text()).toContain("Terminado por hoy.");
+    expect(text()).not.toContain("Una palabra fallada");
     expect(text()).toContain("1 palabra repasada");
-    expect(text()).toMatch(/vuelve en|Nada pendiente|Te queda/);
+    expect(text()).toMatch(/La próxima vuelve en|Nada pendiente/);
     expect(text()).not.toContain("XP");
     expect(button("Volver a mi lectura")).toBeTruthy();
   });
@@ -2551,5 +2554,106 @@ describe("E13 — Postal de palabra en su frase desde el Herbario", () => {
       Object.defineProperty(window, "speechSynthesis", { configurable: true, value: prevSynth });
       Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: prevUtter });
     }
+  });
+});
+
+describe("Prioridad 1 · Repaso sin agobio, 2 gestos, rescate honesto, sanguijuelas y dosis diaria", () => {
+  const pastIso = () => new Date(Date.now() - 86_400_000).toISOString();
+
+  it("autocalificación usa 2 gestos claros («Aún me cuesta» / «La recordé») + «Ya la sé»", async () => {
+    listWordsMock.mockResolvedValue([
+      word({
+        form: "lucero",
+        meaning: "estrella brillante",
+        presentedAt: 1,
+        card: { reps: 1, stability: 1, due: pastIso() } as never,
+      }),
+    ]);
+    await render();
+    await click("Repasar 1 palabra");
+    expect(button("Ya la sé")).toBeTruthy();
+    await click("Mostrar respuesta");
+
+    expect(button("Aún me cuesta")).toBeTruthy();
+    expect(button("La recordé")).toBeTruthy();
+    expect(button("Difícil")).toBeUndefined();
+    expect(button("Fácil")).toBeUndefined();
+
+    await click("La recordé");
+    expect(recordReviewMock.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ form: "lucero", rating: "good" }),
+    );
+    expect(text()).toContain("Terminado por hoy.");
+  });
+
+  it("rescate a modo significado muestra una confirmación honesta única sin botones falsos", async () => {
+    listWordsMock.mockResolvedValue([
+      word({
+        form: "brisa",
+        meaning: "viento suave",
+        context: undefined,
+        presentedAt: 1,
+        card: { reps: 3, stability: 5, due: pastIso() } as never,
+      }),
+    ]);
+    await render();
+    await click("Repasar 1 palabra");
+    await act(async () => {
+      scrambleProps.current?.onWrong?.();
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    await click("Mostrar respuesta");
+    expect(button("Entendido, volverá pronto")).toBeTruthy();
+    expect(button("La recordé")).toBeUndefined();
+    expect(button("Aún me cuesta")).toBeUndefined();
+
+    await click("Entendido, volverá pronto");
+    expect(recordReviewMock.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ form: "brisa", rating: "again" }),
+    );
+  });
+
+  it("sanguijuelas (lapses >= 4) muestran aviso suave con «Aparcar palabra» y «Ya la sé»", async () => {
+    listWordsMock.mockResolvedValue([
+      word({
+        form: "ignoto",
+        meaning: "desconocido",
+        presentedAt: 1,
+        card: { reps: 6, stability: 2, lapses: 4, state: 2, due: pastIso() } as never,
+      }),
+    ]);
+    await render();
+    await click("Repasar 1 palabra");
+    expect(text()).toContain("Esta palabra te ha costado varias veces");
+    expect(button("Aparcar palabra")).toBeTruthy();
+    expect(button("Ya la sé")).toBeTruthy();
+
+    await click("Aparcar palabra");
+    expect(updateWordMock).toHaveBeenCalledTimes(1);
+    const saved = updateWordMock.mock.calls[0][0] as SavedWord;
+    expect(saved.card?.lapses).toBe(0);
+    expect(new Date(saved.card!.due).getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000);
+  });
+
+  it("con >20 vencidas muestra dosis diaria de 5 y ofrece «Repartir en la semana»", async () => {
+    const many = Array.from({ length: 25 }, (_, i) =>
+      word({
+        form: `palabra${i}`,
+        meaning: `sentido ${i}`,
+        presentedAt: 1,
+        card: { reps: 2, stability: 4, difficulty: 5, lapses: 0, state: 2, due: pastIso() } as never,
+      }),
+    );
+    listWordsMock.mockResolvedValue(many);
+    await render();
+
+    expect(text()).toContain("Tu dosis de hoy: 5 palabras (~2 min)");
+    expect(text()).toContain("25 acumuladas en tu Herbario");
+    expect(button("Repartir en la semana")).toBeTruthy();
+
+    await click("Repartir en la semana");
+    expect(updateWordMock).toHaveBeenCalledTimes(20);
+    expect(text()).toContain("Repartimos 20 palabras en los próximos 7 días");
+    expect(button("Repartir en la semana")).toBeUndefined();
   });
 });

@@ -162,25 +162,37 @@ describe("WordScrambleGame", () => {
     );
   });
 
-  it("adds pulse-hint class to matching tile after 8 seconds of inactivity", () => {
+  it("no dispara auto-pista silenciosa ni marca usedHint tras 8+ segundos de inactividad", () => {
+    const onSolve = vi.fn();
     render(
       h(WordScrambleGame, {
         targetWord: "sol",
-        onSolve: vi.fn(),
+        onSolve,
       }),
     );
 
-    expect(host.querySelector(".pulse-hint")).toBeNull();
-
-    // Advance 8 seconds
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(15_000);
     });
 
-    const hintTile = host.querySelector(".pulse-hint");
-    expect(hintTile).not.toBeNull();
-    // The first slot needs 'S', so the tile with 'S' should have pulse-hint
-    expect(hintTile?.textContent?.trim()).toBe("S");
+    expect(host.querySelector(".pulse-hint")).toBeNull();
+
+    // Resolver tras pensar en silencio no debe penalizarse como pista usada
+    for (const key of ["s", "o", "l"]) {
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      });
+    }
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    expect(onSolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCount: 0,
+        usedHint: false,
+      }),
+    );
   });
 
   describe("Consolidación episódica (Fase 2)", () => {
@@ -202,7 +214,7 @@ describe("WordScrambleGame", () => {
       expect(context?.textContent).toContain("brillaba");
     });
 
-    it("muestra el temporizador regresivo cuando timeLimitSeconds está activo", () => {
+    it("no muestra temporizador regresivo aunque se pase timeLimitSeconds", () => {
       render(
         h(WordScrambleGame, {
           targetWord: "sol",
@@ -211,16 +223,8 @@ describe("WordScrambleGame", () => {
         }),
       );
 
-      const timer = host.querySelector(".scramble-timer");
-      expect(timer).not.toBeNull();
-      const badge = host.querySelector(".scramble-timer-badge");
-      expect(badge?.textContent).toContain("10s");
-
-      // Avanzar 2 segundos
-      act(() => {
-        vi.advanceTimersByTime(2000);
-      });
-      expect(badge?.textContent).toContain("8s");
+      expect(host.querySelector(".scramble-timer")).toBeNull();
+      expect(host.querySelector(".scramble-timer-badge")).toBeNull();
     });
 
     it("reproduce la pronunciación con speech.ts al acertar una palabra en L2", async () => {
@@ -252,26 +256,6 @@ describe("WordScrambleGame", () => {
         vi.advanceTimersByTime(800);
       });
       expect(onSolve).toHaveBeenCalledTimes(1);
-    });
-
-    it("aplica clase is-urgent cuando quedan 3 segundos o menos en el temporizador", () => {
-      render(
-        h(WordScrambleGame, {
-          targetWord: "luna",
-          timeLimitSeconds: 5,
-          onSolve: vi.fn(),
-        }),
-      );
-
-      const badge = host.querySelector(".scramble-timer-badge");
-      expect(badge?.classList.contains("is-urgent")).toBe(false);
-
-      // Avanzar 2 segundos -> quedan 3s
-      act(() => {
-        vi.advanceTimersByTime(2000);
-      });
-      expect(badge?.textContent).toContain("3s");
-      expect(badge?.classList.contains("is-urgent")).toBe(true);
     });
   });
 });

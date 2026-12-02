@@ -215,9 +215,9 @@ export function HerbarioPanel({
                     <span className="meta">Ritmo de repaso</span>
                     {(
                       [
-                        { id: "relaxed", label: "Fluido 85%", hint: "Repasa menos seguido: aceptas olvidar un poco más" },
-                        { id: "standard", label: "Equilibrado 90%", hint: "Equilibrio entre esfuerzo y memoria" },
-                        { id: "intensive", label: "Firme 93%", hint: "Repasa más seguido para olvidar menos" },
+                        { id: "relaxed", label: "Fluido", hint: "Repasa menos seguido: aceptas olvidar un poco más" },
+                        { id: "standard", label: "Equilibrado", hint: "Equilibrio entre esfuerzo y memoria" },
+                        { id: "intensive", label: "Firme", hint: "Repasa más seguido para olvidar menos" },
                       ] as const
                     ).map(({ id, label, hint }) => (
                       <button

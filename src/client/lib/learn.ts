@@ -127,17 +127,44 @@ export const REVIEW_SESSION_SIZE = 5;
 // siguiente tanda («Seguir aprendiendo»).
 export const LEARN_SESSION_SIZE = 5;
 
+/** A partir de esta cantidad de vencidas se ofrece «Repartir en la semana». */
+export const BACKLOG_SPREAD_THRESHOLD = 20;
+export const BACKLOG_SPREAD_DAYS = 7;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Recuperabilidad aproximada (curva FSRS R(t, S) = (1 + t/(9·S))^-1) sin
+// cargar ts-fsrs en el arranque. Valores más altos = más recuperable hoy.
+function estimatedRetrievability(word: SavedWord, nowMs: number): number {
+  const card = word.card;
+  const stability =
+    typeof card?.stability === "number" && Number.isFinite(card.stability) && card.stability > 0
+      ? card.stability
+      : 0;
+  if (stability <= 0) return 0.9;
+  const lastReviewMs = card?.last_review ? new Date(card.last_review).getTime() : NaN;
+  const dueMs = card?.due ? new Date(card.due).getTime() : nowMs;
+  const elapsedDays = Number.isFinite(lastReviewMs)
+    ? Math.max(0, (nowMs - lastReviewMs) / DAY_MS)
+    : Math.max(0, (nowMs - dueMs) / DAY_MS + stability);
+  return 1 / (1 + elapsedDays / (9 * stability));
+}
+
 // Vencidas que YA pasaron por la ficha («Quiero aprenderla») o por un repaso
 // real: una palabra con reps 0 y sin exposición no se examina. Sin vencidas
 // no hay respaldo: adelantar repasos escribiría FSRS fuera de plazo.
-// Orden: primero lo que el usuario marcó como prioritario y después lo más
-// atrasado; el desempate por clave mantiene la cola estable entre renders.
+// Orden: primero prioridad explícita, luego palabras del libro activo,
+// después mayor recuperabilidad / vencimiento más reciente (evita abrir con
+// las más olvidadas tras una pausa); el desempate por clave mantiene la cola estable.
 export function reviewQueue(
   words: SavedWord[],
   knownKeys: Set<string>,
   exposure: LearnExposure,
   now = new Date(),
+  options?: { preferredBookHash?: string | null },
 ): SavedWord[] {
+  const nowMs = now.getTime();
+  const preferred = options?.preferredBookHash || null;
   const dueOf = (word: SavedWord) => {
     const due = word.card?.due;
     return due ? new Date(due).getTime() : 0;
@@ -151,12 +178,61 @@ export function reviewQueue(
         !isLearnPending(word, knownKeys, exposure) &&
         isDue(word.card, now),
     )
-    .sort(
-      (a, b) =>
-        (b.priority ? 1 : 0) - (a.priority ? 1 : 0) ||
-        dueOf(a) - dueOf(b) ||
-        (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-    );
+    .sort((a, b) => {
+      const prioDiff = (b.priority ? 1 : 0) - (a.priority ? 1 : 0);
+      if (prioDiff !== 0) return prioDiff;
+      if (preferred) {
+        const bookDiff = (b.bookHash === preferred ? 1 : 0) - (a.bookHash === preferred ? 1 : 0);
+        if (bookDiff !== 0) return bookDiff;
+      }
+      const rDiff = estimatedRetrievability(b, nowMs) - estimatedRetrievability(a, nowMs);
+      if (Math.abs(rDiff) > 1e-6) return rDiff;
+      const dueDiff = dueOf(b) - dueOf(a);
+      if (dueDiff !== 0) return dueDiff;
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    });
+}
+
+/**
+ * Redistribuye las fechas `card.due` de las palabras vencidas en los próximos
+ * `days` días sin alterar estabilidad, dificultad ni repeticiones.
+ * Mantiene `keepToday` (por defecto la dosis diaria de 5) para hoy y devuelve
+ * únicamente las palabras cuya fecha de vencimiento se desplazó.
+ */
+export function spreadBacklogAcrossWeek(
+  dueWords: SavedWord[],
+  now = new Date(),
+  options?: { days?: number; keepToday?: number },
+): SavedWord[] {
+  const keepToday = Math.max(0, options?.keepToday ?? REVIEW_SESSION_SIZE);
+  const days = Math.max(1, options?.days ?? BACKLOG_SPREAD_DAYS);
+  const rest = dueWords.slice(keepToday);
+  if (rest.length === 0) return [];
+  const nowMs = now.getTime();
+  return rest.map((word, index) => {
+    // Bloques contiguos: las más recuperables/libro activo quedan en días 1–2
+    // y el resto se reparte con suavidad hasta el día `days`.
+    const dayOffset = 1 + Math.floor((index * days) / rest.length);
+    const nextDue = new Date(nowMs + dayOffset * DAY_MS);
+    const baseCard = word.card ?? {
+      due: nextDue,
+      stability: 0,
+      difficulty: 0,
+      elapsed_days: 0,
+      scheduled_days: 0,
+      learning_steps: 0,
+      reps: 0,
+      lapses: 0,
+      state: 0,
+    };
+    return {
+      ...word,
+      card: {
+        ...baseCard,
+        due: nextDue,
+      },
+    };
+  });
 }
 
 // ---------- El Reto del Escritor (Evaluación de oraciones) ----------
