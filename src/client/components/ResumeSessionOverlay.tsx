@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import type { SceneReturnRecap } from "../lib/page-recap";
+import {
+  buildRecapExcerpts,
+  useRecapSpeech,
+  type SceneReturnRecap,
+} from "../lib/page-recap";
 import { requestCharacterRecap } from "../lib/lexicon";
 import { trackPlanEvent } from "../lib/plan-events";
 import Icon from "./Icon";
@@ -14,7 +18,12 @@ export interface ResumeSessionOverlayProps {
   onResumeReading: () => void;
   /** Nombres propios del pasaje para «¿Quién era…?» (opcional). */
   characters?: string[];
+  /** Fragmentos recientes acumulados del capítulo y menciones previas (sin spoilers). */
+  recentExcerpts?: string[];
+  /** Menciones previas por personaje (opcional, sin spoilers). */
+  characterMentions?: Record<string, string[]>;
   bookTitle?: string;
+  bookLanguage?: string;
   className?: string;
 }
 
@@ -48,7 +57,10 @@ export default function ResumeSessionOverlay({
   lastReadSentences,
   onResumeReading,
   characters = [],
+  recentExcerpts,
+  characterMentions,
   bookTitle,
+  bookLanguage = "es",
   className = "",
 }: ResumeSessionOverlayProps) {
   const [recaps, setRecaps] = useState<Record<string, string>>({});
@@ -57,17 +69,37 @@ export default function ResumeSessionOverlay({
   const inflightRef = useRef<Set<string>>(new Set());
   // Estado de la petición por nombre: «loading» mientras vuela, «error» si falló.
   const [pending, setPending] = useState<Record<string, "loading" | "error">>({});
+  const { speaking, toggle: toggleSpeech, stop: stopSpeech } = useRecapSpeech();
   const names = characters.slice(0, 3);
+
+  const handleToggleSpeech = () => {
+    const lines = [
+      { text: recapLine, language: "es" },
+      ...(lastReadSentences ? [{ text: lastReadSentences, language: bookLanguage }] : []),
+    ];
+    toggleSpeech(lines);
+  };
+
+  const handleResume = () => {
+    stopSpeech();
+    onResumeReading();
+  };
 
   // Solo al tocar: nada de red al montar. Una llamada por nombre.
   const askWho = async (name: string) => {
     if (askedRef.current.has(name) || inflightRef.current.has(name)) return;
     inflightRef.current.add(name);
     setPending((prev) => ({ ...prev, [name]: "loading" }));
+    const excerptsSoFar = buildRecapExcerpts({
+      name,
+      priorMentions: characterMentions?.[name],
+      recentExcerpts,
+      lastReadSentences,
+    });
     const result = await requestCharacterRecap({
       entityName: name,
       bookTitle,
-      excerptsSoFar: lastReadSentences ? [lastReadSentences] : [],
+      excerptsSoFar,
     });
     inflightRef.current.delete(name);
     const clear = () =>
@@ -157,10 +189,22 @@ export default function ResumeSessionOverlay({
       <button
         type="button"
         className="btn btn--primary resume-session-primary-btn"
-        onClick={onResumeReading}
+        onClick={handleResume}
       >
         Retomar lectura
       </button>
+
+      {(recapLine || lastReadSentences) ? (
+        <button
+          type="button"
+          className="btn--quiet resume-session-listen-btn"
+          aria-pressed={speaking}
+          onClick={handleToggleSpeech}
+        >
+          <Icon name={speaking ? "stop" : "speaker"} size={15} />{" "}
+          {speaking ? "Detener" : "Escuchar"}
+        </button>
+      ) : null}
     </div>
   );
 }

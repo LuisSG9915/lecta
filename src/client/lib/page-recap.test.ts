@@ -9,9 +9,12 @@ import {
   generateZeroSpoilerSceneRecap,
   loadCharacterMemoryEnabled,
   saveCharacterMemoryEnabled,
+  buildRecapExcerpts,
   type SceneReturnRecap,
 } from "./page-recap";
 import * as accountFetchModule from "./account-fetch";
+import * as idbModule from "./idb";
+import * as speechModule from "./speech";
 import ReaderRecapBubble, { formatTimeAway } from "../components/ReaderRecapBubble";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -119,6 +122,55 @@ describe("page-recap", () => {
     expect(capturedBody).not.toContain("Página 1");
     expect(capturedBody).not.toContain("Página 2");
     expect(res.bullets).toHaveLength(3);
+  });
+
+  it("cachea el resumen en IndexedDB por (bookHash, sectionIndex, huella) y evita re-gastar cuota", async () => {
+    const store = new Map<string, string>();
+    vi.spyOn(idbModule, "loadSessionValue").mockImplementation(async (key) => store.get(key));
+    vi.spyOn(idbModule, "saveSessionValue").mockImplementation(async (key, val) => {
+      store.set(key, val);
+      return key;
+    });
+    const fetchSpy = vi.spyOn(accountFetchModule, "accountFetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        bullets: ["Viñeta 1", "Viñeta 2", "Viñeta 3"],
+        hookQuestion: "¿Qué seguirá ahora?",
+      }),
+    } as unknown as Response);
+
+    const first = await requestLastPagesRecap({
+      lastPagesText: ["Página A de prueba.", "Página B de prueba."],
+      bookTitle: "Obra",
+      bookHash: "hash-libro-1",
+      sectionIndex: 4,
+    });
+    const second = await requestLastPagesRecap({
+      lastPagesText: ["Página A de prueba.", "Página B de prueba."],
+      bookTitle: "Obra",
+      bookHash: "hash-libro-1",
+      sectionIndex: 4,
+    });
+
+    expect(first.bullets).toEqual(["Viñeta 1", "Viñeta 2", "Viñeta 3"]);
+    expect(second).toEqual(first);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("buildRecapExcerpts combina menciones previas, fragmentos recientes y última frase sin duplicar", () => {
+    const excerpts = buildRecapExcerpts({
+      name: "Dante",
+      priorMentions: ["Dante cruzó la selva oscura en el canto I."],
+      recentExcerpts: [
+        "La noche caía sobre la colina.",
+        "Dante escuchó la voz de Virgilio entre la bruma.",
+      ],
+      lastReadSentences: "Dante miró hacia el horizonte.",
+    });
+    expect(excerpts[0]).toContain("canto I");
+    expect(excerpts).toContain("Dante escuchó la voz de Virgilio entre la bruma.");
+    expect(excerpts[excerpts.length - 1]).toBe("Dante miró hacia el horizonte.");
   });
 
   describe("generateZeroSpoilerSceneRecap & Preferences (Fase 3)", () => {
@@ -284,6 +336,44 @@ describe("page-recap", () => {
       expect(listItems.length).toBe(2);
       expect(listItems[0].textContent).toBe("Punto A");
       expect(listItems[1].textContent).toBe("Punto B");
+    });
+
+    it("ofrece botón 1-toque Escuchar / Detener con icono y detiene al cerrar", async () => {
+      let finishSpeak!: () => void;
+      const speakSpy = vi.spyOn(speechModule, "speakWord").mockImplementation(
+        () => new Promise<void>((resolve) => { finishSpeak = resolve; }),
+      );
+      const stopSpy = vi.spyOn(speechModule, "stopSpeaking").mockImplementation(() => undefined);
+      const onDismiss = vi.fn();
+
+      render(
+        h(ReaderRecapBubble, {
+          recapBullets: ["Punto clave uno.", "Punto clave dos."],
+          onDismiss,
+        }),
+      );
+
+      const listenBtn = host.querySelector<HTMLButtonElement>(".recap-listen-btn")!;
+      expect(listenBtn).not.toBeNull();
+      expect(listenBtn.textContent).toContain("Escuchar");
+      expect(listenBtn.querySelector(".icon--speaker")).toBeTruthy();
+
+      await act(async () => {
+        click(listenBtn);
+      });
+      expect(speakSpy).toHaveBeenCalledWith("Punto clave uno.. Punto clave dos.", "es", 0.95);
+      expect(listenBtn.textContent).toContain("Detener");
+      expect(listenBtn.querySelector(".icon--stop")).toBeTruthy();
+
+      // Cerrar la burbuja detiene la locución
+      const closeBtn = host.querySelector<HTMLButtonElement>(".recap-close-btn")!;
+      await act(async () => {
+        click(closeBtn);
+      });
+      expect(stopSpy).toHaveBeenCalled();
+      expect(onDismiss).toHaveBeenCalled();
+      finishSpeak();
+      vi.restoreAllMocks();
     });
   });
 

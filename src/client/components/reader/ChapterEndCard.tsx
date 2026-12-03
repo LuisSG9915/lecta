@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ChapterQuestion } from "../../lib/chapter-question";
 import {
   CHAPTER_FOLLOW_OPTIONS,
   saveChapterFollowAnswer,
@@ -30,7 +31,26 @@ interface ChapterEndCardProps {
   onArchiveArticle?: () => void;
   /** Último capítulo del libro: abre el colofón. */
   onOpenColophon?: () => void;
+  /**
+   * «Una pregunta sobre este capítulo»: se pide solo al abrir el bloque (plegado
+   * por defecto). Sin esta función el bloque no aparece.
+   */
+  onRequestChapterQuestion?: () => Promise<ChapterQuestion | null>;
 }
+
+type QuestionState = {
+  chapterKey: string;
+  status: "closed" | "loading" | "ready" | "empty";
+  question: ChapterQuestion | null;
+  picked: number | null;
+};
+
+const CLOSED_QUESTION = (chapterKey: string): QuestionState => ({
+  chapterKey,
+  status: "closed",
+  question: null,
+  picked: null,
+});
 
 /** Tarjeta de cierre natural de capítulo: resumen sereno, pulso inline y chip opcional. */
 export function ChapterEndCard({
@@ -46,6 +66,7 @@ export function ChapterEndCard({
   onOpenNotebook,
   onArchiveArticle,
   onOpenColophon,
+  onRequestChapterQuestion,
 }: ChapterEndCardProps) {
   const heardLower = new Set(heardReencounters.map((form) => form.toLowerCase()));
   const readOnlyReencounters = heardReencounters.length
@@ -66,6 +87,9 @@ export function ChapterEndCard({
   }>({ chapterKey: "", level: null });
 
   const chapterKey = `${bookId ?? ""}:${chapterId ?? label}`;
+  const [questionRaw, setQuestionState] = useState<QuestionState>(CLOSED_QUESTION(""));
+  const questionState =
+    questionRaw.chapterKey === chapterKey ? questionRaw : CLOSED_QUESTION(chapterKey);
   const confirmedForms = confirmedState.chapterKey === chapterKey ? confirmedState.forms : [];
   const followLevel = followState.chapterKey === chapterKey ? followState.level : null;
 
@@ -84,6 +108,29 @@ export function ChapterEndCard({
       void saveChapterFollowAnswer(bookId, chapterId, level).catch(() => {});
     }
   };
+
+  const toggleQuestion = () => {
+    if (!onRequestChapterQuestion) return;
+    if (questionState.status !== "closed") {
+      setQuestionState(CLOSED_QUESTION(chapterKey));
+      return;
+    }
+    setQuestionState({ chapterKey, status: "loading", question: null, picked: null });
+    void onRequestChapterQuestion()
+      .catch(() => null)
+      .then((question) =>
+        setQuestionState((prev) =>
+          prev.chapterKey === chapterKey && prev.status === "loading"
+            ? { chapterKey, status: question ? "ready" : "empty", question, picked: null }
+            : prev,
+        ),
+      );
+  };
+
+  const pickedOption =
+    questionState.question && questionState.picked !== null
+      ? questionState.question.options[questionState.picked]
+      : null;
 
   return (
     <div className="chapter-summary" role="status">
@@ -170,6 +217,56 @@ export function ChapterEndCard({
               </div>
             </>
           )}
+        </div>
+      ) : null}
+      {onRequestChapterQuestion ? (
+        <div className="chapter-summary-follow" aria-label="Una pregunta sobre este capítulo">
+          <button
+            type="button"
+            className="btn--quiet chapter-summary-question-toggle"
+            aria-expanded={questionState.status !== "closed"}
+            onClick={toggleQuestion}
+          >
+            <Icon name="quote" size={12} /> Una pregunta sobre este capítulo
+          </button>
+          {questionState.status === "loading" ? (
+            <p className="chapter-summary-follow-prompt" aria-live="polite">
+              Pensando una pregunta…
+            </p>
+          ) : null}
+          {questionState.status === "empty" ? (
+            <p className="chapter-summary-follow-prompt" aria-live="polite">
+              Este capítulo es muy corto para una pregunta.
+            </p>
+          ) : null}
+          {questionState.status === "ready" && questionState.question ? (
+            <>
+              <span className="chapter-summary-follow-prompt">{questionState.question.question}</span>
+              <div className="chapter-summary-follow-options">
+                {questionState.question.options.map((option, index) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    className="btn--quiet"
+                    aria-pressed={questionState.picked === index}
+                    onClick={() => setQuestionState({ ...questionState, picked: index })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <div aria-live="polite" className="chapter-summary-reencounters">
+                {pickedOption ? (
+                  <>
+                    <p className="chapter-summary-follow-done">{pickedOption.reflection}</p>
+                    {pickedOption.anchorQuote ? (
+                      <em className="chapter-summary-question-quote">«{pickedOption.anchorQuote}»</em>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
       <div className="chapter-summary-actions">

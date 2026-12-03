@@ -11,9 +11,10 @@ export const EXPLAIN_PROMPT_VERSION = "explain-v1";
 export const EVALUATE_PROMPT_VERSION = "evaluate-v1";
 export const STORY_PROMPT_VERSION = "story-v1";
 export const EXPLAIN_PASSAGE_PROMPT_VERSION = "explain-passage-v1";
-export const PAGE_RECAP_PROMPT_VERSION = "page-recap-v1";
+export const PAGE_RECAP_PROMPT_VERSION = "page-recap-v2";
 export const COACH_PROMPT_VERSION = "coach-v4";
 export const CHARACTER_RECAP_PROMPT_VERSION = "character-recap-v1";
+export const CHAPTER_QUESTION_PROMPT_VERSION = "chapter-question-v1";
 
 const POS_VALUES = new Set([
   "sustantivo",
@@ -87,6 +88,7 @@ export type DeepSeekOperation =
   | "page_recap"
   | "translate"
   | "character_recap"
+  | "chapter_question"
   | "coach";
 
 // Techo de tokens de salida por operación. En la muestra A/B de
@@ -105,6 +107,7 @@ export const AI_CALL_LIMITS = {
   page_recap: 90,
   translate: 260,
   character_recap: 256,
+  chapter_question: 220,
   coach: 160,
 } as const satisfies Record<DeepSeekOperation, number>;
 
@@ -1265,14 +1268,65 @@ export function parseCompanionNote(raw: string): CompanionNoteResponse | null {
   };
 }
 
+// Nota cálida sin IA: el ánimo genérico no justifica gastar cuota. Misma
+// entrada, misma carta (la variante sale de un hash de los datos); solo
+// nombra lo que el lector ya trae (logro, rango, libro o palabra).
+const COMPANION_NOTE_OPENINGS = [
+  "Hoy diste un paso tranquilo y firme.",
+  "Qué gusto verte seguir con tu lectura.",
+  "Cada página que lees se queda contigo.",
+  "Sin prisa, pero sin pausa: así se hace un lector.",
+];
+const COMPANION_NOTE_CLOSINGS = [
+  "Aquí estaré cuando quieras seguir.",
+  "Lo que viene se leerá aún mejor.",
+  "Tu ritmo es el bueno.",
+  "Cuando vuelvas, el libro te espera.",
+];
+
+export function deterministicCompanionNote(input: {
+  catName?: string;
+  achievement?: string;
+  rankName?: string;
+  bookTitle?: string;
+  masteredWord?: string;
+}): CompanionNoteResponse {
+  const catName = input.catName?.trim() || "Michi";
+  const seed = [input.achievement, input.rankName, input.bookTitle, input.masteredWord, catName]
+    .map((value) => value ?? "")
+    .join("|");
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  const opening = COMPANION_NOTE_OPENINGS[hash % COMPANION_NOTE_OPENINGS.length];
+  const closing = COMPANION_NOTE_CLOSINGS[(hash >>> 3) % COMPANION_NOTE_CLOSINGS.length];
+  const detail = input.masteredWord?.trim()
+    ? `«${input.masteredWord.trim()}» ya es tuya.`
+    : input.rankName?.trim()
+      ? `Ahora eres ${input.rankName.trim()}.`
+      : input.bookTitle?.trim()
+        ? `«${input.bookTitle.trim()}» va tomando forma.`
+        : input.achievement?.trim()
+          ? `${input.achievement.trim()}: bien hecho.`
+          : closing;
+  return {
+    title: "Una nota de tu compañero",
+    note: `${opening} ${detail}`.slice(0, 300),
+    signOff: `Con cariño, ${catName}`.slice(0, 60),
+  };
+}
+
 // ---------- Rescate de lectura / Recuperar el hilo (Lecta TDAH) ----------
 
-export const PAGE_RECAP_SYSTEM_PROMPT = `Eres el gato compañero lector de Lecta. Ayudas a un lector que se distrajo o leyó en piloto automático a recuperar el hilo de la página actual sin abrumarlo. Devuelve estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
-{"bullets":["<idea clave 1 en máx 15 palabras>","<idea clave 2 en máx 15 palabras>"],"hookQuestion":"<pregunta intrigante de 1 oración sobre lo que está pasando o por venir>"}
+export const PAGE_RECAP_SYSTEM_PROMPT = `Eres el gato compañero lector de Lecta. Ayudas a un lector que se distrajo o volvió tras unos días a recuperar el hilo de lo último que leyó sin abrumarlo. Devuelve estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"bullets":["<idea clave 1 en máx 15 palabras>","<idea clave 2 en máx 15 palabras>","<idea clave 3 en máx 15 palabras>"],"hookQuestion":"<pregunta intrigante de 1 oración sobre lo que está pasando o por venir>"}
 Reglas:
-- "bullets": exactamente 2 puntos clave ultra sintéticos que resuman la acción o pensamiento de la página.
+- "bullets": de 2 a 3 puntos clave ultra sintéticos (uno por página o escena si el texto trae varias separadas por «---»), en orden de lectura.
 - "hookQuestion": una pregunta sugerente que despierte la curiosidad para seguir leyendo sin spoilers.
-- Máximo 90 tokens en total. Tono empático, lúcido y literario.`;
+- Prohibido inventar o adelantar hechos que no estén en el texto. Máximo 140 tokens en total. Tono empático, lúcido y literario.`;
+
+// Tope del texto que se manda a resumir: 3 páginas reales (~1 200 caracteres
+// cada una) caben enteras y el cuerpo sigue muy por debajo de los 64 KB.
+export const PAGE_RECAP_INPUT_CHARS = 3600;
 
 export function buildPageRecapPrompt(recentPagesText: string): {
   prompt: string;
@@ -1300,7 +1354,7 @@ export function buildPageRecapPrompt(
   const parts: string[] = [];
   if (inputOrText.bookTitle) parts.push(`Libro: «${inputOrText.bookTitle}»`);
   if (inputOrText.chapterTitle) parts.push(`Capítulo: «${inputOrText.chapterTitle}»`);
-  parts.push(`Texto actual de la página:\n«${inputOrText.text.trim().slice(0, 1500)}»`);
+  parts.push(`Texto reciente leído:\n«${inputOrText.text.trim().slice(0, PAGE_RECAP_INPUT_CHARS)}»`);
   return parts.join("\n");
 }
 
@@ -1323,7 +1377,7 @@ export function parsePageRecap(raw: string): PageRecapResponse | null {
     ? obj.bullets
         .filter((b): b is string => typeof b === "string" && Boolean(b.trim()))
         .map((b) => b.trim().slice(0, 140))
-        .slice(0, 2)
+        .slice(0, 3)
     : [];
   const hookQuestion =
     typeof obj.hookQuestion === "string" ? obj.hookQuestion.trim().slice(0, 160) : "";
@@ -1428,6 +1482,102 @@ export function deterministicCharacterRecapFallback(
     role: "Personaje / Lugar de la obra",
     fallback: true,
   };
+}
+
+// ---------- Una pregunta sobre el capítulo (H8: comprensión sin examen) ----------
+export const CHAPTER_QUESTION_CALL_OPTIONS: DeepSeekCallOptions = {
+  operation: "chapter_question",
+  promptVersion: CHAPTER_QUESTION_PROMPT_VERSION,
+  maxTokens: AI_CALL_LIMITS.chapter_question,
+  temperature: 0.4,
+};
+
+// Texto que se manda: los pasajes clave del capítulo, no el capítulo entero.
+export const CHAPTER_QUESTION_INPUT_CHARS = 3600;
+
+export function buildChapterQuestionSystemPrompt(nativeLanguage = "es"): string {
+  const label = LANGUAGE_LABELS[nativeLanguage.slice(0, 2).toLowerCase()] ?? nativeLanguage;
+  return `Eres el gato compañero lector de Lecta. Al cerrar un capítulo propones UNA sola pregunta conversacional de inferencia o de matiz (por qué, qué sugiere, cómo se siente), nunca de memoria ni de datos sueltos. No es un examen: no hay respuestas correctas ni incorrectas, nadie puntúa. Devuelve estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"question":"<pregunta de 1 oración>","options":[{"label":"<matiz de interpretación en máx 12 palabras>","reflection":"<reflexión cálida de 1 oración que acompaña ese matiz>","anchorQuote":"<cita literal y corta del texto que lo respalda>"}]}
+Reglas:
+- Escribe "question", "label" y "reflection" en ${label}; "anchorQuote" se copia tal cual del texto original, sin traducir (máx 20 palabras).
+- Exactamente 3 opciones: tres lecturas distintas y defendibles, todas válidas.
+- Prohibido usar «correcto», «incorrecto», «acierto», «error», puntajes o juicios de verdad. Prohibido adelantar hechos que el texto no cuente.
+- Sin emojis. Máximo 200 tokens en total.`;
+}
+
+export function buildChapterQuestionPrompt(input: {
+  text: string;
+  bookTitle?: string;
+  chapterTitle?: string;
+}): string {
+  const parts: string[] = [];
+  if (input.bookTitle?.trim()) parts.push(`Libro: «${input.bookTitle.trim()}»`);
+  if (input.chapterTitle?.trim()) parts.push(`Capítulo: «${input.chapterTitle.trim()}»`);
+  parts.push(`Pasajes clave del capítulo leído:\n«${input.text.trim().slice(0, CHAPTER_QUESTION_INPUT_CHARS)}»`);
+  return parts.join("\n");
+}
+
+export interface ChapterQuestionOption {
+  label: string;
+  reflection: string;
+  anchorQuote?: string;
+}
+
+export interface ChapterQuestionResponse {
+  question: string;
+  options: ChapterQuestionOption[];
+}
+
+// Una pregunta de comprensión nunca juzga: se descarta la respuesta que use
+// vocabulario de examen aunque el modelo lo cuele.
+const EXAM_WORDS = /\b(?:in)?correct[oa]s?\b|\bwrong\b|\bcorrect\b|\bacierto\b|\bpuntaje\b|\bscore\b/iu;
+
+const cleanChapterText = (value: unknown, max: number): string =>
+  typeof value === "string"
+    ? value.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s{2,}/g, " ").trim().slice(0, max)
+    : "";
+
+const normalizeForQuote = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[\s"'«»“”‘’]+/g, " ")
+    .trim();
+
+/**
+ * Valida la pregunta del capítulo. Con `sourceText`, una `anchorQuote` que no
+ * aparece literal en el texto se descarta (la opción se queda sin cita antes
+ * que inventarla).
+ */
+export function parseChapterQuestion(raw: string, sourceText?: string): ChapterQuestionResponse | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof data !== "object" || data === null) return null;
+  const obj = data as Record<string, unknown>;
+  const question = cleanChapterText(obj.question, 220);
+  if (!question || !Array.isArray(obj.options)) return null;
+  const haystack = sourceText ? normalizeForQuote(sourceText) : null;
+  const options: ChapterQuestionOption[] = [];
+  for (const item of obj.options) {
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item as Record<string, unknown>;
+    const label = cleanChapterText(entry.label, 90);
+    const reflection = cleanChapterText(entry.reflection, 240);
+    if (!label || !reflection) continue;
+    if (EXAM_WORDS.test(label) || EXAM_WORDS.test(reflection)) return null;
+    const quote = cleanChapterText(entry.anchorQuote, 200);
+    const option: ChapterQuestionOption = { label, reflection };
+    if (quote && (!haystack || haystack.includes(normalizeForQuote(quote)))) {
+      option.anchorQuote = quote;
+    }
+    options.push(option);
+  }
+  if (EXAM_WORDS.test(question) || options.length !== 3) return null;
+  return { question, options };
 }
 
 // ---------- Generadores de Prompts Comprimidos (Zero-Friction / Fase 3) ----------

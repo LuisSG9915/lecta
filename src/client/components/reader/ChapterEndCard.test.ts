@@ -224,4 +224,67 @@ describe("ChapterEndCard", () => {
     act(() => btn?.click());
     expect(onOpenColophon).toHaveBeenCalledTimes(1);
   });
+
+  it("bloque «Una pregunta sobre este capítulo»: plegado por defecto, abre inline y muestra reflexión y cita", async () => {
+    const onRequestChapterQuestion = vi.fn(async () => ({
+      question: "¿Qué sugiere el silencio de Elena al cerrar el cuaderno?",
+      options: [
+        {
+          label: "Cansancio tras una charla larga",
+          reflection: "A veces callar es una forma serena de cerrar el día.",
+          anchorQuote: "Elena cerraba el cuaderno sin decir palabra",
+        },
+        {
+          label: "Una decisión tomada en silencio",
+          reflection: "El gesto breve puede pesar más que una despedida.",
+        },
+        {
+          label: "Una duda que prefiere guardar",
+          reflection: "Dejar algo abierto también acompaña al siguiente capítulo.",
+        },
+      ],
+      source: "ai" as const,
+    }));
+
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 4",
+          summaryParts: "",
+          wordCount: 0,
+          bookId: "book-1",
+          chapterId: "ch-4",
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+          onRequestChapterQuestion,
+        }),
+      );
+    });
+
+    // Plegado por defecto: cero red al montar
+    expect(onRequestChapterQuestion).not.toHaveBeenCalled();
+    const toggleBtn = host.querySelector<HTMLButtonElement>(".chapter-summary-question-toggle")!;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+
+    await act(async () => {
+      toggleBtn.click();
+    });
+
+    expect(onRequestChapterQuestion).toHaveBeenCalledTimes(1);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(host.textContent).toContain("¿Qué sugiere el silencio de Elena al cerrar el cuaderno?");
+    expect(document.querySelector(".dialog-scrim")).toBeNull();
+
+    const optBtn = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Cansancio tras una charla larga"),
+    )!;
+    expect(optBtn).toBeTruthy();
+    act(() => optBtn.click());
+
+    expect(host.textContent).toContain("A veces callar es una forma serena de cerrar el día.");
+    expect(host.querySelector(".chapter-summary-question-quote")?.textContent).toContain(
+      "Elena cerraba el cuaderno sin decir palabra",
+    );
+  });
 });

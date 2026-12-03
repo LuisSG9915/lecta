@@ -935,6 +935,8 @@ export default function Reader({
     recapLine: string;
     lastReadSentences: string;
     characters: string[];
+    recentExcerpts: string[];
+    characterMentions?: Record<string, string[]>;
   } | null>(null);
 
   // Inicialización de refs de tiempo al montar — extraído a useReaderSessionStart (B7).
@@ -1451,6 +1453,8 @@ export default function Reader({
           lastPagesText: lastPages,
           bookTitle: title,
           chapterTitle: currentChapterTarget?.label ?? sectionTitle ?? sectionLabel(sectionIndex),
+          bookHash,
+          sectionIndex,
         },
         captureDbScope(),
       );
@@ -2152,10 +2156,47 @@ export default function Reader({
                 );
                 const recapLine = formatSceneRecapOneLine(recap);
                 const lastReadSentences = extractLastSentences(textBefore, 2);
+                const characters = recap.activeCharactersInScene ?? [];
+                const recentExcerpts = textBefore
+                  .slice(-2400)
+                  .split(/\n+/)
+                  .map((p) => p.replace(/\s+/g, " ").trim())
+                  .filter((p) => p.length > 20)
+                  .slice(-5)
+                  .map((p) => p.slice(0, 300));
+                const characterMentions: Record<string, string[]> = {};
+                if (characters.length > 0 && entry.sectionIndex > 0 && book.sections?.length) {
+                  try {
+                    const { searchBookMentions } = await import("../lib/book-search");
+                    const tocRows = tocRowsRef.current.map((r) => ({ index: r.index, label: r.label }));
+                    await Promise.all(
+                      characters.slice(0, 3).map(async (name) => {
+                        const hits = await searchBookMentions({
+                          bookId: bookHash,
+                          query: name,
+                          maxChapterIndex: entry.sectionIndex - 1,
+                          sections: book.sections,
+                          toc: tocRows,
+                        });
+                        if (hits.length > 0) {
+                          characterMentions[name] = hits
+                            .slice(0, 3)
+                            .map((h) => h.shortContextSnippet)
+                            .filter(Boolean);
+                        }
+                      }),
+                    );
+                  } catch {
+                    // Sin menciones previas: quedan los fragmentos recientes del capítulo.
+                  }
+                }
+                if (disposed) return;
                 setResumeOverlayData({
                   recapLine,
                   lastReadSentences,
-                  characters: recap.activeCharactersInScene ?? [],
+                  characters,
+                  recentExcerpts,
+                  characterMentions,
                 });
               } catch {
                 // Silencioso
@@ -2418,7 +2459,7 @@ export default function Reader({
   });
 
   const handleContainerDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (language !== "en") return;
+    if (language.slice(0, 2).toLowerCase() === loadNativeLanguage().slice(0, 2).toLowerCase()) return;
     const target = event.target as HTMLElement;
     if (isInsideTranslationUi(target)) return;
     const p = target.closest<HTMLElement>("p, blockquote");
@@ -2832,6 +2873,7 @@ export default function Reader({
           chapterTitle: currentChapterTarget?.label ?? sectionTitle ?? sectionLabel(sectionIndex),
         },
         captureDbScope(),
+        { bookHash, sectionIndex },
       );
       setPageRecap({ loading: false, data: result, error: null });
     } catch {
@@ -3383,6 +3425,21 @@ export default function Reader({
         onOpenColophon={
           endRange.endSection >= sectionTotal ? () => setColophonOpen(true) : undefined
         }
+        onRequestChapterQuestion={async () => {
+          const { requestChapterQuestion } = await import("../lib/chapter-question");
+          return requestChapterQuestion(
+            {
+              bookHash,
+              sectionIndex,
+              text: sectionTextRef.current || containerRef.current?.textContent || "",
+              bookTitle: title,
+              chapterTitle: endTarget.label,
+              language,
+              nativeLanguage: loadNativeLanguage(),
+            },
+            captureDbScope(),
+          );
+        }}
         onFixWords={handleFixChapterWords}
         onOpenNotebook={onOpenNotebook} onArchiveArticle={onArchiveArticle}
       />
@@ -3848,7 +3905,10 @@ export default function Reader({
             recapLine={resumeOverlayData.recapLine}
             lastReadSentences={resumeOverlayData.lastReadSentences}
             characters={resumeOverlayData.characters}
+            recentExcerpts={resumeOverlayData.recentExcerpts}
+            characterMentions={resumeOverlayData.characterMentions}
             bookTitle={title}
+            bookLanguage={language}
             onResumeReading={() => setResumeOverlayData(null)}
           />
         </div>

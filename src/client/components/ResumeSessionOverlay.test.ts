@@ -2,6 +2,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as speechModule from "../lib/speech";
 import ResumeSessionOverlay, {
   extractLastSentences,
   formatSceneRecapOneLine,
@@ -86,6 +87,46 @@ describe("ResumeSessionOverlay", () => {
     });
     expect(onResume).toHaveBeenCalledTimes(1);
   });
+
+  it("ofrece botón 1-toque Escuchar / Detener con Icon y detiene al retomar lectura", async () => {
+    let finishSpeak!: () => void;
+    const speakSpy = vi.spyOn(speechModule, "speakWord").mockImplementation(
+      () => new Promise<void>((resolve) => { finishSpeak = resolve; }),
+    );
+    const stopSpy = vi.spyOn(speechModule, "stopSpeaking").mockImplementation(() => undefined);
+    const onResume = vi.fn();
+
+    act(() => {
+      root.render(
+        h(ResumeSessionOverlay, {
+          recapLine: "En escena con Alicia.",
+          lastReadSentences: "The white rabbit checked his watch.",
+          bookLanguage: "en",
+          onResumeReading: onResume,
+        }),
+      );
+    });
+
+    const listenBtn = container.querySelector<HTMLButtonElement>(".resume-session-listen-btn")!;
+    expect(listenBtn).not.toBeNull();
+    expect(listenBtn.textContent).toContain("Escuchar");
+    expect(listenBtn.querySelector(".icon--speaker")).toBeTruthy();
+
+    await act(async () => {
+      listenBtn.click();
+    });
+    expect(speakSpy).toHaveBeenCalledWith("En escena con Alicia.", "es", 0.95);
+    expect(listenBtn.textContent).toContain("Detener");
+
+    const primaryBtn = container.querySelector<HTMLButtonElement>(".resume-session-primary-btn")!;
+    act(() => {
+      primaryBtn.click();
+    });
+    expect(stopSpy).toHaveBeenCalled();
+    expect(onResume).toHaveBeenCalledTimes(1);
+    finishSpeak();
+    vi.restoreAllMocks();
+  });
 });
 
 describe("ResumeSessionOverlay «¿Quién era…?»", () => {
@@ -156,5 +197,42 @@ describe("ResumeSessionOverlay «¿Quién era…?»", () => {
       nameBtn().click();
     });
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("envía fragmentos recientes acumulados y menciones previas a character-recap", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, summary: "Poeta guía." });
+    vi.doMock("../lib/lexicon", () => ({ requestCharacterRecap: request }));
+    const mod = await import("./ResumeSessionOverlay");
+    act(() => {
+      root.render(
+        h(mod.default, {
+          recapLine: "En escena con Dante.",
+          lastReadSentences: "Dante miró a Virgilio.",
+          recentExcerpts: [
+            "Dante descendía por el sendero pedregoso.",
+            "El viento soplaba en la ladera.",
+          ],
+          characterMentions: {
+            Dante: ["En el primer canto Dante se extravió en la selva."],
+          },
+          onResumeReading: vi.fn(),
+          characters: ["Dante"],
+          bookTitle: "Comedia",
+        }),
+      );
+    });
+    await act(async () => {
+      nameBtn().click();
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityName: "Dante",
+        excerptsSoFar: [
+          "En el primer canto Dante se extravió en la selva.",
+          "Dante descendía por el sendero pedregoso.",
+          "Dante miró a Virgilio.",
+        ],
+      }),
+    );
   });
 });

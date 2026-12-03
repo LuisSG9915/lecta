@@ -9,6 +9,7 @@ export const STORY_UNITS_PER_HOUR = 20;
 export const PAGE_RECAP_UNITS_PER_HOUR = 40;
 export const TRANSLATE_UNITS_PER_HOUR = 60;
 export const COMPANION_NOTE_UNITS_PER_HOUR = 12;
+export const CHAPTER_QUESTION_UNITS_PER_HOUR = 20;
 
 // Scopes de lecta_ai_quota que dispara la persona (1 unidad = 1 uso). Fuera
 // quedan `free-courtesy` y el enriquecimiento de fondo, que no pidió.

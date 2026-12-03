@@ -1,7 +1,10 @@
 import React from "react";
 import Icon from "./Icon";
+import { detectLanguageFromText } from "../lib/epub";
 import {
   saveCharacterMemoryEnabled,
+  useRecapSpeech,
+  type RecapSpeechLine,
   type SceneReturnRecap,
 } from "../lib/page-recap";
 
@@ -12,6 +15,7 @@ export interface ReaderRecapBubbleProps {
   onTriggerRecap?: () => void;
   sceneRecap?: SceneReturnRecap | null;
   timeAwayLabel?: string;
+  bookLanguage?: string;
   onSelectCharacter?: (characterName: string) => void;
   onDisableCharacterMemory?: () => void;
 }
@@ -33,14 +37,34 @@ export const ReaderRecapBubble: React.FC<ReaderRecapBubbleProps> = ({
   onTriggerRecap,
   sceneRecap,
   timeAwayLabel,
+  bookLanguage,
   onSelectCharacter,
   onDisableCharacterMemory,
 }) => {
+  const { speaking, toggle: toggleSpeech, stop: stopSpeech } = useRecapSpeech();
+
+  const handleDismiss = () => {
+    stopSpeech();
+    onDismiss();
+  };
+
   const handleDisableMemory = () => {
+    stopSpeech();
     saveCharacterMemoryEnabled(false);
     onDisableCharacterMemory?.();
     onDismiss();
   };
+
+  const speechLines: RecapSpeechLine[] = [];
+  if (sceneRecap?.lastReadSnippet?.trim()) {
+    const snippet = sceneRecap.lastReadSnippet.trim();
+    const snippetLang = bookLanguage ?? detectLanguageFromText(snippet) ?? "es";
+    speechLines.push({ text: snippet, language: snippetLang });
+  } else if (recapBullets.length > 0) {
+    const joined = recapBullets.map((b) => b.trim()).filter(Boolean).join(". ");
+    if (joined) speechLines.push({ text: joined, language: "es" });
+  }
+  const canSpeak = !isLoading && speechLines.length > 0;
 
   const timeLabel =
     timeAwayLabel || (sceneRecap ? formatTimeAway(sceneRecap.hoursSinceLastRead) : "");
@@ -67,10 +91,21 @@ export const ReaderRecapBubble: React.FC<ReaderRecapBubbleProps> = ({
               : "¿Te recuerdo en 15s qué pasaba?"}
           </span>
         </button>
+        {canSpeak ? (
+          <button
+            type="button"
+            className="btn--quiet recap-listen-btn"
+            aria-pressed={speaking}
+            onClick={() => toggleSpeech(speechLines)}
+          >
+            <Icon name={speaking ? "stop" : "speaker"} size={14} />{" "}
+            {speaking ? "Detener" : "Escuchar"}
+          </button>
+        ) : null}
         <button
           type="button"
           className="recap-close-btn"
-          onClick={onDismiss}
+          onClick={handleDismiss}
           aria-label="Cerrar"
         >
           <Icon name="close" size={15} />

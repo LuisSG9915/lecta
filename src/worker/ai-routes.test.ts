@@ -208,4 +208,144 @@ describe("ai-routes · reformulador bilingüe, micro-lectura en idioma del libro
       outcome: "ok",
     });
   });
+
+  it("POST /api/ai/companion-note responde 200 determinista sin llamar a DeepSeek ni gastar cuota", async () => {
+    const res = await post("/api/ai/companion-note", {
+      catName: "Luna",
+      bookTitle: "Pedro Páramo",
+      masteredWord: "sosiego",
+    });
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { title: string; note: string; signOff: string };
+    expect(data.title).toBeTruthy();
+    expect(data.note).toContain("sosiego");
+    expect(data.signOff).toContain("Luna");
+    expect(capturedBodies).toHaveLength(0);
+    expect(rateLimit.consumeRateUnitsAt).not.toHaveBeenCalled();
+    expect(aiDaily.guardDailyAi).not.toHaveBeenCalled();
+  });
+
+  it("POST /api/ai/chapter-question genera 3 matices, registra logAiCall y no escribe en R2 para libros privados", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const r2Put = vi.fn(async () => undefined);
+    const r2Head = vi.fn(async () => null);
+    const r2Get = vi.fn(async () => null);
+    const envWithR2 = {
+      ...env,
+      BOOKS: { head: r2Head, get: r2Get, put: r2Put },
+    } as unknown as WorkerEnv;
+    const chapterText = `El marinero guardó el mapa bajo la tabla suelta del camarote ${seq}.`;
+    aiResponseContent = JSON.stringify({
+      question: "¿Por qué ocultó el mapa antes de bajar a tierra?",
+      options: [
+        {
+          label: "Desconfiaba de la tripulación",
+          reflection: "Esconder algo tan valioso habla de recelo hacia quienes lo rodean.",
+          anchorQuote: "guardó el mapa bajo la tabla suelta",
+        },
+        {
+          label: "Temía perderlo en el puerto",
+          reflection: "A veces la cautela nace más del riesgo del camino que de sospecha.",
+        },
+        {
+          label: "Quería ganar tiempo para pensar",
+          reflection: "Guardar el mapa le da una pausa antes de decidir el rumbo.",
+        },
+      ],
+    });
+
+    const res = await testApp.request(
+      "/api/ai/chapter-question",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: chapterText,
+          bookTitle: "La isla",
+          chapterTitle: "Capítulo 2",
+          language: "es",
+          nativeLanguage: "es",
+          catalogId: "libro-privado-falso",
+        }),
+      },
+      envWithR2,
+    );
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { question: string; options: Array<{ label: string; reflection: string; anchorQuote?: string }> };
+    expect(data.question).toContain("mapa");
+    expect(data.options).toHaveLength(3);
+    expect(data.options[0].anchorQuote).toContain("tabla suelta");
+    expect(r2Head).toHaveBeenCalled();
+    expect(r2Put).not.toHaveBeenCalled();
+    expect(capturedBodies).toHaveLength(1);
+    expect(capturedBodies[0]!.max_tokens).toBeLessThanOrEqual(220);
+    const logged = infoSpy.mock.calls
+      .map((args) => {
+        try {
+          return JSON.parse(String(args[0])) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })
+      .find((entry) => entry?.event === "lecta.ai_call");
+    expect(logged).toMatchObject({
+      event: "lecta.ai_call",
+      operation: "chapter_question",
+      outcome: "ok",
+    });
+  });
+
+  it("POST /api/ai/chapter-question cachea en R2 únicamente para libros públicos verificados y reembolsa en error", async () => {
+    const r2Store = new Map<string, string>();
+    const r2Books = {
+      head: vi.fn(async (key: string) => (key === "catalog/v2/quijote.epub" ? { key } : null)),
+      get: vi.fn(async (key: string) => {
+        const val = r2Store.get(key);
+        return val ? { text: async () => val } : null;
+      }),
+      put: vi.fn(async (key: string, val: string) => {
+        r2Store.set(key, val);
+      }),
+    };
+    const envWithR2 = { ...env, BOOKS: r2Books } as unknown as WorkerEnv;
+    const chapterText = `En un lugar de la Mancha el hidalgo limpió las armas antiguas ${seq}.`;
+    aiResponseContent = JSON.stringify({
+      question: "¿Qué empuja al hidalgo a preparar unas armas tan viejas?",
+      options: [
+        { label: "El deseo de vivir una aventura", reflection: "Lo viejo cobra sentido cuando sostiene un sueño." },
+        { label: "La nostalgia de otro tiempo", reflection: "Aferrarse a lo antiguo también busca dignidad." },
+        { label: "Una necesidad de salir de la rutina", reflection: "Romper el encierro empieza por un gesto simbólico." },
+      ],
+    });
+
+    const first = await testApp.request(
+      "/api/ai/chapter-question",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: chapterText, catalogId: "quijote", language: "es", nativeLanguage: "es" }),
+      },
+      envWithR2,
+    );
+    expect(first.status).toBe(200);
+    expect(r2Books.put).toHaveBeenCalledTimes(1);
+    const putKey = (r2Books.put.mock.calls[0] as unknown as [string])[0];
+    expect(putKey).toMatch(/^ai-cache\/chapter-q\/quijote\/[a-f0-9]+\.json$/);
+
+    // Respuesta inválida reembolsa cuota diaria
+    aiResponseContent = JSON.stringify({ question: "¿Cuál es la respuesta correcta?", options: [] });
+    const bad = await testApp.request(
+      "/api/ai/chapter-question",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: `Otro capítulo distinto ${seq}.`, language: "es", nativeLanguage: "es" }),
+      },
+      envWithR2,
+    );
+    expect(bad.status).toBe(502);
+    expect(refundDaily).toHaveBeenCalledTimes(1);
+  });
 });

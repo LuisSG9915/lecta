@@ -6,8 +6,8 @@ import { type WorkerEnv } from "./db";
 import { LECTA_PLUS_REQUIRED, requireLectaPlus, requireSessionWithPlan } from "./plan-middleware";
 import { consumeFreeAiCourtesy, refundFreeAiCourtesy } from "./free-courtesy";
 import { computeAiCacheKey, getCachedAiText, setCachedAiText } from "./ai-cache";
-import { EXPLAIN_UNITS_PER_HOUR, EVALUATE_UNITS_PER_HOUR, STORY_UNITS_PER_HOUR, PAGE_RECAP_UNITS_PER_HOUR, TRANSLATE_UNITS_PER_HOUR, COMPANION_NOTE_UNITS_PER_HOUR } from "./ai-units";
-import { createTtlCache, EVALUATE_CALL_OPTIONS, EXPLAIN_PASSAGE_CALL_OPTIONS, EXPLAIN_PASSAGE_COMPACT_CALL_OPTIONS, EXPLAIN_PASSAGE_SYSTEM_PROMPT, buildCompactExplainPrompt, normalizePassage, COMPANION_NOTE_SYSTEM_PROMPT, buildCompanionNotePrompt, parseCompanionNote, STORY_CALL_OPTIONS, buildEvaluatePrompt, buildEvaluateSystemPrompt, buildExplainInPassagePrompt, buildStoryPrompt, buildStorySystemPrompt, parseEvaluateSentence, parseMicroStory, parsePassageExplanation, type EvaluatedSentence, type MicroStory, type PassageExplanation, callDeepSeek, COMPANION_NOTE_CALL_OPTIONS, PAGE_RECAP_CALL_OPTIONS, PAGE_RECAP_SYSTEM_PROMPT, buildPageRecapPrompt, parsePageRecap, deterministicPageRecapFallback, CHARACTER_RECAP_CALL_OPTIONS, CHARACTER_RECAP_SYSTEM_PROMPT, buildCharacterRecapPrompt, parseCharacterRecap, deterministicCharacterRecapFallback, type CharacterRecapResponse, logAiCall, AI_TASK_BUDGETS, buildParagraphTranslationPrompt } from "./ai";
+import { EXPLAIN_UNITS_PER_HOUR, EVALUATE_UNITS_PER_HOUR, STORY_UNITS_PER_HOUR, PAGE_RECAP_UNITS_PER_HOUR, TRANSLATE_UNITS_PER_HOUR, CHAPTER_QUESTION_UNITS_PER_HOUR } from "./ai-units";
+import { createTtlCache, EVALUATE_CALL_OPTIONS, EXPLAIN_PASSAGE_CALL_OPTIONS, EXPLAIN_PASSAGE_COMPACT_CALL_OPTIONS, EXPLAIN_PASSAGE_SYSTEM_PROMPT, buildCompactExplainPrompt, normalizePassage, deterministicCompanionNote, STORY_CALL_OPTIONS, buildEvaluatePrompt, buildEvaluateSystemPrompt, buildExplainInPassagePrompt, buildStoryPrompt, buildStorySystemPrompt, parseEvaluateSentence, parseMicroStory, parsePassageExplanation, type EvaluatedSentence, type MicroStory, type PassageExplanation, callDeepSeek, PAGE_RECAP_CALL_OPTIONS, PAGE_RECAP_SYSTEM_PROMPT, buildPageRecapPrompt, parsePageRecap, deterministicPageRecapFallback, CHARACTER_RECAP_CALL_OPTIONS, CHARACTER_RECAP_SYSTEM_PROMPT, buildCharacterRecapPrompt, parseCharacterRecap, deterministicCharacterRecapFallback, type CharacterRecapResponse, logAiCall, AI_TASK_BUDGETS, buildParagraphTranslationPrompt, CHAPTER_QUESTION_CALL_OPTIONS, CHAPTER_QUESTION_INPUT_CHARS, buildChapterQuestionSystemPrompt, buildChapterQuestionPrompt, parseChapterQuestion, type ChapterQuestionResponse } from "./ai";
 import { consumeRateUnitsAt } from "./rate-limit";
 import { guardDailyAi } from "./ai-daily";
 
@@ -426,8 +426,8 @@ aiRoutes.post("/api/ai/explain-in-passage", requireSessionWithPlan, async (conte
   return context.json(resultPayload);
 });
 
-const companionNoteCache = createTtlCache<string>({ maxEntries: 100, ttlMs: 20 * 60_000 });
-
+// Nota del compañero: texto local y cálido, sin IA ni cuota (el ánimo genérico
+// no justifica gastar tokens). Mantiene el contrato 200 `{ title, note, signOff }`.
 aiRoutes.post("/api/ai/companion-note", requireLectaPlus, async (context) => {
   const body = await context.req.json().catch(() => null);
   const catName = typeof body?.catName === "string" ? body.catName.trim().slice(0, 50) : "Michi";
@@ -441,70 +441,9 @@ aiRoutes.post("/api/ai/companion-note", requireLectaPlus, async (context) => {
     return context.json({ error: "Inicia sesión para recibir cartas del compañero." }, 401);
   }
 
-  const fallback = () =>
-    context.json({
-      title: "¡Felicidades por tu lectura, amigo!",
-      note: `¡Qué gran paso diste hoy con tu lectura! Me encanta ver cómo sigues enriqueciendo tus libros día a día.`,
-      signOff: `Con cariño, ${catName}`,
-      fallback: true,
-    });
-
-  // La nota depende de la cuenta y del contexto exacto: misma entrada,
-  // misma carta. El userId evita reutilizar una nota personalizada de
-  // otra cuenta y la cuota solo se gasta cuando de verdad hay llamada.
-  const cacheKey = await computeAiCacheKey(
-    "companion_note",
-    [session.user.id, catName, achievement ?? "", rankName ?? "", bookTitle ?? "", masteredWord ?? ""].join("::"),
+  return context.json(
+    deterministicCompanionNote({ catName: catName || undefined, achievement, rankName, bookTitle, masteredWord }),
   );
-  const cached =
-    getCachedAiText(cacheKey) ??
-    companionNoteCache.get(cacheKey);
-  const cachedNote = cached ? parseCompanionNote(cached) : null;
-  if (cachedNote) return context.json({ ...cachedNote, cached: true });
-
-  if (!context.env.DEEPSEEK_API_KEY) return fallback();
-
-  const { ok: allowed, bucketHour: hourlyBucket } = await consumeRateUnitsAt(
-    context.env,
-    session.user.id,
-    1,
-    COMPANION_NOTE_UNITS_PER_HOUR,
-    "companion-note",
-  );
-  if (!allowed) {
-    return context.json(
-      { error: "Llegaste al límite de cartas del compañero por ahora. Intenta más tarde." },
-      429,
-    );
-  }
-  const daily = await guardDailyAi(
-    context.env,
-    session.user.id,
-    context.get("aiDailyLimit"),
-    "companion-note",
-    { hourlyBucket },
-  );
-  if (daily.deny) return context.json(daily.deny, 429);
-
-  const ai = await callDeepSeek(
-    context.env,
-    {
-      system: COMPANION_NOTE_SYSTEM_PROMPT,
-      user: buildCompanionNotePrompt({ catName, achievement, rankName, bookTitle, masteredWord }),
-    },
-    COMPANION_NOTE_CALL_OPTIONS,
-  );
-
-  const parsed = ai.ok ? parseCompanionNote(ai.content) : null;
-  if (!parsed) {
-    await daily.refund();
-    return fallback();
-  }
-
-  const serialized = JSON.stringify(parsed);
-  setCachedAiText(cacheKey, serialized);
-  companionNoteCache.set(cacheKey, serialized);
-  return context.json(parsed);
 });
 
 aiRoutes.post("/api/ai/page-recap", requireSessionWithPlan, async (context) => {
@@ -758,5 +697,139 @@ aiRoutes.post("/api/ai/character-recap", requireLectaPlus, async (context) => {
   characterRecapCache.set(cacheKey, parsed);
   const serialized = JSON.stringify(parsed);
   setCachedAiText(shaKey, serialized);
+  return context.json(parsed);
+});
+
+
+// ---------- Una pregunta sobre el capítulo (cierre H8, sin examen) ----------
+const chapterQuestionCache = createTtlCache<ChapterQuestionResponse>({
+  maxEntries: 150,
+  ttlMs: 30 * 60_000,
+});
+
+const CATALOG_ID_PATTERN = /^[a-z0-9-]{1,80}$/;
+
+// Solo un libro del catálogo público (su EPUB vive en R2) puede compartir la
+// pregunta entre lectores. Nunca se guarda texto: la clave lleva el hash del
+// tramo y el valor solo la pregunta con sus tres matices.
+async function isPublicCatalogBook(env: WorkerEnv, catalogId: string): Promise<boolean> {
+  if (!env.BOOKS) return false;
+  try {
+    const found =
+      (await env.BOOKS.head(`catalog/v2/${catalogId}.epub`)) ??
+      (await env.BOOKS.head(`catalog/${catalogId}.epub`));
+    return found != null;
+  } catch {
+    return false;
+  }
+}
+
+aiRoutes.post("/api/ai/chapter-question", requireLectaPlus, async (context) => {
+  const body = await context.req.json().catch(() => null);
+  const text = typeof body?.text === "string" ? body.text.trim().slice(0, CHAPTER_QUESTION_INPUT_CHARS) : "";
+  const bookTitle = typeof body?.bookTitle === "string" ? body.bookTitle.trim().slice(0, 150) : undefined;
+  const chapterTitle = typeof body?.chapterTitle === "string" ? body.chapterTitle.trim().slice(0, 150) : undefined;
+  const language = sanitizeLangCode(body?.language, "es");
+  const nativeLanguage = sanitizeLangCode(body?.nativeLanguage, "es");
+  const rawCatalogId = typeof body?.catalogId === "string" ? body.catalogId.trim() : "";
+  const catalogId = CATALOG_ID_PATTERN.test(rawCatalogId) ? rawCatalogId : undefined;
+
+  if (!text) {
+    return context.json({ error: "Se requiere el texto del capítulo para proponer una pregunta." }, 400);
+  }
+
+  const session = context.get("session");
+  if (!session?.user?.id) {
+    return context.json({ error: "Inicia sesión para recibir una pregunta del capítulo." }, 401);
+  }
+
+  const hash = (await computeAiCacheKey("chapter_q", `${language}:${nativeLanguage}::${text}`)).split(":").pop()!;
+  const ramKey = `${catalogId ?? "private"}:${hash}`;
+  const ramHit = chapterQuestionCache.get(ramKey);
+  if (ramHit) return context.json({ ...ramHit, cached: true });
+
+  const isPublic = catalogId ? await isPublicCatalogBook(context.env, catalogId) : false;
+  const r2Key = `ai-cache/chapter-q/${catalogId}/${hash}.json`;
+  if (isPublic) {
+    try {
+      const stored = await context.env.BOOKS!.get(r2Key);
+      const shared = stored ? parseChapterQuestion(await stored.text(), text) : null;
+      if (shared) {
+        chapterQuestionCache.set(ramKey, shared);
+        return context.json({ ...shared, cached: true });
+      }
+    } catch {
+      // Un fallo de R2 no frena la pregunta: se genera de nuevo.
+    }
+  }
+
+  const { ok: allowed, bucketHour: hourlyBucket } = await consumeRateUnitsAt(
+    context.env,
+    session.user.id,
+    1,
+    CHAPTER_QUESTION_UNITS_PER_HOUR,
+    "chapter-question",
+  );
+  if (!allowed) {
+    return context.json(
+      { error: "Llegaste al límite de preguntas por ahora. Intenta más tarde." },
+      429,
+    );
+  }
+  const daily = await guardDailyAi(
+    context.env,
+    session.user.id,
+    context.get("aiDailyLimit"),
+    "chapter-question",
+    { hourlyBucket },
+  );
+  if (daily.deny) return context.json(daily.deny, 429);
+
+  const ai = await callDeepSeek(
+    context.env,
+    {
+      system: buildChapterQuestionSystemPrompt(nativeLanguage),
+      user: buildChapterQuestionPrompt({ text, bookTitle, chapterTitle }),
+    },
+    CHAPTER_QUESTION_CALL_OPTIONS,
+  );
+
+  const parsed = ai.ok && ai.finishReason !== "length" ? parseChapterQuestion(ai.content, text) : null;
+  logAiCall(
+    CHAPTER_QUESTION_CALL_OPTIONS,
+    ai,
+    !ai.ok ? ai.reason : ai.finishReason === "length" ? "truncated" : parsed ? "ok" : "invalid",
+  );
+
+  if (!ai.ok) {
+    await daily.refund();
+    return context.json(
+      {
+        error:
+          ai.reason === "not-configured"
+            ? "Las preguntas del capítulo con IA no están configuradas."
+            : ai.reason === "rate-limited"
+              ? "La IA está saturada. Intenta de nuevo en unos minutos."
+              : "La IA no pudo proponer una pregunta.",
+      },
+      ai.reason === "api-error" ? 502 : 503,
+    );
+  }
+
+  if (!parsed) {
+    await daily.refund();
+    return context.json({ error: "La IA no devolvió una pregunta válida." }, 502);
+  }
+
+  chapterQuestionCache.set(ramKey, parsed);
+  if (isPublic) {
+    try {
+      await context.env.BOOKS!.put(r2Key, JSON.stringify(parsed), {
+        httpMetadata: { contentType: "application/json" },
+      });
+    } catch {
+      // La caché compartida es un extra: la respuesta ya está lista.
+    }
+  }
   return context.json(parsed);
 });

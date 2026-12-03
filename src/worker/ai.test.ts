@@ -12,6 +12,12 @@ import {
   buildStoryPrompt,
   buildStorySystemPrompt,
   buildPageRecapPrompt,
+  PAGE_RECAP_INPUT_CHARS,
+  deterministicCompanionNote,
+  CHAPTER_QUESTION_CALL_OPTIONS,
+  buildChapterQuestionSystemPrompt,
+  buildChapterQuestionPrompt,
+  parseChapterQuestion,
   buildCharacterRecapPrompt,
   buildVerifyPrompt,
   buildVerifySystemPrompt,
@@ -1050,19 +1056,36 @@ describe("page_recap (Recuperar el hilo)", () => {
   it("respeta el límite de 90 tokens y versión de prompt", () => {
     expect(PAGE_RECAP_CALL_OPTIONS.maxTokens).toBe(90);
     expect(PAGE_RECAP_CALL_OPTIONS.promptVersion).toBe(PAGE_RECAP_PROMPT_VERSION);
-    expect(PAGE_RECAP_PROMPT_VERSION).toBe("page-recap-v1");
+    expect(PAGE_RECAP_PROMPT_VERSION).toBe("page-recap-v2");
   });
 
-  it("parsePageRecap valida JSON correcto con bullets y hookQuestion", () => {
+  it("parsePageRecap valida JSON correcto con hasta 3 bullets y hookQuestion", () => {
     const raw = JSON.stringify({
-      bullets: ["El héroe llega a la cumbre.", "Encuentra la puerta cerrada."],
+      bullets: [
+        "El héroe llega a la cumbre.",
+        "Encuentra la puerta cerrada.",
+        "Escucha pasos detrás del muro.",
+        "Cuarta viñeta que se recorta.",
+      ],
       hookQuestion: "¿Cómo logrará entrar?",
     });
     const parsed = parsePageRecap(raw);
     expect(parsed).toEqual({
-      bullets: ["El héroe llega a la cumbre.", "Encuentra la puerta cerrada."],
+      bullets: [
+        "El héroe llega a la cumbre.",
+        "Encuentra la puerta cerrada.",
+        "Escucha pasos detrás del muro.",
+      ],
       hookQuestion: "¿Cómo logrará entrar?",
     });
+  });
+
+  it("buildPageRecapPrompt admite hasta 3600 caracteres para cubrir 3 páginas reales", () => {
+    const longText = "A".repeat(2500) + "MARCA_PAGINA_3" + "B".repeat(2000);
+    const prompt = buildPageRecapPrompt({ text: longText });
+    expect(PAGE_RECAP_INPUT_CHARS).toBe(3600);
+    expect(prompt).toContain("MARCA_PAGINA_3");
+    expect(prompt.length).toBeLessThanOrEqual(3600 + 80);
   });
 
   it("parsePageRecap devuelve null para JSON inválido o sin contenido", () => {
@@ -1268,6 +1291,66 @@ describe("Fase 3: Presupuestos Estrictos y Prompts Compactos Zero-Friction", () 
       expect(prompt).toContain("Aureliano, Úrsula, José Arcadio, Pilar Ternera");
       expect(prompt).not.toContain("Rebeca");
       expect(prompt).toContain(snippet);
+    });
+  });
+
+  describe("deterministicCompanionNote y chapter_question (H8)", () => {
+    it("deterministicCompanionNote genera nota cálida sin emojis ni IA", () => {
+      const note = deterministicCompanionNote({
+        catName: "Nube",
+        bookTitle: "Pedro Páramo",
+        masteredWord: "sosiego",
+      });
+      expect(note.title).toBeTruthy();
+      expect(note.note).toContain("sosiego");
+      expect(note.signOff).toContain("Nube");
+      expect(`${note.title} ${note.note} ${note.signOff}`).not.toMatch(/\p{Extended_Pictographic}|\uFE0F/u);
+    });
+
+    it("parseChapterQuestion valida 3 matices, filtra citas inventadas y rechaza tono de examen", () => {
+      const source = "La lluvia golpeaba los cristales mientras Elena cerraba el cuaderno sin decir palabra.";
+      expect(CHAPTER_QUESTION_CALL_OPTIONS.maxTokens).toBeLessThanOrEqual(220);
+      expect(buildChapterQuestionSystemPrompt("es")).toContain("No es un examen");
+      expect(buildChapterQuestionPrompt({ text: source, bookTitle: "Niebla" })).toContain("Niebla");
+
+      const valid = parseChapterQuestion(
+        JSON.stringify({
+          question: "¿Qué sugiere el silencio de Elena al cerrar el cuaderno?",
+          options: [
+            {
+              label: "Cansancio tras una conversación larga",
+              reflection: "Cerrar sin hablar a veces marca un límite sereno.",
+              anchorQuote: "Elena cerraba el cuaderno sin decir palabra",
+            },
+            {
+              label: "Una decisión ya tomada en silencio",
+              reflection: "El gesto breve puede pesar más que una despedida.",
+              anchorQuote: "cita inventada que no existe en el texto",
+            },
+            {
+              label: "Duda que prefiere guardar para después",
+              reflection: "Dejar algo sin decir también sostiene la tensión del capítulo.",
+            },
+          ],
+        }),
+        source,
+      );
+      expect(valid).not.toBeNull();
+      expect(valid!.options).toHaveLength(3);
+      expect(valid!.options[0].anchorQuote).toContain("Elena cerraba");
+      expect(valid!.options[1].anchorQuote).toBeUndefined();
+
+      const examTone = parseChapterQuestion(
+        JSON.stringify({
+          question: "¿Cuál es la respuesta correcta?",
+          options: [
+            { label: "A", reflection: "Correcto" },
+            { label: "B", reflection: "Incorrecto" },
+            { label: "C", reflection: "Error" },
+          ],
+        }),
+      );
+      expect(examTone).toBeNull();
     });
   });
 });
