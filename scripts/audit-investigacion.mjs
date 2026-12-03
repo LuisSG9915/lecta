@@ -81,12 +81,22 @@ export function sha256(text) {
 // .git/refs o en packed-refs. Sin repositorio devuelve null.
 export function resolveCommit(root) {
   try {
-    const head = fs.readFileSync(path.join(root, ".git/HEAD"), "utf8").trim();
+    let gitDir = path.join(root, ".git");
+    if (fs.statSync(gitDir).isFile()) {
+      const pointer = fs.readFileSync(gitDir, "utf8").trim();
+      const match = pointer.match(/^gitdir:\s*(.+)$/);
+      if (match) gitDir = path.resolve(root, match[1].trim());
+    }
+    const commonDirFile = path.join(gitDir, "commondir");
+    const commonDir = fs.existsSync(commonDirFile)
+      ? path.resolve(gitDir, fs.readFileSync(commonDirFile, "utf8").trim())
+      : gitDir;
+    const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
     if (!head.startsWith("ref: ")) return head;
     const ref = head.slice(5);
-    const loose = path.join(root, ".git", ref);
+    const loose = path.join(commonDir, ref);
     if (fs.existsSync(loose)) return fs.readFileSync(loose, "utf8").trim();
-    const packed = fs.readFileSync(path.join(root, ".git/packed-refs"), "utf8");
+    const packed = fs.readFileSync(path.join(commonDir, "packed-refs"), "utf8");
     const line = packed.split("\n").find((entry) => entry.endsWith(` ${ref}`));
     return line ? line.split(" ")[0] : head;
   } catch {
@@ -496,12 +506,19 @@ const PROBES = {
     const modalSrc = readText(root, "src/client/components/DeepReadingSummaryModal.tsx");
     const panelSrc = readText(root, "src/client/components/WordPanel.tsx");
     const wordsSrc = readText(root, "src/client/lib/section-words.ts");
+    const episodicFn =
+      reviewsSrc.match(/export function episodicRating\b[\s\S]*?\n\}/)?.[0] ?? "";
+    const goodOutsideEpisodic = /Rating\.Good/.test(
+      reviewsSrc.replace(episodicFn, ""),
+    );
     const observed = {
       hard_es_acierto: ai.isRecallHit("hard"),
       again_es_fallo: !ai.isRecallHit("again"),
       exposicion_por_pagina: /pageForms\(analysis, pageRef\.current/.test(evidenceSrc),
       exposicion_sin_theta: !/updateLanguageTheta|betaFromZipf/.test(evidenceSrc),
-      reto_sin_good: !/Rating\.Good/.test(reviewsSrc),
+      reto_error_es_again: /errorCount[\s\S]*?return Rating\.Again/.test(episodicFn),
+      reto_pista_es_hard: /usedHint === true[\s\S]*?return Rating\.Hard/.test(episodicFn),
+      reto_limpio_es_good: /return Rating\.Good/.test(episodicFn) && !goodOutsideEpisodic,
       reto_por_errores: /episodicRating\(outcome\)/.test(reviewsSrc),
       modal_pasa_metricas: /consolidateEpisodicWord\(current\.item, bookId, undefined, metrics\)/.test(modalSrc),
       consulta_con_idioma: /onRecordSilentCalibration\(cleanWord, "lookup", effectiveLang/.test(panelSrc),
