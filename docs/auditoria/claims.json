@@ -6,8 +6,8 @@
     {
       "id": "H1-cobertura-tipos",
       "section": "H1",
-      "title": "La cobertura se calcula sobre formas únicas y con el perfil del idioma del libro",
-      "statement": "El porcentaje de cobertura divide conocidas+guardadas entre formas únicas (types), sin ponderar por apariciones (tokens), y se mide con el perfil del idioma del libro, no siempre con el de español.",
+      "title": "La cobertura por sección usa formas únicas y la de libros pondera por apariciones (tokens) con el perfil del idioma",
+      "statement": "predictSection calcula cobertura de sección sobre formas únicas (types), mientras coverageOfBook pondera por apariciones (occurrences/tokens) cuando el manifiesto las incluye, siempre con el perfil del idioma del libro.",
       "docQuote": "Se calcula sobre **formas únicas**",
       "checks": [
         {
@@ -16,7 +16,7 @@
           "line": 294,
           "window": 2,
           "expect": "\\(knownCount \\+ savedCount\\) / total",
-          "why": "la fórmula del porcentaje usa knownCount+savedCount sobre total"
+          "why": "la fórmula del porcentaje de sección usa knownCount+savedCount sobre total"
         },
         {
           "type": "code-anchor",
@@ -27,10 +27,12 @@
           "why": "total es el número de formas únicas de la sección"
         },
         {
-          "type": "code-absent",
+          "type": "code-anchor",
           "file": "src/client/lib/coverage.ts",
-          "pattern": "\\btokens?\\b",
-          "why": "coverage.ts no pondera por tokens"
+          "line": 219,
+          "window": 2,
+          "expect": "Math\\.round\\(\\(coveredWeight / totalWeight\\) \\* 100\\)",
+          "why": "coverageOfBook pondera por occurrences (tokens) cuando están disponibles"
         },
         {
           "type": "reachable",
@@ -42,9 +44,9 @@
       "citations": ["laufer2010", "nation2006", "schmitt2011"],
       "auditVerdict": {
         "status": "MATIZADA",
-        "date": "2026-10-26",
-        "motivo": "La fórmula sí usa formas únicas y ahora cada libro se mide con su idioma. Pasar a tokens sube la cifra en vez de bajarla (simulación: 88 % de tipos ≈ 98 % de tokens), así que la insignia es conservadora.",
-        "evidencia": ["src/client/lib/knowledge.ts:288", "src/client/lib/coverage.ts:114-140"]
+        "date": "2026-12-03",
+        "motivo": "predictSection mantiene cobertura de sección por formas únicas, y coverageOfBook ahora pondera por apariciones (occurrences/tokens) cuando el manifiesto las trae para reflejar comprensión real de texto corrido, midiendo cada libro con su idioma.",
+        "evidencia": ["src/client/lib/knowledge.ts:291-294", "src/client/lib/coverage.ts:199-221"]
       }
     },
     {
@@ -73,7 +75,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/coverage.ts",
-          "line": 222,
+          "line": 255,
           "window": 1,
           "expect": "reencuentrosCount: reencounterLemmas\\.size",
           "why": "la cobertura cuenta lemas distintos del Cuaderno que reaparecen en el libro"
@@ -468,7 +470,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 597,
+          "line": 652,
           "window": 1,
           "expect": "gained \\+= 2",
           "why": "XP por consulta"
@@ -476,7 +478,7 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 604,
+          "line": 659,
           "window": 2,
           "expect": "gained \\+= 4",
           "why": "bonus por rareza"
@@ -492,10 +494,10 @@
         {
           "type": "code-anchor",
           "file": "src/shared/gamification.ts",
-          "line": 517,
+          "line": 520,
           "window": 1,
           "expect": "STREAK_XP_BONUS = 1\\.1",
-          "why": "bonus por racha"
+          "why": "constante histórica de bonus por racha (solo replay; applyGameEvent ya no multiplica XP por racha)"
         },
         {
           "type": "code-anchor",
