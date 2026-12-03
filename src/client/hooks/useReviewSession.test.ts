@@ -30,12 +30,13 @@ vi.mock("../lib/idb", async (importOriginal) => ({
 vi.mock("../lib/reading-sync", () => ({ pushKnowledgeToServer: vi.fn(async () => {}) }));
 vi.mock("../lib/reviews", () => ({ scheduleCapturedReview: vi.fn(), recordReview: (...a: unknown[]) => recordReviewMock(...(a as [])) }));
 vi.mock("../lib/vocab", () => ({ pushWordsToServer: vi.fn(async () => {}) }));
+const verifySentenceMock = vi.hoisted(() => vi.fn());
 vi.mock("../lib/lexicon", () => ({
   answerItem: vi.fn(async () => {}),
   batchLookup: vi.fn(async () => ({})),
   explainInContext: vi.fn(),
   fetchItems: vi.fn(async () => []),
-  verifySentence: vi.fn(),
+  verifySentence: (...a: unknown[]) => verifySentenceMock(...a),
 }));
 vi.mock("../lib/account-plan", () => ({ useUserPlan: () => "lecta_plus" }));
 vi.mock("../lib/haptics", () => ({ triggerHaptic: vi.fn(), triggerPurrHaptic: vi.fn() }));
@@ -220,5 +221,88 @@ describe("useReviewSession: fallo + rescate = Again", () => {
     expect(
       retentionCheckAged(card, now, new Date("2026-10-15T00:00:00Z").getTime()),
     ).toBe(true);
+  });
+
+  it("submitBridge valida acierto insensible a tildes/mayúsculas y rescata en fallo de Nivel 2", () => {
+    const bridgeWord = {
+      ...word,
+      key: "es:efímero",
+      form: "efímero",
+      lemma: "efímero",
+      context: "Un brillo efímero cruzó el cielo.",
+      meaning: "Que dura poco tiempo",
+    } as unknown as SavedWord;
+    const freeItem = { word: bridgeWord, mode: "bridge" } as unknown as QueueItem;
+    act(() => session.setQueue({ total: 1, items: [freeItem] }));
+    act(() => session.setBridgeText("  Efimero "));
+    act(() => session.submitBridge());
+    expect(session.bridgeResult).toEqual({ correct: true, expected: "efímero" });
+
+    // En modo adaptativo nivel 2, un error degrada vía tryRescue
+    const adaptiveItem = {
+      word: bridgeWord,
+      mode: "bridge",
+      adaptiveChallenge: { level: 2, hint: null },
+    } as unknown as QueueItem;
+    act(() => {
+      session.setQueue({ total: 1, items: [adaptiveItem] });
+      session.setBridgeResult(null);
+      session.setBridgeText("otra");
+    });
+    act(() => session.submitBridge());
+    expect(session.missed).toBe(true);
+    expect(session.queue?.items[0].mode).toBe("choose");
+  });
+
+  it("checkWriteSentence lee naturalVersion/suggestion/rewrite de forma defensiva y saveUserSentence persiste userSentence", async () => {
+    verifySentenceMock.mockResolvedValueOnce({
+      ok: true,
+      correct: true,
+      feedback: "Muy natural.",
+      naturalVersion: "Volví a casa antes del anochecer.",
+    });
+    const item = { word, mode: "write" } as unknown as QueueItem;
+    act(() => {
+      session.setQueue({ total: 1, items: [item] });
+      session.setWriteText("Regresé a mi casa temprano.");
+    });
+    await act(async () => {
+      await session.checkWriteSentence();
+    });
+    expect(session.verifyResult).toEqual({
+      correct: true,
+      feedback: "Muy natural.",
+      naturalVersion: "Volví a casa antes del anochecer.",
+    });
+
+    // Compatibilidad con campo `suggestion` (Prioridad 5B)
+    verifySentenceMock.mockResolvedValueOnce({
+      ok: true,
+      correct: false,
+      feedback: "Prueba esta forma.",
+      suggestion: "En aquella casa siempre había música.",
+    });
+    await act(async () => {
+      await session.checkWriteSentence();
+    });
+    expect(session.verifyResult?.naturalVersion).toBe("En aquella casa siempre había música.");
+
+    // Guardar frase propia en el Herbario
+    await act(async () => {
+      const ok = await session.saveUserSentence();
+      expect(ok).toBe(true);
+    });
+    expect(session.userSentenceSaved).toBe(true);
+    expect(updateSavedWordMock).toHaveBeenCalledWith(
+      expect.objectContaining({ key: word.key, userSentence: "Regresé a mi casa temprano." }),
+    );
+  });
+
+  it("startPractice('match') pide al menos dos palabras y evita tanda de una", async () => {
+    await act(async () => {
+      await session.startPractice("match");
+    });
+    expect(session.queue).toBeNull();
+    expect(session.practiceNote).toContain("Parejas necesita al menos dos palabras");
   });
 });

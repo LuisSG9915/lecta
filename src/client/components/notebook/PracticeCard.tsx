@@ -10,6 +10,7 @@ import {
 import {
   conciseMeaning,
   EXERCISE_RATING,
+  smartContextSnippet,
 } from "../../lib/practice";
 import {
   type QueueItem,
@@ -21,7 +22,6 @@ import { PracticeContext } from "../PracticeContext";
 import PlanNote from "../PlanNote";
 import { PracticeCompanionHeader } from "../PracticeCompanionHeader";
 import { WordScrambleGame } from "../WordScrambleGame";
-import { GrammarGame } from "../GrammarGame";
 import { SentenceBuilderGame } from "../SentenceBuilderGame";
 import { speakWord } from "../../lib/speech";
 import Icon from "../Icon";
@@ -54,6 +54,9 @@ export function PracticeCard({
     answerOption,
     answered,
     askCatHint,
+    bridgeInputRef,
+    bridgeResult,
+    bridgeText,
     catTap,
     checkWriteSentence,
     choiceOptions,
@@ -80,15 +83,22 @@ export function PracticeCard({
     reveal,
     revealButtonRef,
     revealed,
+    reviewContext,
+    reviewContextEntry,
+    saveUserSentence,
     senseLikeAnswer,
     senseLikeOptions,
+    setBridgeText,
     setMatchSel,
+    setUserSentenceSaved,
     setVerifyError,
     setVerifyResult,
     setWritePick,
     setWriteText,
+    submitBridge,
     tanda,
     tryRescue,
+    userSentenceSaved,
     verifyError,
     verifyResult,
     verifying,
@@ -124,6 +134,26 @@ export function PracticeCard({
     settleCatAfter(2200);
   };
   const isLeech = current.mode !== "match" && (current.word.card?.lapses ?? 0) >= 4;
+  const activeContext = reviewContext ?? current.word.context;
+  const activeBookTitle =
+    reviewContextEntry?.bookTitle ||
+    (reviewContextEntry?.bookHash
+      ? wordBookTitle({ ...current.word, bookHash: reviewContextEntry.bookHash })
+      : undefined) ||
+    wordBookTitle(current.word);
+  const bridgeGloss = current.word.meaning ? conciseMeaning(current.word.meaning, 68) : "";
+  const bridgeParts = (() => {
+    if (current.mode !== "bridge" || !cloze) return null;
+    const { snippet } = smartContextSnippet(cloze, "_____", {
+      language: current.word.language,
+      maxWordsBefore: 7,
+      maxWordsAfter: 7,
+      maxTotalWords: 18,
+    });
+    const idx = snippet.indexOf("_____");
+    if (idx < 0) return null;
+    return { before: snippet.slice(0, idx), after: snippet.slice(idx + 5) };
+  })();
   const hintBox =
     hintText && current.mode !== "write" ? (
       <p className="scramble-hint-box" role="status">
@@ -148,12 +178,12 @@ export function PracticeCard({
           total: queueTotal,
         }}
         instruction={
-          current.mode === "scramble"
-            ? "Toca las fichas en orden para completar la palabra del pasaje."
-            : current.mode === "syntax"
-              ? "Ordena los fragmentos con sentido para reconstruir la frase literaria."
-              : current.mode === "grammar"
-                ? "Observa la escena e identifica qué papel cumple la palabra."
+          current.mode === "bridge"
+            ? "Recupera la palabra exacta de tu Herbario para esta escena."
+            : current.mode === "scramble"
+              ? "Toca las fichas en orden para completar la palabra del pasaje."
+              : current.mode === "syntax"
+                ? "Ordena los fragmentos con sentido para reconstruir la frase literaria."
                 : current.mode === "match"
                   ? "Empareja cada término con su significado correspondiente."
                   : undefined
@@ -161,8 +191,8 @@ export function PracticeCard({
       />
       <div className="nb-practice-progress-row">
         <span className="game-book-eco-pill">
-          {wordBookTitle(current.word)
-            ? `Eco de: ${wordBookTitle(current.word)}`
+          {activeBookTitle
+            ? `Eco de: ${activeBookTitle}`
             : "De tus lecturas recientes"}
         </span>
         <span className="nb-practice-counter meta">
@@ -247,13 +277,117 @@ export function PracticeCard({
           </div>
           <p className="meta nb-keys-hint">Toca una palabra y luego su significado.</p>
         </>
+      ) : current.mode === "bridge" ? (
+        <>
+          <div className="index-card nb-card">
+            {bridgeParts ? (
+              <p className="card-context nb-bridge-quote">
+                “{bridgeParts.before}
+                <span className="nb-bridge-slot">
+                  {bridgeResult ? (
+                    <strong>{current.word.form}</strong>
+                  ) : (
+                    <>
+                      <span className="nb-bridge-blank" aria-hidden="true">_____</span>
+                      {bridgeGloss ? (
+                        <span className="nb-bridge-gloss"> ({bridgeGloss})</span>
+                      ) : null}
+                    </>
+                  )}
+                </span>
+                {bridgeParts.after}”
+              </p>
+            ) : (
+              <p className="nb-card-front">{bridgeGloss || current.word.meaning}</p>
+            )}
+            <p className="meta">
+              Escribe la palabra precisa que corresponde a esta glosa.
+            </p>
+            {hintBox}
+          </div>
+
+          {!bridgeResult ? (
+            <form
+              className="nb-bridge-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitBridge();
+              }}
+            >
+              <label className="visually-hidden" htmlFor="nb-bridge-input">
+                Palabra precisa del Herbario
+              </label>
+              <input
+                id="nb-bridge-input"
+                ref={bridgeInputRef}
+                type="text"
+                className="nb-bridge-input"
+                value={bridgeText}
+                disabled={grading}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Escribe la palabra precisa…"
+                onChange={(event) => setBridgeText(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={!bridgeText.trim() || grading}
+              >
+                Comprobar
+              </button>
+            </form>
+          ) : (
+            <>
+              <div className="nb-answer-foot" role="status">
+                <p className="nb-answer-verdict">
+                  {bridgeResult.correct
+                    ? "Correcto"
+                    : `Incorrecto: era “${bridgeResult.expected}”`}
+                </p>
+                <p className="nb-card-back">
+                  <strong>{current.word.form}</strong>
+                  <button
+                    type="button"
+                    className="btn--pronounce"
+                    aria-label={`Pronunciar ${current.word.form}`}
+                    title="Escuchar pronunciación"
+                    onClick={() => void speakWord(current.word.form, current.word.language)}
+                  >
+                    <Icon name="speaker" size={16} />
+                  </button>
+                  {current.word.meaning ? ` — ${current.word.meaning}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn--primary nb-continue"
+                ref={continueRef}
+                disabled={grading}
+                onClick={() =>
+                  void grade(
+                    current,
+                    bridgeResult.correct
+                      ? hintUsed
+                        ? EXERCISE_RATING.withHint
+                        : EXERCISE_RATING.correct
+                      : EXERCISE_RATING.wrong,
+                  )
+                }
+              >
+                Continuar
+              </button>
+            </>
+          )}
+        </>
       ) : current.mode === "scramble" ? (
         <WordScrambleGame
           key={current.word.key}
           targetWord={current.word.form}
           meaning={current.word.meaning}
           pos={current.word.pos}
-          context={current.word.context}
+          context={activeContext}
           language={current.word.language}
           disabled={grading}
           hintText={hintText}
@@ -271,36 +405,12 @@ export function PracticeCard({
             wrongReaction("Casi... ¡revisa el orden de las letras!");
           }}
         />
-      ) : current.mode === "grammar" ? (
-        <GrammarGame
-          key={current.word.key}
-          targetWord={current.word.form}
-          meaning={current.word.meaning}
-          pos={current.word.pos}
-          context={current.word.context}
-          language={current.word.language}
-          disabled={grading}
-          hintText={hintText}
-          hintBusy={hintBusy}
-          onAskHint={canHint ? askCatHint : undefined}
-          onSolve={() => {
-            solveReaction("¡Categoría acertada!", (n) => `¡Gramática en racha! x${n}`);
-            void grade(
-              current,
-              hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
-            );
-          }}
-          onWrong={() => {
-            if (tryRescue(current, "¡Tranquilo! Vamos a ver la palabra en su oración.")) return;
-            wrongReaction("Casi... revisa la función de la palabra.");
-          }}
-        />
       ) : current.mode === "syntax" ? (
         <SentenceBuilderGame
           key={current.word.key}
           targetWord={current.word.form}
           meaning={current.word.meaning}
-          sentence={current.word.context ?? ""}
+          sentence={activeContext ?? ""}
           language={current.word.language}
           disabled={grading}
           hintText={hintText}
@@ -327,6 +437,16 @@ export function PracticeCard({
             {current.word.meaning ? (
               <p className="meta">Significado: {current.word.meaning}</p>
             ) : null}
+            {activeContext ? (
+              <PracticeContext
+                key={`${current.word.key}:write`}
+                text={activeContext}
+                target={current.word.form}
+                language={current.word.language}
+                highlightTarget
+                lemma={current.word.lemma ?? undefined}
+              />
+            ) : null}
           </div>
 
           <div className="write-box">
@@ -348,25 +468,58 @@ export function PracticeCard({
                 setVerifyResult(null);
                 setVerifyError("");
                 setWritePick(null);
+                setUserSentenceSaved(false);
               }}
             />
           </div>
 
-          {hasSession && useAi ? (
-            <button
-              type="button"
-              className="btn"
-              disabled={!writeText.trim() || verifying || grading}
-              onClick={() => void checkWriteSentence()}
-            >
-              {verifying ? "Revisando…" : "Comprobar con IA"}
-            </button>
-          ) : null}
+          <div className="nb-write-actions">
+            {hasSession && useAi ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={!writeText.trim() || verifying || grading}
+                onClick={() => void checkWriteSentence()}
+              >
+                {verifying ? "Revisando…" : "Comprobar con IA"}
+              </button>
+            ) : null}
+            {writeText.trim() ? (
+              <button
+                type="button"
+                className="btn btn--quiet nb-save-user-sentence"
+                disabled={userSentenceSaved || grading}
+                onClick={() => void saveUserSentence()}
+              >
+                {userSentenceSaved
+                  ? "Frase guardada en el Herbario"
+                  : "Guardar mi frase en el Herbario"}
+              </button>
+            ) : null}
+          </div>
 
           {verifyResult?.feedback ? (
             <p className="verify-feedback" role="status">
               {verifyResult.feedback}
             </p>
+          ) : null}
+          {verifyResult?.naturalVersion ? (
+            <div className="nb-natural-rewrite" role="status">
+              <div className="nb-natural-rewrite-head">
+                <span className="nb-natural-rewrite-label">Versión natural</span>
+                <button
+                  type="button"
+                  className="btn btn--quiet nb-natural-listen"
+                  onClick={() =>
+                    void speakWord(verifyResult.naturalVersion!, current.word.language)
+                  }
+                >
+                  <Icon name="speaker" size={14} />
+                  <span>Escuchar</span>
+                </button>
+              </div>
+              <p className="nb-natural-rewrite-text">“{verifyResult.naturalVersion}”</p>
+            </div>
           ) : null}
           {verifyError === VERIFY_PLAN_REQUIRED ? (
             <PlanNote
@@ -484,10 +637,10 @@ export function PracticeCard({
                     <span className="card-pos"> · {current.word.pos}</span>
                   ) : null}
                 </p>
-                {current.word.context ? (
+                {activeContext ? (
                   <PracticeContext
                     key={`${current.word.key}:sense`}
-                    text={current.word.context}
+                    text={activeContext}
                     target={current.word.form}
                     language={current.word.language}
                     highlightTarget
@@ -636,10 +789,10 @@ export function PracticeCard({
                     <span className="card-pos"> · {current.word.pos}</span>
                   ) : null}
                 </p>
-                {current.word.context ? (
+                {activeContext ? (
                   <PracticeContext
                     key={`${current.word.key}:meaning`}
-                    text={current.word.context}
+                    text={activeContext}
                     target={current.word.form}
                     language={current.word.language}
                     highlightTarget

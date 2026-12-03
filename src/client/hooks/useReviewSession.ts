@@ -41,6 +41,7 @@ import {
   buildAdaptivePracticeQueue,
   conciseMeaning,
   EXERCISE_RATING,
+  pickContextEntryForReview,
   pickDistractors,
   ratingToCorrect,
   rescueChallenge,
@@ -53,6 +54,7 @@ import {
   EXERCISE_MODES,
   MATCH_TANDA,
   mapMode,
+  norm,
   ratingString,
   seedFor,
   GRADES,
@@ -145,11 +147,12 @@ export function useReviewSession({
   const [writeText, setWriteText] = useState("");
   const [writePick, setWritePick] = useState<"good" | "again" | null>(null);
   const [verifying, setVerifying] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<{
-    correct: boolean;
-    feedback: string;
-  } | null>(null);
+  const [verifyResult, setVerifyResult] = useState<{ correct: boolean; feedback: string; naturalVersion?: string } | null>(null);
   const [verifyError, setVerifyError] = useState("");
+  const [userSentenceSaved, setUserSentenceSaved] = useState(false);
+  const [bridgeText, setBridgeText] = useState("");
+  const [bridgeResult, setBridgeResult] = useState<{ correct: boolean; expected: string } | null>(null);
+  const bridgeInputRef = useRef<HTMLInputElement>(null);
   // Tarjeta a la que pertenece la revisión IA en vuelo: si la cola
   // avanzó o se cerró antes de la respuesta, el veredicto se descarta.
   const writeItemRef = useRef<QueueItem | null>(null);
@@ -210,6 +213,9 @@ export function useReviewSession({
     setVerifyResult(null);
     setVerifyError("");
     setVerifying(false);
+    setUserSentenceSaved(false);
+    setBridgeText("");
+    setBridgeResult(null);
     writeItemRef.current = null;
     candidates.current = null;
   };
@@ -408,26 +414,16 @@ export function useReviewSession({
 
     const queueItems: QueueItem[] = [];
     for (const ch of challenges) {
-      let mode: PracticeMode;
-      switch (ch.mechanic) {
-        case "contextual_cloze":
-          mode = "choose";
-          break;
-        case "syllable_scramble":
-          mode = "scramble";
-          break;
-        case "phrase_weaver":
-          mode = "syntax";
-          break;
-        case "grammar_nuance":
-          mode = "grammar";
-          break;
-        case "ai_sentence_craft":
-          mode = "write";
-          break;
-        default:
-          mode = "choose";
-      }
+      let mode: PracticeMode =
+        ch.mechanic === "precision_bridge" || ch.mechanic === "grammar_nuance"
+          ? "bridge"
+          : ch.mechanic === "ai_sentence_craft"
+            ? "write"
+            : ch.mechanic === "syllable_scramble"
+              ? "scramble"
+              : ch.mechanic === "phrase_weaver"
+                ? "syntax"
+                : "choose";
       // La mecánica se elige por estabilidad, no por datos disponibles: una
       // palabra sin oración no puede ir a choose (sería adivinar al 25 %) y
       // una sin significado no puede ir a los modos que la piden.
@@ -618,6 +614,9 @@ export function useReviewSession({
       setWritePick(null);
       setVerifyResult(null);
       setVerifyError("");
+      setUserSentenceSaved(false);
+      setBridgeText("");
+      setBridgeResult(null);
       writeItemRef.current = null;
       candidates.current = null;
       return true;
@@ -704,7 +703,7 @@ export function useReviewSession({
       setVerifyError(result.planRequired ? VERIFY_PLAN_REQUIRED : result.error);
       return;
     }
-    setVerifyResult({ correct: result.correct, feedback: result.feedback });
+    setVerifyResult({ correct: result.correct, feedback: result.feedback, naturalVersion: extractNaturalVersion(result) });
     setWritePick(result.correct ? "good" : "again");
   };
 
@@ -770,10 +769,11 @@ export function useReviewSession({
   useEffect(() => {
     const opts = { preventScroll: true };
     if (revealed) firstGradeRef.current?.focus(opts);
-    else if (answered || writePick) continueRef.current?.focus(opts);
+    else if (answered || writePick || bridgeResult) continueRef.current?.focus(opts);
     else if (currentMode === "write") writeAreaRef.current?.focus(opts);
+    else if (currentMode === "bridge") bridgeInputRef.current?.focus(opts);
     else if (currentKey) revealButtonRef.current?.focus(opts);
-  }, [revealed, answered, writePick, currentKey, currentMode]);
+  }, [revealed, answered, writePick, bridgeResult, currentKey, currentMode]);
 
 
   // Rescate tras fallar un reto de nivel > 1: baja a un ejercicio más amable.
@@ -800,11 +800,71 @@ export function useReviewSession({
     });
     setRevealed(false);
     setAnswered(null);
+    setBridgeText("");
+    setBridgeResult(null);
     setCatPose("greet");
     setCatSpeech(rescueMode === "choose" ? speech : "¡Tranquilo! Probemos con el significado.");
     setHintText(rescued.hint ?? null);
     setCombo(0);
     return true;
+  };
+
+  // Puente de precisión (100 % offline): comprueba la palabra recuperada por el lector.
+  const submitBridge = () => {
+    const item = queue?.items[0];
+    const answer = bridgeText.trim();
+    if (!item || !answer || bridgeResult || gradingRef.current) return;
+    const clean = norm(answer);
+    const expectedForm = norm(item.word.form);
+    const expectedLemma = item.word.lemma ? norm(item.word.lemma) : "";
+    const correct =
+      clean === expectedForm || (Boolean(expectedLemma) && clean === expectedLemma);
+    if (correct) {
+      triggerHaptic(14);
+      triggerPurrHaptic();
+      const next = combo + 1;
+      setCombo(next);
+      const pose: CompanionPose = next >= 3 ? "playful_hop" : "celebrate";
+      setCatPose(pose);
+      setResultPose(pose);
+      setCatSpeech(next >= 3 ? `¡Precisión en racha! x${next}` : "¡Palabra exacta!");
+      setBridgeResult({ correct: true, expected: item.word.form });
+      return;
+    }
+    if (tryRescue(item, "¡Casi! Vamos a elegirla en su escena.")) return;
+    triggerHaptic(24);
+    setCombo(0);
+    setCatPose("pet");
+    setResultPose("pet");
+    setCatSpeech(`Era «${item.word.form}». La próxima la tienes.`);
+    setBridgeResult({ correct: false, expected: item.word.form });
+  };
+
+  // «Guardar mi frase en el Herbario»: persiste la oración escrita por el lector
+  // en `word.userSentence` en IndexedDB junto a la cita del autor.
+  const saveUserSentence = async (): Promise<boolean> => {
+    const item = queue?.items[0];
+    const sentence = writeText.trim();
+    if (!item || !sentence) return false;
+    try {
+      const scope = captureDbScope();
+      const word =
+        wordsRef.current?.find((w) => w.key === item.word.key && !w.deleted) ?? item.word;
+      const stored = await updateSavedWord({ ...word, userSentence: sentence }, scope);
+      setWords((list) => list?.map((w) => (w.key === word.key ? stored : w)) ?? list);
+      setQueue((prev) => {
+        if (!prev || prev.items[0]?.word.key !== word.key) return prev;
+        const nextItems = [...prev.items];
+        nextItems[0] = { ...nextItems[0], word: { ...nextItems[0].word, userSentence: sentence } };
+        return { ...prev, items: nextItems };
+      });
+      notifyVocabChange();
+      setUserSentenceSaved(true);
+      return true;
+    } catch {
+      setSaveError("No se pudo guardar tu frase en el Herbario.");
+      return false;
+    }
   };
 
   // «Ya la sé» durante el repaso: retira de inmediato una palabra obvia
@@ -916,7 +976,7 @@ export function useReviewSession({
     const scope = captureDbScope();
     // Si la cola ya avanzó, la respuesta tardía no se pinta sobre otra tarjeta.
     const stillHere = () => hintForRef.current === forKey;
-    void explainInContext(current.word.form, current.word.language, current.word.context, scope, loadNativeLanguage())
+    void explainInContext(current.word.form, current.word.language, reviewContext ?? current.word.context, scope, loadNativeLanguage())
       .then((res) => {
         if (!stillHere()) return;
         if (res.ok && res.explanation) {
@@ -977,14 +1037,20 @@ export function useReviewSession({
     if (gradingRef.current) return;
     const item = queue?.items[0];
     let extra = 0;
-    if (item && (answered || writePick)) {
+    if (item && (answered || writePick || bridgeResult)) {
       const rating = answered
         ? answered.correct
           ? EXERCISE_RATING.correct
           : EXERCISE_RATING.wrong
-        : writePick === "good"
-          ? Rating.Good
-          : Rating.Again;
+        : bridgeResult
+          ? bridgeResult.correct
+            ? hintUsed
+              ? EXERCISE_RATING.withHint
+              : EXERCISE_RATING.correct
+            : EXERCISE_RATING.wrong
+          : writePick === "good"
+            ? Rating.Good
+            : Rating.Again;
       const saved = await grade(item, rating);
       if (!saved) return;
       extra = 1;
@@ -993,6 +1059,8 @@ export function useReviewSession({
   };
 
 
+  const reviewContextEntry = current ? pickContextEntryForReview(current.word) : null;
+  const reviewContext = reviewContextEntry?.text;
   const cloze = current ? clozeTextFor(current.word) : null;
   // «Oración nueva» oculta la forma en la oración del ítem del
   // catálogo; la cola ya descartó las que no dan hueco, así que aquí
@@ -1127,6 +1195,9 @@ export function useReviewSession({
     answerOption,
     answered,
     askCatHint,
+    bridgeInputRef,
+    bridgeResult,
+    bridgeText,
     catTap,
     exitSession,
     hintUsed,
@@ -1170,10 +1241,15 @@ export function useReviewSession({
     reveal,
     revealButtonRef,
     revealed,
+    reviewContext,
+    reviewContextEntry,
+    saveUserSentence,
     senseLikeAnswer,
     senseLikeOptions,
     sessionFailedCount,
     setAnswered,
+    setBridgeResult,
+    setBridgeText,
     setFinishedAt,
     setGrading,
     setHintBusy,
@@ -1186,6 +1262,7 @@ export function useReviewSession({
     setPreviews,
     setQueue,
     setRevealed,
+    setUserSentenceSaved,
     setVerifyError,
     setVerifyResult,
     setVerifying,
@@ -1194,9 +1271,11 @@ export function useReviewSession({
     startAdaptiveFlow,
     startPractice,
     startRetentionCheck30d,
+    submitBridge,
     tanda,
     tandaSeed,
     tryRescue,
+    userSentenceSaved,
     verifyError,
     verifyResult,
     verifying,
@@ -1205,6 +1284,25 @@ export function useReviewSession({
     writeText,
     queueTotal: queue?.total ?? 0,
   };
+}
+
+function extractNaturalVersion(result: unknown): string | undefined {
+  if (!result || typeof result !== "object") return undefined;
+  const record = result as {
+    naturalVersion?: unknown;
+    suggestion?: unknown;
+    rewrite?: unknown;
+  };
+  const candidate =
+    typeof record.naturalVersion === "string"
+      ? record.naturalVersion
+      : typeof record.suggestion === "string"
+        ? record.suggestion
+        : typeof record.rewrite === "string"
+          ? record.rewrite
+          : "";
+  const clean = candidate.trim();
+  return clean || undefined;
 }
 
 export type UseReviewSessionResult = ReturnType<typeof useReviewSession>;

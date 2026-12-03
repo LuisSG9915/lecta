@@ -1,5 +1,5 @@
 import {
-  captureDbScope,
+  appendWordContext, captureDbScope,
   knowledgeKey,
   saveReview,
   withDb,
@@ -182,9 +182,20 @@ export async function consolidateEpisodicWord(
       const due = new Date(base.due).getTime() > tomorrow.getTime() ? base.due : tomorrow;
       nextCard = { ...base, due };
     } else {
+      if (active && item.chapterSentence) {
+        const withCtx = appendWordContext(active, {
+          text: item.chapterSentence,
+          bookHash,
+          seenAt: nowMs,
+        });
+        if (withCtx !== active) {
+          await db.put("savedWords", withCtx);
+          return withCtx;
+        }
+      }
       return active ?? null;
     }
-    const updated: SavedWord = existing
+    const baseUpdated: SavedWord = existing
       ? {
           ...existing,
           meaning: existing.meaning || item.shortGloss || undefined,
@@ -209,6 +220,14 @@ export async function consolidateEpisodicWord(
           savedAt: nowMs,
           updatedAt: nowMs,
         };
+    const updated =
+      existing && existing.context && item.chapterSentence
+        ? appendWordContext(baseUpdated, {
+            text: item.chapterSentence,
+            bookHash,
+            seenAt: nowMs,
+          })
+        : baseUpdated;
     await db.put("savedWords", updated);
     return updated;
   }).catch(() => null);
@@ -274,10 +293,25 @@ export async function recordPassiveReencounter(
   word: SavedWord,
   scope?: DbScope,
   now = new Date(),
+  encounterContext?: { text: string; bookHash?: string; bookTitle?: string },
 ): Promise<SavedReview | null> {
   if (word.deleted) return null;
-  if ((word.card?.reps ?? 0) <= 0 && !(word.presentedAt ?? 0)) return null;
   const bound = scope ?? captureDbScope();
+  if (encounterContext?.text?.trim()) {
+    // Captura de nueva cita real en IndexedDB sin tocar FSRS ni estabilidad.
+    await withDb(bound, async (db) => {
+      const current = await db.get("savedWords", word.key);
+      if (!current || current.deleted) return;
+      const withCtx = appendWordContext(current, {
+        text: encounterContext.text,
+        bookHash: encounterContext.bookHash,
+        bookTitle: encounterContext.bookTitle,
+        seenAt: now.getTime(),
+      });
+      if (withCtx !== current) await db.put("savedWords", withCtx);
+    }).catch(() => {});
+  }
+  if ((word.card?.reps ?? 0) <= 0 && !(word.presentedAt ?? 0)) return null;
   const day = localDayKey(now.getTime());
   const id = `reencounter:${word.language}:${word.form.toLowerCase()}:${day}`;
   const existing = await withDb(bound, (db) => db.get("reviews", id)).catch(() => null);

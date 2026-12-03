@@ -3547,3 +3547,131 @@
   font-family: var(--font-book);
   color: var(--ink);
 }
+
+/* Herbario vivo multicontexto, puente de precisión y reformulador natural */
+.nb-badge-books {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+}
+
+.nb-word-extra-quotes {
+  display: grid;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+}
+
+.nb-word-quote-box--extra {
+  border-inline-start-color: color-mix(in srgb, var(--ink-soft) 45%, transparent);
+}
+
+.nb-word-user-sentence {
+  margin-block: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-inline-start: 3px solid color-mix(in srgb, var(--accent-primary) 65%, var(--ink));
+  background: color-mix(in srgb, var(--accent-primary) 7%, var(--paper-raised));
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+}
+
+.nb-word-user-sentence-label {
+  display: block;
+  margin-block-end: var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nb-bridge-slot {
+  display: inline;
+  padding: 0.05em 0.35em;
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+}
+
+.nb-bridge-blank {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.nb-bridge-gloss {
+  font-style: normal;
+  font-size: 0.92em;
+  color: var(--ink-soft);
+}
+
+.nb-bridge-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-block: var(--s-3);
+}
+
+.nb-bridge-input {
+  flex: 1 1 12rem;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: var(--border);
+  border-radius: var(--r-2);
+}
+
+.nb-bridge-input:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.nb-write-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block: var(--s-2);
+}
+
+.nb-natural-rewrite {
+  margin-block: var(--s-2);
+  padding: var(--s-3);
+  border: var(--border);
+  border-inline-start: 3px solid var(--accent-primary);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--paper-raised) 90%, transparent);
+}
+
+.nb-natural-rewrite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-block-end: var(--s-1);
+}
+
+.nb-natural-rewrite-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nb-natural-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 36px;
+}
+
+.nb-natural-rewrite-text {
+  margin: 0;
+  font-family: var(--font-book);
+  font-style: italic;
+  color: var(--ink);
+  line-height: 1.5;
+}

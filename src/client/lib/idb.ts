@@ -91,12 +91,12 @@ export interface SavedWord {
   language: string;
   context?: string;
   contextSnippet?: string;
+  contexts?: SavedWordContext[];
+  userSentence?: string;
   bookHash?: string;
   bookTitle?: string;
-  // Acepción del catálogo elegida al guardar (fila de lexicon_senses).
-  // El entry_id es int8 > 2^53 y se guarda como string. Las palabras
-  // guardadas antes del cambio conservan un number truncado (…300 por
-  // …305) que no es migrable: dejan de ligar hasta volver a guardar.
+  // Acepción del catálogo elegida al guardar (`entry_id` int8 > 2^53 en string).
+  // Filas antiguas con number truncado dejan de ligar hasta volver a guardar.
   senseEntryId?: string | null;
   senseOrder?: number | null;
   // Sello de primera exposición (ms). Viaja al servidor para que la ficha
@@ -796,8 +796,7 @@ export function mergeKnowledgeRecords<T extends KnowledgeRecord>(
       Number(loser.passiveSeenCount) || 0,
     );
   }
-
-  return merged;
+  return applyWordExtraFields(merged, winner, loser);
 }
 
 async function migrateAnonymousToUser(userId: string) {
@@ -1666,12 +1665,14 @@ export async function saveWord(
 ) {
   return withDb(scope, async (db) => {
     const now = Date.now();
-    const entry: SavedWord = {
+    const key = wordKey(word.language, word.form);
+    const existing = await db.get("savedWords", key);
+    const entry = preserveSavedWordExtras(existing, {
       ...word,
-      key: wordKey(word.language, word.form),
+      key,
       savedAt: now,
       updatedAt: now,
-    };
+    });
     await db.put("savedWords", entry);
     return entry;
   });
@@ -2198,6 +2199,8 @@ export function mergePreparationWord(
       pos: existing.pos ?? word.pos,
       meaning: existing.meaning ?? word.meaning,
       context: existing.context ?? word.context,
+      contexts: existing.contexts ?? word.contexts,
+      userSentence: existing.userSentence ?? word.userSentence,
       bookHash: existing.bookHash ?? word.bookHash,
       bookTitle: existing.bookTitle ?? word.bookTitle,
       senseEntryId: existing.senseEntryId ?? word.senseEntryId,
@@ -2990,4 +2993,134 @@ export async function getBookWithData(
 ): Promise<StoredBook | undefined> {
   return getStoredBook(hash, scope);
 }
+
+export interface SavedWordContext {
+  text: string;
+  bookHash?: string;
+  bookTitle?: string;
+  seenAt: number;
+}
+
+export const MAX_WORD_CONTEXTS = 4;
+
+export function normalizeContextText(text: string): string {
+  return text
+    .trim()
+    .replace(/^[\u201C\u201D"«»'\s]+|[\u201C\u201D"«»'\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+/**
+ * Añade una cita real distinta a `word.contexts` (máx. 4 citas deduplicadas
+ * por texto normalizado contra `word.context` y `word.contexts`), sin mutar
+ * FSRS (`card`) ni `context`. Devuelve la misma referencia si no hay cambios.
+ */
+export function appendWordContext(
+  word: SavedWord,
+  ctx: { text: string; bookHash?: string; bookTitle?: string; seenAt?: number },
+): SavedWord {
+  const cleanText = ctx.text?.trim();
+  if (!cleanText) return word;
+  const targetNorm = normalizeContextText(cleanText);
+  if (!targetNorm) return word;
+
+  if (word.context && normalizeContextText(word.context) === targetNorm) {
+    return word;
+  }
+  const existing = Array.isArray(word.contexts) ? word.contexts : [];
+  if (existing.some((c) => normalizeContextText(c.text) === targetNorm)) {
+    return word;
+  }
+
+  const nextEntry: SavedWordContext = {
+    text: cleanText,
+    ...(ctx.bookHash ? { bookHash: ctx.bookHash } : {}),
+    ...(ctx.bookTitle ? { bookTitle: ctx.bookTitle } : {}),
+    seenAt: typeof ctx.seenAt === "number" && Number.isFinite(ctx.seenAt) ? ctx.seenAt : Date.now(),
+  };
+  const nextContexts = [...existing, nextEntry].slice(-MAX_WORD_CONTEXTS);
+  return { ...word, contexts: nextContexts };
+}
+
+function mergeSavedWordContexts(
+  primaryContext: string | undefined,
+  a: unknown,
+  b: unknown,
+): SavedWordContext[] | undefined {
+  const listA = Array.isArray(a) ? (a as SavedWordContext[]) : [];
+  const listB = Array.isArray(b) ? (b as SavedWordContext[]) : [];
+  if (listA.length === 0 && listB.length === 0) return undefined;
+  const primaryNorm = primaryContext ? normalizeContextText(primaryContext) : "";
+  const seen = new Set<string>(primaryNorm ? [primaryNorm] : []);
+  const combined = [...listA, ...listB].sort((x, y) => (x.seenAt ?? 0) - (y.seenAt ?? 0));
+  const out: SavedWordContext[] = [];
+  for (const item of combined) {
+    if (!item || typeof item.text !== "string") continue;
+    const clean = item.text.trim();
+    const key = normalizeContextText(clean);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      text: clean,
+      ...(item.bookHash ? { bookHash: item.bookHash } : {}),
+      ...(item.bookTitle ? { bookTitle: item.bookTitle } : {}),
+      seenAt: typeof item.seenAt === "number" && Number.isFinite(item.seenAt) ? item.seenAt : 0,
+    });
+  }
+  return out.length > 0 ? out.slice(-MAX_WORD_CONTEXTS) : undefined;
+}
+
+function applyWordExtraFields<T extends KnowledgeRecord>(
+  merged: T,
+  winner: T,
+  loser: T,
+): T {
+  const winCtx = (winner as { contexts?: unknown }).contexts;
+  const loseCtx = (loser as { contexts?: unknown }).contexts;
+  const winSent = (winner as { userSentence?: unknown }).userSentence;
+  const loseSent = (loser as { userSentence?: unknown }).userSentence;
+  const primary = typeof (merged as { context?: unknown }).context === "string"
+    ? ((merged as { context?: string }).context)
+    : undefined;
+  const mergedContexts = mergeSavedWordContexts(primary, loseCtx, winCtx);
+  const mergedSentence =
+    typeof winSent === "string" && winSent.trim()
+      ? winSent
+      : typeof loseSent === "string" && loseSent.trim()
+        ? loseSent
+        : undefined;
+  if (mergedContexts !== undefined) {
+    (merged as Record<string, unknown>).contexts = mergedContexts;
+  }
+  if (mergedSentence !== undefined) {
+    (merged as Record<string, unknown>).userSentence = mergedSentence;
+  }
+  return merged;
+}
+
+function preserveSavedWordExtras(
+  existing: SavedWord | undefined,
+  entry: SavedWord,
+): SavedWord {
+  const prev = existing && !existing.deleted ? existing : undefined;
+  let next: SavedWord = {
+    ...entry,
+    userSentence: entry.userSentence ?? prev?.userSentence,
+  };
+  const mergedContexts = mergeSavedWordContexts(next.context, prev?.contexts, entry.contexts);
+  if (mergedContexts) {
+    next = { ...next, contexts: mergedContexts };
+  }
+  if (prev?.context && next.context && normalizeContextText(prev.context) !== normalizeContextText(next.context)) {
+    next = appendWordContext(next, {
+      text: prev.context,
+      bookHash: prev.bookHash,
+      bookTitle: prev.bookTitle,
+      seenAt: prev.savedAt,
+    });
+  }
+  return next;
+}
+
 

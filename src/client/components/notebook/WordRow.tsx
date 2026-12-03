@@ -1,6 +1,6 @@
 import Icon from "../Icon";
 import { renderHighlightedContext } from "../../lib/word-highlight";
-import type { SavedWord } from "../../lib/idb";
+import { normalizeContextText, type SavedWord } from "../../lib/idb";
 import type { MarkLevel } from "../../lib/word-level";
 import { getStabilitySegments, safeStability } from "../../lib/notebook-model";
 
@@ -14,6 +14,7 @@ export function WordRow({
   onRemove,
   onSpeak,
   bookTitle,
+  resolveBookTitle,
   onQuickGame,
   onShareCard,
 }: {
@@ -26,6 +27,7 @@ export function WordRow({
   onRemove: () => void;
   onSpeak: () => void;
   bookTitle?: string;
+  resolveBookTitle?: (hash: string | undefined) => string | undefined;
   onQuickGame?: () => void;
   onShareCard?: () => void;
 }) {
@@ -37,6 +39,19 @@ export function WordRow({
     Math.max(word.card ? 5 : 0, Math.round((cardStability / 90) * 100)),
   );
   const activeSegments = getStabilitySegments(cardStability);
+  const primaryNorm = word.context ? normalizeContextText(word.context) : "";
+  const extraContexts = (word.contexts ?? []).filter(
+    (c) => c.text?.trim() && normalizeContextText(c.text) !== primaryNorm,
+  );
+  const bookIds = new Set<string>();
+  const primaryBookKey = word.bookHash || word.bookTitle || bookTitle;
+  if (word.context && primaryBookKey) bookIds.add(primaryBookKey);
+  for (const ctx of extraContexts) {
+    const key = ctx.bookHash || ctx.bookTitle;
+    if (key) bookIds.add(key);
+  }
+  const bookCount = bookIds.size;
+  const totalQuotes = (word.context ? 1 : 0) + extraContexts.length;
 
   return (
     <li className="nb-word nb-editorial-card">
@@ -50,6 +65,11 @@ export function WordRow({
         <span className="nb-word-row-head">
           <strong className="nb-word-form nb-word-lemma">{word.lemma || word.form}</strong>
           {word.pos ? <span className="nb-badge-pos card-pos">{word.pos}</span> : null}
+          {bookCount >= 2 ? (
+            <span className="nb-badge-books">Vista en {bookCount} libros</span>
+          ) : totalQuotes >= 2 ? (
+            <span className="nb-badge-books">{totalQuotes} citas</span>
+          ) : null}
           <span className="nb-state" data-level={state.level}>
             {state.label}
           </span>
@@ -118,6 +138,41 @@ export function WordRow({
                   <span>{bookTitle}</span>
                 </cite>
               ) : null}
+            </div>
+          ) : null}
+
+          {extraContexts.length > 0 ? (
+            <div className="nb-word-extra-quotes" aria-label="Otras citas en tus libros">
+              {extraContexts.map((ctx, idx) => {
+                const label =
+                  ctx.bookTitle ||
+                  (ctx.bookHash ? resolveBookTitle?.(ctx.bookHash) : undefined);
+                return (
+                  <div
+                    key={`${ctx.seenAt}-${idx}`}
+                    className="nb-word-quote-box nb-word-quote-box--extra"
+                  >
+                    <blockquote className="nb-word-quote">
+                      “{renderHighlightedContext(ctx.text, word.form, word.lemma)}”
+                    </blockquote>
+                    {label ? (
+                      <cite className="nb-word-cite">
+                        <Icon name="quote" size={13} />
+                        <span>{label}</span>
+                      </cite>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {word.userSentence?.trim() ? (
+            <div className="nb-word-user-sentence">
+              <span className="nb-word-user-sentence-label">Tu frase</span>
+              <blockquote className="nb-word-quote">
+                “{renderHighlightedContext(word.userSentence, word.form, word.lemma)}”
+              </blockquote>
             </div>
           ) : null}
 

@@ -2,7 +2,7 @@
 // perfil y exposición pasiva. Sin jsdom: son funciones sobre refs y módulos.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LexiconEntry } from "../../shared/lexicon";
-import { checkPassiveExposure, refreshProfile } from "./reader-evidence";
+import { checkPassiveExposure, extractSentenceForForm, refreshProfile } from "./reader-evidence";
 import { DEFAULT_THRESHOLD_NATIVE } from "./knowledge";
 
 const mocks = vi.hoisted(() => ({
@@ -289,5 +289,40 @@ describe("checkPassiveExposure", () => {
       (call) => call[0]?.lemma,
     );
     expect(reencountered).toEqual(["atisbo", "sesgo"]);
+  });
+
+  it("extrae la oración real del capítulo y la pasa al reencuentro pasivo", () => {
+    const text =
+      "La tarde caía despacio sobre el puerto. Solo quedó un atisbo de claridad en el horizonte. Luego todo enmudeció.";
+    expect(extractSentenceForForm(text, "atisbo")).toBe(
+      "Solo quedó un atisbo de claridad en el horizonte.",
+    );
+    expect(extractSentenceForForm("casa perro", "casa")).toBeUndefined();
+
+    const savedWords = [
+      { key: "es:atisbo", form: "atisbo", lemma: "atisbo", language: "es", savedAt: 1 },
+    ];
+    const refs = exposure({
+      savedWordsRef: ref(savedWords),
+    });
+    const data = input({
+      sectionWords: 18,
+      bookHash: "hash-novela",
+      bookTitle: "La Novela",
+      analysisFor: vi.fn(() => ({
+        state: "ready" as const,
+        forms: ["atisbo"],
+        entries: {},
+        capitalOnly: new Set<string>(),
+        text,
+      })),
+    });
+    checkPassiveExposure(refs, data);
+    expect(mocks.recordPassiveReencounter).toHaveBeenCalledTimes(1);
+    expect((mocks.recordPassiveReencounter.mock.calls[0] as unknown[])[3]).toEqual({
+      text: "Solo quedó un atisbo de claridad en el horizonte.",
+      bookHash: "hash-novela",
+      bookTitle: "La Novela",
+    });
   });
 });

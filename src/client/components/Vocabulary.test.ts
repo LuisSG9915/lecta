@@ -15,7 +15,8 @@ import {
   updateSavedWord,
   type SavedWord,
 } from "../lib/idb";
-import { enrichWord, explainInContext } from "../lib/lexicon";
+import { enrichWord, explainInContext, verifySentence } from "../lib/lexicon";
+import { speakWord } from "../lib/speech";
 import { recordReview } from "../lib/reviews";
 import { backfillWordMeanings } from "../lib/word-meanings";
 import { loadUseAi } from "../lib/ai-pref";
@@ -59,6 +60,10 @@ vi.mock("../lib/lexicon", () => ({
   answerItem: vi.fn(async () => true),
   verifySentence: vi.fn(async () => ({ ok: true, correct: true, feedback: "" })),
   explainInContext: vi.fn(async () => ({ ok: true, explanation: "una pista" })),
+}));
+vi.mock("../lib/speech", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/speech")>()),
+  speakWord: vi.fn(async () => true),
 }));
 vi.mock("../lib/reviews", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/reviews")>()),
@@ -845,22 +850,23 @@ describe("Reestructura del Cuaderno", () => {
     expect(host.querySelectorAll(".nb-hero-cta .btn--primary")).toHaveLength(1);
     expect(host.querySelector(".notebook-quick-review-cta")).toBeNull();
 
-    // Modos libres: un solo plegable cerrado; dentro, 4 juegos + taller IA
-    // + los 8 ejercicios extra en una misma rejilla.
+    // Modos libres: un solo plegable cerrado con 3 gestos literarios + Micro-lectura de 60 s.
     const plegable = host.querySelector("details.nb-free-modes") as HTMLDetailsElement;
     expect(plegable).toBeTruthy();
     expect(plegable.open).toBe(false);
     expect(plegable.querySelector("summary")?.textContent).toBe("Más formas de practicar");
     expect(host.querySelectorAll(".nb-free-modes-grid")).toHaveLength(1);
     const freeCards = host.querySelectorAll(".nb-free-mode-card");
-    expect(freeCards.length).toBe(13);
+    expect(freeCards.length).toBe(4);
     const freeNames = [...freeCards].map((c) => c.querySelector(".nb-free-mode-name")?.textContent);
-    expect(freeNames).toContain("Hueco en el Libro");
-    expect(freeNames).toContain("Sílabas de Tinta");
-    expect(freeNames).toContain("Telar de Frases");
-    expect(freeNames).toContain("Parejas");
-    expect(freeNames).toContain("Taller con el Gato IA");
-    expect(freeNames).toContain("Escribir");
+    expect(freeNames).toEqual([
+      "Escena real",
+      "Puente de precisión",
+      "Escribir con tu voz",
+      "Micro-lectura de 60 s",
+    ]);
+    expect(freeNames).not.toContain("Categoría");
+    expect(freeNames).not.toContain("Sílabas de Tinta");
     expect(freeNames).not.toContain("Más ejercicios");
   });
 
@@ -1309,15 +1315,14 @@ describe("Modos libres: tampoco examinan lo nunca presentado", () => {
 
     const tarjetas = [...host.querySelectorAll(".nb-free-mode-card")] as HTMLButtonElement[];
     const deshabilitadas = tarjetas.filter((b) => b.disabled);
-    // Sin palabras presentadas todos los modos quedan apagados (5 de la
-    // fila principal + 8 extra); ya no hay botón «Más ejercicios».
+    // Sin palabras presentadas todos los gestos quedan apagados (3 gestos + Micro-lectura).
     expect(deshabilitadas.length).toBe(tarjetas.length);
-    expect(tarjetas.length).toBe(13);
+    expect(tarjetas.length).toBe(4);
     expect(text()).toContain("Aprende primero las nuevas");
     expect(host.querySelector(".nb-practice")).toBeNull();
   });
 
-  it("los demás modos viven en la misma rejilla plegable, sin «Más ejercicios»", async () => {
+  it("los gestos literarios viven en la misma rejilla plegable, sin cajas escolares", async () => {
     listWordsMock.mockResolvedValue([
       word({
         form: "brisa",
@@ -1333,9 +1338,11 @@ describe("Modos libres: tampoco examinan lo nunca presentado", () => {
     const nombres = [...plegable.querySelectorAll(".nb-free-mode-name")].map(
       (n) => n.textContent,
     );
-    expect(nombres).toContain("Significado");
-    expect(nombres).toContain("Escribir");
-    expect(nombres).toContain("Parejas");
+    expect(nombres).toContain("Escena real");
+    expect(nombres).toContain("Puente de precisión");
+    expect(nombres).toContain("Escribir con tu voz");
+    expect(nombres).toContain("Micro-lectura de 60 s");
+    expect(nombres).not.toContain("Categoría");
     expect(nombres).not.toContain("Más ejercicios");
   });
 
@@ -1586,16 +1593,29 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
     const level2 = (over: Partial<SavedWord>) =>
       dueWord({ card: { reps: 3, stability: 5, due: past() } as never, ...over });
 
+    const submitBridgeWrong = async () => {
+      const input = host.querySelector<HTMLInputElement>("#nb-bridge-input");
+      expect(input).toBeTruthy();
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "equivocada");
+        input!.dispatchEvent(new Event("input", { bubbles: true }));
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+      });
+      await act(async () => {
+        host.querySelector<HTMLFormElement>(".nb-bridge-form")?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        );
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+      });
+    };
+
     it("con oración rescata a «elegir palabra»", async () => {
       listWordsMock.mockResolvedValue([level2({ form: "brisa" })]);
       exposureFor(["es:brisa"]);
       await render();
       await startReview("Repasar 1 palabra");
-      expect(scrambleProps.current).toBeTruthy();
-      await act(async () => {
-        scrambleProps.current?.onWrong?.();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
+      await submitBridgeWrong();
       expect(text()).toContain("Toca la palabra que falta.");
     });
 
@@ -1604,10 +1624,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       exposureFor(["es:brisa"]);
       await render();
       await startReview("Repasar 1 palabra");
-      await act(async () => {
-        scrambleProps.current?.onWrong?.();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
+      await submitBridgeWrong();
       const right = [...host.querySelectorAll<HTMLButtonElement>(".choice-option")].find(
         (b) => b.textContent?.trim() === "brisa",
       );
@@ -1627,10 +1644,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       exposureFor(["es:brisa"]);
       await render();
       await startReview("Repasar 1 palabra");
-      await act(async () => {
-        scrambleProps.current?.onWrong?.();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
+      await submitBridgeWrong();
       expect(text()).not.toContain("Toca la palabra que falta.");
       expect(host.querySelector(".choice-option")).toBeNull();
       expect(button("Mostrar respuesta")).toBeTruthy();
@@ -1707,37 +1721,46 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
     });
   });
 
-  describe("B7 · Parejas pide al menos dos", () => {
-    const parejas = () =>
+  describe("B7 · Puente de precisión 100 % offline", () => {
+    const puente = () =>
       [...host.querySelectorAll(".nb-free-mode-card")].find(
-        (b) => b.querySelector(".nb-free-mode-name")?.textContent === "Parejas",
+        (b) => b.querySelector(".nb-free-mode-name")?.textContent === "Puente de precisión",
       ) as HTMLButtonElement;
 
-    it("con una sola palabra no arma la tanda y lo explica", async () => {
-      listWordsMock.mockResolvedValue([dueWord({ form: "brisa" })]);
+    it("muestra la glosa en el hueco de la cita real y valida la palabra exacta", async () => {
+      listWordsMock.mockResolvedValue([
+        dueWord({
+          form: "brisa",
+          meaning: "viento suave",
+          context: "Sopló la brisa fresca.",
+        }),
+      ]);
       exposureFor(["es:brisa"]);
       await render();
       await act(async () => {
-        parejas().click();
+        puente().click();
         for (let i = 0; i < 4; i++) await Promise.resolve();
       });
-      expect(host.querySelector(".nb-practice")).toBeNull();
-      expect(text()).toContain("Parejas necesita al menos dos palabras");
-    });
-
-    it("no deja una palabra suelta como tanda de una", async () => {
-      const palabras = ["a1", "b2", "c3", "d4", "e5"].map((form, i) =>
-        dueWord({ form, meaning: `sentido ${i}`, savedAt: 10 - i }),
-      );
-      listWordsMock.mockResolvedValue(palabras);
-      exposureFor(palabras.map((w) => w.key));
-      await render();
+      expect(text()).toContain("viento suave");
+      const input = host.querySelector<HTMLInputElement>("#nb-bridge-input")!;
+      expect(input).toBeTruthy();
       await act(async () => {
-        parejas().click();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "brisa");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
         for (let i = 0; i < 4; i++) await Promise.resolve();
       });
-      // 5 elegibles: una tanda de 4; la quinta queda para otra ronda.
-      expect(text()).toContain("de 4");
+      await act(async () => {
+        host.querySelector<HTMLFormElement>(".nb-bridge-form")?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        );
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+      });
+      expect(text()).toContain("Correcto");
+      await click("Continuar");
+      expect(recordReviewMock.mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({ form: "brisa", rating: "good" }),
+      );
     });
   });
 
@@ -2598,8 +2621,18 @@ describe("Prioridad 1 · Repaso sin agobio, 2 gestos, rescate honesto, sanguijue
     ]);
     await render();
     await click("Repasar 1 palabra");
+    const input = host.querySelector<HTMLInputElement>("#nb-bridge-input")!;
+    expect(input).toBeTruthy();
     await act(async () => {
-      scrambleProps.current?.onWrong?.();
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "fallo");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>(".nb-bridge-form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
     await click("Mostrar respuesta");
@@ -2655,5 +2688,102 @@ describe("Prioridad 1 · Repaso sin agobio, 2 gestos, rescate honesto, sanguijue
     expect(updateWordMock).toHaveBeenCalledTimes(20);
     expect(text()).toContain("Repartimos 20 palabras en los próximos 7 días");
     expect(button("Repartir en la semana")).toBeUndefined();
+  });
+});
+
+describe("Prioridad 5A · Herbario vivo multicontexto y reformulador natural", () => {
+  const pastIso = () => new Date(Date.now() - 86_400_000).toISOString();
+
+  it("WordRow muestra «Vista en 2 libros», citas adicionales y la frase propia al expandir", async () => {
+    listWordsMock.mockResolvedValue([
+      word({
+        form: "atisbo",
+        meaning: "indicio leve",
+        context: "Quedó un atisbo de luz tras la tormenta.",
+        bookHash: "libro-a",
+        bookTitle: "Mar del Sur",
+        contexts: [
+          {
+            text: "Apenas un atisbo de duda cruzó su rostro.",
+            bookHash: "libro-b",
+            bookTitle: "La Niebla",
+            seenAt: 200,
+          },
+        ],
+        userSentence: "Hubo un atisbo de calma al amanecer.",
+        presentedAt: 1,
+      }),
+    ]);
+    await render();
+    expect(text()).toContain("Vista en 2 libros");
+
+    const rowBtn = host.querySelector<HTMLButtonElement>(".nb-word-row")!;
+    await act(async () => {
+      rowBtn.click();
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    expect(text()).toContain("Quedó un atisbo de luz tras la tormenta.");
+    expect(text()).toContain("Apenas un atisbo de duda cruzó su rostro.");
+    expect(text()).toContain("La Niebla");
+    expect(text()).toContain("Tu frase");
+    expect(text()).toContain("Hubo un atisbo de calma al amanecer.");
+  });
+
+  it("en modo Escribir muestra versión natural con botón Escuchar y Guardar mi frase en el Herbario", async () => {
+    useAiMock.mockResolvedValue(true);
+    vi.mocked(verifySentence).mockResolvedValueOnce({
+      ok: true,
+      correct: true,
+      feedback: "Buen uso de la palabra.",
+      naturalVersion: "Al alba asomó un atisbo de claridad.",
+    } as never);
+    listWordsMock.mockResolvedValue([
+      word({
+        form: "atisbo",
+        meaning: "indicio leve",
+        context: "Quedó un atisbo de luz.",
+        presentedAt: 1,
+        card: { reps: 5, stability: 12, due: pastIso() } as never,
+      }),
+    ]);
+    await render();
+    const writeCard = [...host.querySelectorAll<HTMLButtonElement>(".nb-free-mode-card")].find(
+      (b) => b.querySelector(".nb-free-mode-name")?.textContent === "Escribir con tu voz",
+    )!;
+    await act(async () => {
+      writeCard.click();
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+
+    const area = host.querySelector<HTMLTextAreaElement>("#nb-write-input")!;
+    expect(area).toBeTruthy();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setter.call(area, "Vi un atisbo de sonrisa en su mirada.");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+
+    await click("Comprobar con IA");
+    expect(text()).toContain("Versión natural");
+    expect(text()).toContain("Al alba asomó un atisbo de claridad.");
+
+    const listenBtn = host.querySelector<HTMLButtonElement>(".nb-natural-listen")!;
+    expect(listenBtn).toBeTruthy();
+    await act(async () => {
+      listenBtn.click();
+      for (let i = 0; i < 2; i++) await Promise.resolve();
+    });
+    expect(speakWord).toHaveBeenCalledWith("Al alba asomó un atisbo de claridad.", "es");
+
+    await click("Guardar mi frase en el Herbario");
+    expect(updateWordMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "es:atisbo",
+        userSentence: "Vi un atisbo de sonrisa en su mirada.",
+      }),
+      expect.anything(),
+    );
+    expect(text()).toContain("Frase guardada en el Herbario");
   });
 });

@@ -1,10 +1,74 @@
 import { Rating, type Grade } from "./fsrs-light";
-import type { SavedWord } from "./idb";
+import { normalizeContextText, type SavedWord } from "./idb";
 import { markLevel } from "./word-level";
 import { normalizeSearchText } from "./search-text";
 import { normalizeWordForm } from "../../shared/word-form";
 
 const BLANK = "_____";
+
+export interface ReviewContextEntry {
+  text: string;
+  bookHash?: string;
+  bookTitle?: string;
+}
+
+function collectWordContexts(word: SavedWord): ReviewContextEntry[] {
+  const out: ReviewContextEntry[] = [];
+  const seen = new Set<string>();
+  const push = (text: string | undefined, bookHash?: string, bookTitle?: string) => {
+    const clean = text?.trim();
+    if (!clean) return;
+    const key = normalizeContextText(clean);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      text: clean,
+      ...(bookHash ? { bookHash } : {}),
+      ...(bookTitle ? { bookTitle } : {}),
+    });
+  };
+  push(word.context, word.bookHash, word.bookTitle);
+  for (const ctx of word.contexts ?? []) {
+    push(ctx.text, ctx.bookHash, ctx.bookTitle);
+  }
+  return out;
+}
+
+/**
+ * Rota determinísticamente entre `[word.context, ...word.contexts]` según
+ * `word.card.reps`, devolviendo la cita completa con metadatos de libro.
+ */
+export function pickContextEntryForReview(word: SavedWord): ReviewContextEntry | null {
+  const pool = collectWordContexts(word);
+  if (pool.length === 0) return null;
+  const reps = Math.abs(Math.floor(word.card?.reps ?? 0));
+  return pool[reps % pool.length];
+}
+
+/**
+ * Devuelve la cita real a usar en este repaso, rotando entre las apariciones
+ * coleccionadas en los propios libros del lector según `word.card.reps`.
+ */
+export function pickContextForReview(word: SavedWord): string | undefined {
+  return pickContextEntryForReview(word)?.text;
+}
+
+/**
+ * Abre un hueco en la cita rotada correspondiente a este repaso. Si la cita
+ * elegida no contiene la forma exacta (p. ej. una flexión distinta), prueba
+ * el resto de citas reales guardadas en orden rotatorio.
+ */
+export function pickClozeForReview(word: SavedWord): string | null {
+  const pool = collectWordContexts(word);
+  if (pool.length === 0) return null;
+  const start = Math.abs(Math.floor(word.card?.reps ?? 0)) % pool.length;
+  for (let offset = 0; offset < pool.length; offset++) {
+    const candidate = pool[(start + offset) % pool.length];
+    const blanked = blankWordInContext(candidate.text, word.form, word.language);
+    if (blanked) return blanked;
+  }
+  return null;
+}
 
 export function blankWordInContext(
   context: string,
@@ -325,6 +389,7 @@ export function scrambleWord(
 
 export type AdaptiveMechanic =
   | "contextual_cloze"
+  | "precision_bridge"
   | "syllable_scramble"
   | "phrase_weaver"
   | "grammar_nuance"
@@ -397,13 +462,13 @@ export function pickLevelDistractors(
 }
 
 /**
- * Algoritmo de Enrutamiento Cognitivo:
- * Asigna automáticamente la mecánica óptima según la estabilidad S y dificultad D en FSRS:
- * - Nivel 1 — Reconocimiento (S < 2.5 días o tarjeta nueva): mechanic: 'contextual_cloze'
- * - Nivel 2 — Reconstrucción Morfológica y Sintáctica (2.5 <= S < 10 días):
- *             Alterna entre 'syllable_scramble' y 'phrase_weaver'
- * - Nivel 3 — Dominio Profundo y Producción (S >= 10 días):
- *             'grammar_nuance' o 'ai_sentence_craft' (si IA está activa y hay conexión)
+ * Algoritmo de Enrutamiento Cognitivo (3 gestos literarios):
+ * Asigna automáticamente la mecánica óptima según la estabilidad S en FSRS:
+ * - Nivel 1 — Escena real (S < 2.5 días o tarjeta nueva): 'contextual_cloze'
+ * - Nivel 2 — Puente de precisión (2.5 <= S < 10 días): 'precision_bridge'
+ *             (100 % offline; retira anagramas y ordenación rígida)
+ * - Nivel 3 — Escribir con tu voz (S >= 10 días):
+ *             'ai_sentence_craft' (con IA y conexión) o 'precision_bridge' offline
  */
 export function buildAdaptivePracticeQueue(
   items: PracticeItem[],
@@ -415,8 +480,6 @@ export function buildAdaptivePracticeQueue(
 ): AdaptiveChallenge[] {
   const allWords: SavedWord[] = items.map((it) => ("word" in it ? it.word : it));
   const defaultPool = options?.pool ?? allWords;
-
-  let level2Counter = 0;
 
   return items.map((item, index) => {
     const word = "word" in item ? item.word : item;
@@ -441,26 +504,18 @@ export function buildAdaptivePracticeQueue(
       mechanic = "contextual_cloze";
     } else if (stability < 10) {
       level = 2;
-      const wantsWeaver = level2Counter % 2 === 1;
-      level2Counter++;
-      if (wantsWeaver && word.context && word.context.trim().length > 0) {
-        mechanic = "phrase_weaver";
-      } else {
-        mechanic = "syllable_scramble";
-      }
+      mechanic = "precision_bridge";
     } else {
       level = 3;
       if (useAi && hasConnection) {
         mechanic = "ai_sentence_craft";
       } else {
-        mechanic = "grammar_nuance";
+        mechanic = "precision_bridge";
       }
     }
 
     const distractors = pickLevelDistractors(word, itemPool, 3);
-    const clozeSentence = word.context
-      ? blankWordInContext(word.context, word.form, word.language)
-      : null;
+    const clozeSentence = pickClozeForReview(word);
 
     return {
       id: `challenge-${word.key}-${index}`,
@@ -490,14 +545,7 @@ export function rescueChallenge(
       : pickLevelDistractors(challenge.word, pool, 3);
 
   const clozeSentence =
-    challenge.clozeSentence ??
-    (challenge.word.context
-      ? blankWordInContext(
-          challenge.word.context,
-          challenge.word.form,
-          challenge.word.language,
-        )
-      : null);
+    challenge.clozeSentence ?? pickClozeForReview(challenge.word);
 
   const prefix = challenge.word.form.slice(
     0,

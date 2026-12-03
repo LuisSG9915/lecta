@@ -242,3 +242,105 @@ describe("migración anónimo -> cuenta en IDB", () => {
     expect(migrated.priority).toBe(true);
   });
 });
+
+describe("Herbario multicontexto: appendWordContext, saveWord y mergeKnowledgeRecords", () => {
+  beforeEach(() => {
+    dbs.clear();
+  });
+
+  it("appendWordContext agrega citas distintas hasta 4, deduplica y no muta card", async () => {
+    const { appendWordContext, MAX_WORD_CONTEXTS } = await import("./idb");
+    const card = { reps: 2, stability: 4.5 } as unknown as Card;
+    const base: SavedWord = {
+      key: "es:perenne",
+      form: "perenne",
+      language: "es",
+      context: "Un recuerdo perenne en la memoria.",
+      bookHash: "b1",
+      bookTitle: "Libro 1",
+      card,
+      savedAt: 100,
+    };
+
+    // Duplicado de context principal (insensible a mayúsculas/espacios/comillas) -> no-op
+    const dupPrimary = appendWordContext(base, {
+      text: "  «un recuerdo   perenne en la memoria.»  ",
+      bookHash: "b2",
+      seenAt: 200,
+    });
+    expect(dupPrimary).toBe(base);
+
+    // Vacío -> no-op
+    expect(appendWordContext(base, { text: "   ", seenAt: 200 })).toBe(base);
+
+    // Añade 5 citas distintas -> conserva máximo 4, deduplicando repetidas y sin tocar card
+    let cur = base;
+    for (let i = 1; i <= 5; i++) {
+      cur = appendWordContext(cur, {
+        text: `Cita real número ${i} con perenne.`,
+        bookHash: `b${i + 1}`,
+        bookTitle: `Libro ${i + 1}`,
+        seenAt: 1000 + i,
+      });
+    }
+    expect(cur.contexts).toHaveLength(MAX_WORD_CONTEXTS);
+    expect(cur.contexts?.map((c) => c.bookHash)).toEqual(["b3", "b4", "b5", "b6"]);
+    expect(cur.card).toBe(card);
+    expect(cur.context).toBe(base.context);
+
+    // Duplicado de una cita ya en contexts -> no-op
+    const dupExtra = appendWordContext(cur, {
+      text: "Cita real número 5 con perenne.",
+      bookHash: "b9",
+      seenAt: 9999,
+    });
+    expect(dupExtra).toBe(cur);
+  });
+
+  it("saveWord preserva contexts y userSentence existentes al volver a guardar", async () => {
+    const idb = await import("./idb");
+    await idb.setDbUser(null);
+    await idb.saveWord({
+      form: "brisa",
+      language: "es",
+      context: "Sopló la brisa nocturna.",
+      bookHash: "b1",
+      bookTitle: "Libro 1",
+      contexts: [{ text: "Otra brisa de verano.", bookHash: "b2", bookTitle: "Libro 2", seenAt: 50 }],
+      userSentence: "La brisa refrescó el patio.",
+    });
+
+    const updated = await idb.saveWord({
+      form: "brisa",
+      language: "es",
+      context: "Una brisa fresca bajaba del monte.",
+      bookHash: "b3",
+      bookTitle: "Libro 3",
+    });
+
+    expect(updated.userSentence).toBe("La brisa refrescó el patio.");
+    expect(updated.context).toBe("Una brisa fresca bajaba del monte.");
+    expect(updated.contexts?.map((c) => c.text)).toContain("Otra brisa de verano.");
+    expect(updated.contexts?.map((c) => c.text)).toContain("Sopló la brisa nocturna.");
+  });
+
+  it("mergeKnowledgeRecords conserva contexts locales y userSentence aunque el remoto sea más reciente", () => {
+    const local: KnowledgeRecord = {
+      key: "es:brisa",
+      updatedAt: 1000,
+      context: "Sopló la brisa.",
+      contexts: [{ text: "La brisa del puerto.", bookHash: "b2", seenAt: 900 }],
+      userSentence: "Sentí la brisa en la ventana.",
+    };
+    const remote: KnowledgeRecord = {
+      key: "es:brisa",
+      updatedAt: 2000,
+      context: "Sopló la brisa.",
+    };
+    const merged = mergeKnowledgeRecords(remote, local);
+    const contexts = merged.contexts as SavedWord["contexts"];
+    expect(merged.userSentence).toBe("Sentí la brisa en la ventana.");
+    expect(contexts).toHaveLength(1);
+    expect(contexts?.[0].text).toBe("La brisa del puerto.");
+  });
+});

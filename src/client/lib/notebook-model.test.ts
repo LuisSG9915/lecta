@@ -127,6 +127,13 @@ describe("isEligible", () => {
     expect(isEligible(word({ meaning: "hogar" }), "scramble")).toBe(true);
   });
 
+  it("«puente de precisión» pide significado guardado y es libre (no Lecta+)", () => {
+    expect(isEligible(word({ meaning: "hogar" }), "bridge")).toBe(true);
+    expect(isEligible(word({ meaning: "   " }), "bridge")).toBe(false);
+    expect(isEligible(word(), "bridge")).toBe(false);
+    expect(isPlusOnlyMode("bridge")).toBe(false);
+  });
+
   it("«acepción» pide la ficha; «contexto» y «oración nueva» también el orden", () => {
     expect(isEligible(word({ senseEntryId: "7" }), "sense")).toBe(true);
     expect(isEligible(word({ senseEntryId: "7" }), "context")).toBe(false);
@@ -144,9 +151,27 @@ describe("búsqueda", () => {
     expect(matchesQuery(hay, "")).toBe(true);
   });
 
-  it("clozeTextFor abre el hueco sobre la forma", () => {
+  it("clozeTextFor abre el hueco y rota entre citas extra según reps", () => {
     expect(clozeTextFor(word({ context: "Una casa vieja." }))).toContain("_");
     expect(clozeTextFor(word())).toBeNull();
+    const multi = word({
+      context: "Una casa vieja.",
+      contexts: [{ text: "Volvieron a la casa azul.", bookHash: "b2", seenAt: 2 }],
+      card: card(4, past(), 1),
+    });
+    expect(clozeTextFor(multi)).toBe("Volvieron a la _____ azul.");
+  });
+
+  it("searchHaystack indexa citas extra y la frase propia del lector", () => {
+    const hay = searchHaystack(
+      word({
+        context: "Una casa vieja.",
+        contexts: [{ text: "El techo de la casa resistió la tormenta.", seenAt: 1 }],
+        userSentence: "Mi casa tiene un jardín luminoso.",
+      }),
+    );
+    expect(matchesQuery(hay, "tormenta")).toBe(true);
+    expect(matchesQuery(hay, "jardin luminoso")).toBe(true);
   });
 });
 

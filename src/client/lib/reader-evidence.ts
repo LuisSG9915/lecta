@@ -4,7 +4,7 @@
 // escriben refs del lector y llaman a módulos puros: no tocan estado de React, así que viven en
 // lib/ y se prueban sin jsdom. El lector conserva el dueño de cada ref.
 import type { ChapterAnalysis } from "./chapter-analysis";
-import { getBookLanguage, type EpubBook } from "./epub";
+import { getBookLanguage, getBookTitle, type EpubBook } from "./epub";
 import {
   captureDbScope,
   listKnowledge,
@@ -74,8 +74,9 @@ export interface PassiveExposureInput {
   language: string;
   sectionWords: number;
   analysisFor: (index: number) => ReadyAnalysis | undefined;
-  /** false al retroceder: volver atrás no es leer la página otra vez. */
   forward?: boolean;
+  bookHash?: string;
+  bookTitle?: string;
 }
 
 // Perfil del lector: la evidencia en ambas direcciones calibra el
@@ -272,7 +273,7 @@ export function checkPassiveExposure(
       // consultada. Nunca se trunca por el tope de 8 lemas desconocidos.
       if (!reencountered.has(lemma)) {
         reencountered.add(lemma);
-        void recordPassiveReencounter(savedWord, scope).catch(() => {});
+        void recordPassiveReencounter(savedWord, scope, undefined, buildEncounterContext(analysis.text, f, book, input)).catch(() => {});
       }
       continue;
     }
@@ -286,4 +287,40 @@ export function checkPassiveExposure(
     void recordPassiveExposure(lang, lemma, scope).catch(() => {});
   }
   consultedInPageRef.current.clear();
+}
+
+/**
+ * Extrae una oración real del texto del capítulo que contenga `form` (como
+ * palabra completa, insensible a mayúsculas). Devuelve undefined si el texto
+ * no contiene una oración útil (p. ej. listas sueltas sin contexto).
+ */
+export function extractSentenceForForm(text: string, form: string): string | undefined {
+  const target = form.trim().toLowerCase();
+  if (!text || !target) return undefined;
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wordRe = new RegExp(`(?<!\\p{L})${escaped}(?!\\p{L})`, "iu");
+  const chunks = text.split(/(?<=[.!?…])\s+|\n+/);
+  for (const raw of chunks) {
+    const clean = raw.replace(/\s+/g, " ").trim();
+    if (clean.length < 15 || clean.length > 320) continue;
+    if (wordRe.test(clean)) return clean;
+  }
+  return undefined;
+}
+
+function buildEncounterContext(
+  text: string,
+  form: string,
+  book: EpubBook | null,
+  input: PassiveExposureInput,
+): { text: string; bookHash?: string; bookTitle?: string } | undefined {
+  const sentence = extractSentenceForForm(text, form);
+  if (!sentence) return undefined;
+  const bookTitle =
+    input.bookTitle ?? (book?.metadata?.title ? getBookTitle(book) : undefined);
+  return {
+    text: sentence,
+    ...(input.bookHash ? { bookHash: input.bookHash } : {}),
+    ...(bookTitle ? { bookTitle } : {}),
+  };
 }

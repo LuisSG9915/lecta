@@ -452,6 +452,7 @@ export function HerbarioPanel({
                           onRemove={() => void remove(word)}
                           onSpeak={() => void speakWord(word.form, word.language)}
                           bookTitle={wordBookTitle(word) ?? bookTitle(word.bookHash)}
+                          resolveBookTitle={(h) => (h ? bookTitle(h) : undefined)}
                           onQuickGame={
                             reviewKeys.has(word.key)
                               ? () => handleQuickGame(word)
@@ -502,6 +503,7 @@ export function HerbarioPanel({
                     onRemove={() => void remove(word)}
                     onSpeak={() => void speakWord(word.form, word.language)}
                     bookTitle={wordBookTitle(word) ?? bookTitle(word.bookHash)}
+                    resolveBookTitle={(h) => (h ? bookTitle(h) : undefined)}
                     onQuickGame={
                       reviewKeys.has(word.key)
                         ? () => handleQuickGame(word)

@@ -6,6 +6,9 @@ import {
   conciseMeaning,
   EXERCISE_RATING,
   modeForWord,
+  pickClozeForReview,
+  pickContextEntryForReview,
+  pickContextForReview,
   pickDistractors,
   pickLevelDistractors,
   ratingToCorrect,
@@ -378,7 +381,7 @@ describe("buildAdaptivePracticeQueue", () => {
     expect(queue[1].clozeSentence).toBe("Un suave _____ nocturno.");
   });
 
-  it("enruta palabras con 2.5 <= S < 10 a Nivel 2 alternando syllable_scramble y phrase_weaver", () => {
+  it("enruta palabras con 2.5 <= S < 10 a Nivel 2 usando precision_bridge (sin anagramas ni ordenación rígida)", () => {
     const w1 = word({
       key: "es:inmarcesible",
       form: "inmarcesible",
@@ -400,16 +403,16 @@ describe("buildAdaptivePracticeQueue", () => {
 
     const queue = buildAdaptivePracticeQueue([w1, w2, w3]);
     expect(queue[0].level).toBe(2);
-    expect(queue[0].mechanic).toBe("syllable_scramble");
+    expect(queue[0].mechanic).toBe("precision_bridge");
 
     expect(queue[1].level).toBe(2);
-    expect(queue[1].mechanic).toBe("phrase_weaver");
+    expect(queue[1].mechanic).toBe("precision_bridge");
 
     expect(queue[2].level).toBe(2);
-    expect(queue[2].mechanic).toBe("syllable_scramble");
+    expect(queue[2].mechanic).toBe("precision_bridge");
   });
 
-  it("enruta palabras con S >= 10 a Nivel 3 (grammar_nuance o ai_sentence_craft)", () => {
+  it("enruta palabras con S >= 10 a Nivel 3 (precision_bridge offline o ai_sentence_craft con IA)", () => {
     const highS = word({
       key: "es:melancolia",
       form: "melancolía",
@@ -418,15 +421,56 @@ describe("buildAdaptivePracticeQueue", () => {
       context: "La melancolía del otoño.",
     });
 
-    // Sin IA activa
+    // Sin IA activa → Puente de precisión offline (retira GrammarGame)
     const queueNoAi = buildAdaptivePracticeQueue([highS], { useAi: false });
     expect(queueNoAi[0].level).toBe(3);
-    expect(queueNoAi[0].mechanic).toBe("grammar_nuance");
+    expect(queueNoAi[0].mechanic).toBe("precision_bridge");
 
-    // Con IA activa y conexión
+    // Con IA pero sin conexión → Puente de precisión offline
+    const queueOffline = buildAdaptivePracticeQueue([highS], { useAi: true, hasConnection: false });
+    expect(queueOffline[0].level).toBe(3);
+    expect(queueOffline[0].mechanic).toBe("precision_bridge");
+
+    // Con IA activa y conexión → Escribir con tu voz
     const queueWithAi = buildAdaptivePracticeQueue([highS], { useAi: true, hasConnection: true });
     expect(queueWithAi[0].level).toBe(3);
     expect(queueWithAi[0].mechanic).toBe("ai_sentence_craft");
+  });
+});
+
+describe("pickContextForReview y pickClozeForReview (rotación determinista por reps)", () => {
+  const multi = (reps: number) =>
+    word({
+      key: "es:brisa",
+      form: "brisa",
+      context: "Sopló la brisa en el jardín.",
+      bookHash: "b1",
+      bookTitle: "Libro 1",
+      contexts: [
+        { text: "Una brisa fresca cruzaba el puerto.", bookHash: "b2", bookTitle: "Libro 2", seenAt: 2 },
+        { text: "La brisa movía los álamos.", bookHash: "b3", bookTitle: "Libro 3", seenAt: 3 },
+      ],
+      card: { reps, stability: 5 } as never,
+    });
+
+  it("rota determinísticamente entre [word.context, ...word.contexts] según word.card.reps", () => {
+    expect(pickContextForReview(multi(0))).toBe("Sopló la brisa en el jardín.");
+    expect(pickContextForReview(multi(1))).toBe("Una brisa fresca cruzaba el puerto.");
+    expect(pickContextForReview(multi(2))).toBe("La brisa movía los álamos.");
+    expect(pickContextForReview(multi(3))).toBe("Sopló la brisa en el jardín.");
+    expect(pickContextEntryForReview(multi(1))?.bookTitle).toBe("Libro 2");
+  });
+
+  it("pickClozeForReview usa la cita rotada y cae a otra si una cita no contiene la forma exacta", () => {
+    expect(pickClozeForReview(multi(1))).toBe("Una _____ fresca cruzaba el puerto.");
+    const inflected = word({
+      key: "es:brisa",
+      form: "brisa",
+      context: "Sopló la brisa en el jardín.",
+      contexts: [{ text: "Las brisas movían las velas.", bookHash: "b2", seenAt: 2 }],
+      card: { reps: 1, stability: 3 } as never,
+    });
+    expect(pickClozeForReview(inflected)).toBe("Sopló la _____ en el jardín.");
   });
 });
 

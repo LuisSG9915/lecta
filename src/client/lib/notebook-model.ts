@@ -4,7 +4,7 @@
 import { isDue, Rating, type Card, type Grade } from "./fsrs-light";
 import type { SavedWord } from "./idb";
 import type { LexiconEntry, LexiconItem } from "./lexicon";
-import { blankWordInContext, type AdaptiveChallenge } from "./practice";
+import { pickClozeForReview, type AdaptiveChallenge } from "./practice";
 import { isGrammarEligible, isSentenceEligible } from "./grammar";
 import type { MarkLevel } from "./word-level";
 import type { ReviewKind, ReviewRating } from "../../shared/reading-data";
@@ -18,6 +18,7 @@ export type PracticeMode =
   | "form"
   | "cloze"
   | "choose"
+  | "bridge"
   | "match"
   | "scramble"
   | "grammar"
@@ -48,7 +49,8 @@ export const MODES: { id: PracticeMode; label: string }[] = [
   { id: "meaning", label: "Significado" },
   { id: "form", label: "Palabra" },
   { id: "cloze", label: "Oración" },
-  { id: "choose", label: "Elegir palabra" },
+  { id: "choose", label: "Escena real" },
+  { id: "bridge", label: "Puente de precisión" },
   { id: "match", label: "Parejas" },
   { id: "scramble", label: "Descifrar" },
   { id: "grammar", label: "Categoría" },
@@ -56,13 +58,14 @@ export const MODES: { id: PracticeMode; label: string }[] = [
   { id: "sense", label: "Acepción" },
   { id: "context", label: "Contexto" },
   { id: "clozeNew", label: "Oración nueva" },
-  { id: "write", label: "Escribir" },
+  { id: "write", label: "Escribir con tu voz" },
 ];
 
 // Modos que no usan la autovaloración Espacio/1–4: los de opciones se
-// responden con sus botones y «escribir» tiene el foco en el textarea.
+// responden con sus botones y «escribir» / «puente» tienen su entrada.
 export const EXERCISE_MODES: ReadonlySet<PracticeMode> = new Set([
   "choose",
+  "bridge",
   "match",
   "scramble",
   "grammar",
@@ -75,32 +78,26 @@ export const EXERCISE_MODES: ReadonlySet<PracticeMode> = new Set([
 // Palabras por tanda del juego de parejas.
 export const MATCH_TANDA = 4;
 
-// Modos de práctica ya construidos que no caben en la fila principal
-// de «Elegir modo libre»: se despliegan con «Más formas de practicar». Todos
-// salen de reviewWords — nunca de palabras sin exponer.
 /**
  * Modos que gastan IA o catálogo de pago: en free quedan apagados con
- * PlanNote. El resto (hueco, descifrar, ordenar, parejas, significado,
- * palabra, elegir, categoría) es local y libre.
+ * PlanNote. Los tres gestos literarios (Escena real, Puente de precisión
+ * y Escribir con tu voz) son locales y libres.
  */
 export const PLUS_ONLY_MODES: readonly PracticeMode[] = ["sense", "context", "clozeNew"];
 export const isPlusOnlyMode = (mode: PracticeMode): boolean => PLUS_ONLY_MODES.includes(mode);
 
-export const EXTRA_MODES: {
+export const LITERARY_MODES: {
   id: PracticeMode;
   name: string;
   hint: string;
   icon: IconName;
 }[] = [
-  { id: "meaning", name: "Significado", hint: "Significado → palabra", icon: "quote" },
-  { id: "form", name: "Palabra", hint: "Palabra → significado", icon: "notebook" },
-  { id: "choose", name: "Elegir palabra", hint: "Completa el hueco", icon: "search" },
-  { id: "grammar", name: "Categoría", hint: "Rol en la frase", icon: "sliders" },
-  { id: "sense", name: "Acepción", hint: "Elige el sentido", icon: "bookmark" },
-  { id: "context", name: "Contexto", hint: "Oración nueva (IA)", icon: "book" },
-  { id: "clozeNew", name: "Oración nueva", hint: "Escribe el hueco (IA)", icon: "sparkle" },
-  { id: "write", name: "Escribir", hint: "Frase propia", icon: "highlight" },
+  { id: "choose", name: "Escena real", hint: "Cita real de tus libros", icon: "book" },
+  { id: "bridge", name: "Puente de precisión", hint: "De la glosa a la palabra exacta", icon: "quote" },
+  { id: "write", name: "Escribir con tu voz", hint: "Frase propia y reformulador", icon: "highlight" },
 ];
+
+export const EXTRA_MODES = LITERARY_MODES;
 
 // Modo de repaso → tipo de anotación en el historial (reviews.kind).
 export const KIND_BY_MODE: Record<PracticeMode, ReviewKind> = {
@@ -108,6 +105,7 @@ export const KIND_BY_MODE: Record<PracticeMode, ReviewKind> = {
   form: "word",
   cloze: "cloze",
   choose: "choose",
+  bridge: "cloze",
   match: "match",
   scramble: "word",
   grammar: "word",
@@ -232,8 +230,7 @@ export const retentionCheckAged = (
   return lastAt <= now.getTime() - RETENTION_CHECK_MIN_AGE_DAYS * 86_400_000;
 };
 
-export const clozeTextFor = (word: SavedWord) =>
-  word.context ? blankWordInContext(word.context, word.form, word.language) : null;
+export const clozeTextFor = (word: SavedWord) => pickClozeForReview(word);
 
 // Cada modo necesita su materia prima: no repasar «significado» sin
 // significado guardado ni «oración» sin contexto donde ocultar la
@@ -244,6 +241,7 @@ export const clozeTextFor = (word: SavedWord) =>
 // ítem caen al armar la cola, igual que «acepción».
 export const isEligible = (word: SavedWord, mode: PracticeMode) => {
   if (mode === "cloze" || mode === "choose") return Boolean(clozeTextFor(word));
+  if (mode === "bridge") return Boolean(word.meaning?.trim());
   if (mode === "sense") return word.senseEntryId != null;
   if (mode === "context" || mode === "clozeNew")
     return word.senseEntryId != null && word.senseOrder != null;
@@ -259,7 +257,18 @@ export const norm = (text: string) =>
 
 // Texto normalizado de cada palabra, calculado una vez por lista (no por tecla).
 export const searchHaystack = (word: SavedWord) =>
-  norm([word.form, word.lemma, word.meaning, word.context].filter(Boolean).join(" "));
+  norm(
+    [
+      word.form,
+      word.lemma,
+      word.meaning,
+      word.context,
+      ...(word.contexts ?? []).map((c) => c.text),
+      word.userSentence,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 
 export const matchesQuery = (haystack: string, query: string) => {
   if (!query) return true;
