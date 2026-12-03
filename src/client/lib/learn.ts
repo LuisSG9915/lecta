@@ -235,7 +235,7 @@ export function spreadBacklogAcrossWeek(
   });
 }
 
-// ---------- El Reto del Escritor (Evaluación de oraciones) ----------
+// ---------- El Reto del Escritor (Reformulador natural) ----------
 
 export interface EvaluateSentenceInput {
   word: string;
@@ -243,6 +243,8 @@ export interface EvaluateSentenceInput {
   userSentence: string;
   bookTitle?: string;
   lemma?: string;
+  language?: string;
+  nativeLanguage?: string;
 }
 
 export interface EvaluateSentenceResult {
@@ -251,6 +253,7 @@ export interface EvaluateSentenceResult {
   score: number;
   catReaction: "purring" | "curious" | "thinking";
   feedback: string;
+  naturalVersion?: string | null;
   improvedVersion: string | null;
   offlineFallback?: boolean;
   error?: string;
@@ -281,6 +284,7 @@ export function evaluateSentenceLocally(
       score: 95,
       catReaction: "purring",
       feedback: `¡Miau! Has usado «${input.word}» con soltura y armonía en tu frase.`,
+      naturalVersion: null,
       improvedVersion: null,
       offlineFallback: true,
     };
@@ -293,6 +297,7 @@ export function evaluateSentenceLocally(
       score: 40,
       catReaction: "curious",
       feedback: `Miau... no veo la palabra «${input.word}» en tu texto. Intenta incluirla explícitamente.`,
+      naturalVersion: null,
       improvedVersion: input.targetSense
         ? `Recuerda que «${input.word}» significa: ${input.targetSense}.`
         : null,
@@ -306,6 +311,7 @@ export function evaluateSentenceLocally(
     score: 50,
     catReaction: "curious",
     feedback: `Miau... tu frase es un poco breve. Intenta escribir al menos 5 palabras para desplegar el sentido de «${input.word}».`,
+    naturalVersion: null,
     improvedVersion: null,
     offlineFallback: true,
   };
@@ -333,6 +339,8 @@ export async function evaluateSentenceWithAi(
           targetSense: input.targetSense,
           userSentence: input.userSentence,
           bookTitle: input.bookTitle,
+          language: input.language,
+          nativeLanguage: input.nativeLanguage,
         }),
       },
       scope,
@@ -351,6 +359,7 @@ export async function evaluateSentenceWithAi(
       score?: number;
       catReaction?: "purring" | "curious" | "thinking";
       feedback?: string;
+      naturalVersion?: string | null;
       improvedVersion?: string | null;
       error?: string;
     };
@@ -359,13 +368,15 @@ export async function evaluateSentenceWithAi(
       return { ...evaluateSentenceLocally(input), source: "local", locked: false };
     }
 
+    const naturalVersion = data.naturalVersion ?? data.improvedVersion ?? null;
     return {
       ok: true,
       isCorrect: data.isCorrect,
       score: typeof data.score === "number" ? data.score : data.isCorrect ? 100 : 40,
       catReaction: data.catReaction ?? (data.isCorrect ? "purring" : "curious"),
       feedback: data.feedback,
-      improvedVersion: data.improvedVersion ?? null,
+      naturalVersion,
+      improvedVersion: data.improvedVersion ?? naturalVersion,
       source: "ai",
       locked: false,
     };
@@ -374,11 +385,23 @@ export async function evaluateSentenceWithAi(
   }
 }
 
-// ---------- Cuento de Tinta del Día (Micro-relato) ----------
+// ---------- Micro-lectura de 60 s en el idioma del libro ----------
+
+export interface MicroStoryWordInput {
+  word: string;
+  meaning?: string;
+  context?: string;
+  contexts?: string[];
+  bookTitle?: string;
+  language?: string;
+}
 
 export interface MicroStoryInput {
-  words: Array<{ word: string; meaning?: string }>;
+  words: MicroStoryWordInput[];
   styleHint?: string;
+  language?: string;
+  nativeLanguage?: string;
+  bookTitle?: string;
 }
 
 export interface MicroStoryResult {
@@ -386,6 +409,8 @@ export interface MicroStoryResult {
   title: string;
   story: string;
   wordsUsed: string[];
+  language?: string;
+  isMosaic?: boolean;
   offlineFallback?: boolean;
   error?: string;
   source?: "ai" | "local";
@@ -402,43 +427,122 @@ async function isPlusRequired(response: Response): Promise<boolean> {
   }
 }
 
-// Fallback poético determinista con palabras envueltas en [[palabra]]
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function markWordInQuote(quote: string, word: string): string {
+  const clean = quote.replace(/\s+/g, " ").trim();
+  const target = word.trim();
+  if (!clean || !target) return `[[${target}]]`;
+  const escaped = escapeRegExp(target);
+  const whole = new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, "iu");
+  let marked: string;
+  if (whole.test(clean)) {
+    marked = clean.replace(whole, "$1[[$2]]");
+  } else {
+    const loose = new RegExp(`(${escaped})`, "i");
+    marked = loose.test(clean) ? clean.replace(loose, "[[$1]]") : `[[${target}]] — ${clean}`;
+  }
+  if (marked.length <= 180) return marked;
+  const tagIdx = marked.indexOf("[[");
+  const start = Math.max(0, tagIdx - 70);
+  const end = Math.min(marked.length, start + 175);
+  const slice = marked.slice(start, end).trim();
+  return `${start > 0 ? "…" : ""}${slice}${end < marked.length ? "…" : ""}`;
+}
+
+function pickRealQuote(word: MicroStoryWordInput): string | null {
+  const candidates = [
+    ...(Array.isArray(word.contexts) ? word.contexts : []),
+    ...(word.context ? [word.context] : []),
+  ]
+    .map((q) => (typeof q === "string" ? q.replace(/\s+/g, " ").trim() : ""))
+    .filter(Boolean);
+  if (candidates.length === 0) return null;
+  const lower = word.word.trim().toLowerCase();
+  return candidates.find((q) => q.toLowerCase().includes(lower)) ?? candidates[0]!;
+}
+
+// Mosaico honesto 100 % offline: arma la micro-lectura con las citas reales
+// de los libros del usuario (sin inventar frases rotas ni mezclar idiomas).
 export function generateMicroStoryLocally(
   input: MicroStoryInput,
 ): MicroStoryResult {
   const cleanWords = input.words
     .filter((w) => Boolean(w.word?.trim()))
-    .slice(0, 4);
+    .slice(0, 5);
+
+  const language =
+    input.language?.trim().slice(0, 2).toLowerCase() ||
+    cleanWords.find((w) => w.language?.trim())?.language?.trim().slice(0, 2).toLowerCase() ||
+    "es";
 
   if (cleanWords.length === 0) {
     return {
       ok: true,
       title: "Página en Blanco",
-      story: "El gato de la biblioteca contemplaba el estante silencioso, esperando palabras para tejer una historia.",
+      story:
+        language === "en"
+          ? "Save a few words while reading to build your 60-second micro-reading."
+          : "Guarda algunas palabras al leer para armar tu micro-lectura de 60 s.",
       wordsUsed: [],
+      language,
       offlineFallback: true,
     };
   }
 
-  const tags = cleanWords.map((w) => `[[${w.word.trim()}]]`);
   const wordsUsed = cleanWords.map((w) => w.word.trim());
+  const quoteLines: string[] = [];
+  const unquotedWords: string[] = [];
 
-  let story: string;
-  if (tags.length === 1) {
-    story = `En el silencio de la vieja biblioteca, un destello ${tags[0]} brotaba entre las páginas abiertas. El gato guardián alzó la vista y supo que aquel instante quedaría grabado en la memoria del papel.`;
-  } else if (tags.length === 2) {
-    story = `La tarde caía con ritmo ${tags[0]} sobre las encuadernaciones. Una brisa ${tags[1]} desordenó las notas del escritorio, revelando el enigma que aguardaba pacientemente al lector.`;
-  } else if (tags.length === 3) {
-    story = `El rumor ${tags[0]} del anochecer envolvía la sala. Con paso ${tags[1]}, el gato rozó el libro ${tags[2]}, tejiendo un puente entre la tinta y la penumbra.`;
-  } else {
-    story = `Bajo la lámpara de lectura, el eco ${tags[0]} despertaba memorias. Con gesto ${tags[1]} y mirada ${tags[2]}, desciframos el destino ${tags[3]} que aguardaba en la última página.`;
+  for (const item of cleanWords) {
+    const quote = pickRealQuote(item);
+    if (quote) {
+      quoteLines.push(markWordInQuote(quote, item.word.trim()));
+    } else {
+      unquotedWords.push(item.word.trim());
+    }
   }
+
+  const bookLabel =
+    input.bookTitle?.trim() ||
+    cleanWords.find((w) => w.bookTitle?.trim())?.bookTitle?.trim();
+
+  if (quoteLines.length > 0) {
+    const parts = [...quoteLines];
+    if (unquotedWords.length > 0) {
+      const tagged = unquotedWords.map((w) => `[[${w}]]`).join(", ");
+      parts.push(
+        language === "en"
+          ? `Also in your notes: ${tagged}.`
+          : `También en tu Herbario: ${tagged}.`,
+      );
+    }
+    return {
+      ok: true,
+      title: bookLabel ? `Mosaico de ${bookLabel}` : "Mosaico de tus libros",
+      story: parts.join("\n"),
+      wordsUsed,
+      language,
+      isMosaic: true,
+      offlineFallback: true,
+    };
+  }
+
+  const tagged = wordsUsed.map((w) => `[[${w}]]`).join(" · ");
+  const story =
+    language === "en"
+      ? `From your notebook: ${tagged}.`
+      : `De tu Herbario: ${tagged}.`;
 
   return {
     ok: true,
-    title: "Cuento de Tinta y Sombras",
+    title: bookLabel ? `Palabras de ${bookLabel}` : "Mosaico de tu Herbario",
     story,
     wordsUsed,
+    language,
+    isMosaic: true,
     offlineFallback: true,
   };
 }
@@ -454,6 +558,14 @@ export async function generateMicroStoryWithAi(
     return { ...generateMicroStoryLocally(input), source: "local", locked: false };
   }
 
+  const language =
+    input.language?.trim().slice(0, 2).toLowerCase() ||
+    input.words.find((w) => w.language?.trim())?.language?.trim().slice(0, 2).toLowerCase() ||
+    "es";
+  const bookTitle =
+    input.bookTitle?.trim() ||
+    input.words.find((w) => w.bookTitle?.trim())?.bookTitle?.trim();
+
   try {
     const response = await accountFetch(
       "/api/ai/micro-story",
@@ -461,8 +573,11 @@ export async function generateMicroStoryWithAi(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          words: input.words,
+          words: input.words.slice(0, 5).map(({ word, meaning }) => ({ word, meaning })),
           styleHint: input.styleHint,
+          language,
+          nativeLanguage: input.nativeLanguage,
+          bookTitle,
         }),
       },
       scope,
@@ -480,6 +595,7 @@ export async function generateMicroStoryWithAi(
       title?: string;
       story?: string;
       wordsUsed?: string[];
+      language?: string;
       error?: string;
     };
 
@@ -492,6 +608,7 @@ export async function generateMicroStoryWithAi(
       title: data.title,
       story: data.story,
       wordsUsed: data.wordsUsed ?? [],
+      language: data.language ?? language,
       source: "ai",
       locked: false,
     };

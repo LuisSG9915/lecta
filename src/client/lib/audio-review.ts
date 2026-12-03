@@ -4,12 +4,17 @@ import { loadTtsSettings } from "./ttsSettings";
 
 export type AudioReviewPhase = "prompt" | "pause" | "reveal";
 export type AudioReviewStatus = "idle" | "playing" | "paused" | "done";
+export type AudioReviewScope = "dose" | "book" | "all";
+
+export const AUDIO_REVIEW_DAILY_DOSE = 5;
 
 export type AudioReviewWord = Pick<
   SavedWord,
   "key" | "form" | "lemma" | "meaning" | "language" | "context"
 > &
-  Partial<Pick<SavedWord, "card" | "presentedAt">>;
+  Partial<Pick<SavedWord, "card" | "presentedAt" | "bookHash" | "bookTitle">> & {
+    contexts?: string[];
+  };
 
 export interface AudioReviewSnapshot {
   status: AudioReviewStatus;
@@ -27,6 +32,12 @@ export interface AudioReviewOptions {
    * (la promesa se resuelve con el botón o el auricular). null = no espera.
    */
   awaitGrade?: (word: AudioReviewWord) => Promise<void> | null;
+  /**
+   * «Escucha fluida»: mantiene un solo idioma y motor TTS continuo (sin
+   * alternar Kitten↔Piper al revelar la glosa en otro idioma; el significado
+   * se muestra en pantalla).
+   */
+  singleLanguageFlow?: boolean;
   pauseMs?: number;
   revealPauseMs?: number;
   includeContext?: boolean;
@@ -34,6 +45,50 @@ export interface AudioReviewOptions {
   stop?: () => void;
   wait?: (ms: number) => Promise<void>;
   onChange?: (snapshot: AudioReviewSnapshot) => void;
+}
+
+export function pickPrimaryBook(
+  words: AudioReviewWord[],
+  preferredBookHash?: string | null,
+): { bookHash: string; bookTitle?: string } | null {
+  if (preferredBookHash) {
+    const found = words.find((w) => w.bookHash === preferredBookHash);
+    if (found) return { bookHash: preferredBookHash, bookTitle: found.bookTitle };
+  }
+  const counts = new Map<string, { count: number; title?: string }>();
+  for (const w of words) {
+    if (!w.bookHash) continue;
+    const prev = counts.get(w.bookHash);
+    counts.set(w.bookHash, {
+      count: (prev?.count ?? 0) + 1,
+      title: prev?.title || w.bookTitle,
+    });
+  }
+  let best: { bookHash: string; count: number; bookTitle?: string } | null = null;
+  for (const [bookHash, info] of counts.entries()) {
+    if (!best || info.count > best.count) {
+      best = { bookHash, count: info.count, bookTitle: info.title };
+    }
+  }
+  return best ? { bookHash: best.bookHash, bookTitle: best.bookTitle } : null;
+}
+
+export function filterAudioReviewWords(
+  words: AudioReviewWord[],
+  scope: AudioReviewScope,
+  options?: { bookHash?: string | null; doseSize?: number },
+): AudioReviewWord[] {
+  const doseSize = Math.max(1, options?.doseSize ?? AUDIO_REVIEW_DAILY_DOSE);
+  if (scope === "book") {
+    const hash = options?.bookHash ?? pickPrimaryBook(words)?.bookHash ?? null;
+    if (!hash) return [...words];
+    const inBook = words.filter((w) => w.bookHash === hash);
+    return inBook.length > 0 ? inBook : [...words];
+  }
+  if (scope === "dose") {
+    return words.slice(0, doseSize);
+  }
+  return [...words];
 }
 
 const defaultWait = (ms: number) =>
@@ -45,6 +100,16 @@ function trimSentence(sentence?: string): string {
   const clean = sentence?.replace(/\s+/g, " ").trim() ?? "";
   if (!clean) return "";
   return clean.length <= 180 ? clean : `${clean.slice(0, 177).trimEnd()}…`;
+}
+
+function pickWordContext(item: AudioReviewWord): string {
+  if (Array.isArray(item.contexts)) {
+    for (const ctx of item.contexts) {
+      const trimmed = trimSentence(ctx);
+      if (trimmed) return trimmed;
+    }
+  }
+  return trimSentence(item.context);
 }
 
 export function createAudioReviewRunner(
@@ -61,6 +126,7 @@ export function createAudioReviewRunner(
   const onChange = options.onChange;
   const glossLanguage = options.glossLanguage ?? "es";
   const awaitGrade = options.awaitGrade;
+  const singleLanguageFlow = options.singleLanguageFlow ?? false;
 
   let status: AudioReviewStatus = "idle";
   let index = 0;
@@ -97,7 +163,7 @@ export function createAudioReviewRunner(
       await speak(item.form, lang, 0.9);
       if (gen !== runGen) return;
 
-      const sentence = includeContext ? trimSentence(item.context) : "";
+      const sentence = includeContext ? pickWordContext(item) : "";
       if (sentence) {
         await speak(sentence, lang, 0.95);
         if (gen !== runGen) return;
@@ -113,14 +179,18 @@ export function createAudioReviewRunner(
       phase = "reveal";
       emit();
       const gloss = item.meaning?.trim();
-      if (gloss) {
+      const sameLanguage =
+        lang.slice(0, 2).toLowerCase() === glossLanguage.slice(0, 2).toLowerCase();
+      if (gloss && (!singleLanguageFlow || sameLanguage)) {
         await speak(gloss, glossLanguage, 0.95);
         if (gen !== runGen) return;
       }
-      const grading = awaitGrade?.(item);
-      if (grading) {
-        await grading;
-        if (gen !== runGen) return;
+      if (!singleLanguageFlow) {
+        const grading = awaitGrade?.(item);
+        if (grading) {
+          await grading;
+          if (gen !== runGen) return;
+        }
       }
       if (revealPauseMs > 0) {
         await wait(revealPauseMs);
@@ -211,6 +281,7 @@ export function createAudioReviewRunner(
 export const NEURAL_SLOW_WAIT_MS = 4000;
 const NEURAL_SLOW_STRIKES = 2;
 const neuralStrikes = { kitten: 0, piper: 0 };
+let lastNeuralKind: "kitten" | "piper" | null = null;
 
 // Sube con cada parada: una habla en curso que ya no toca no debe sonar
 // (sin esto, la frase de la palabra anterior caía a la voz del sistema
@@ -221,7 +292,80 @@ let speakGeneration = 0;
 export function resetBestVoiceState(): void {
   neuralStrikes.kitten = 0;
   neuralStrikes.piper = 0;
+  lastNeuralKind = null;
   speakGeneration = 0;
+}
+
+export function splitSceneSentences(text: string): string[] {
+  const clean = text.replace(/\[\[|\]\]/g, "").replace(/\r\n/g, "\n").trim();
+  if (!clean) return [];
+  const rawParts = clean
+    .split(/\n+|(?<=[.!?…])\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return rawParts.length > 0 ? rawParts : [clean];
+}
+
+/**
+ * Narra una micro-escena completa de corrido con un único motor TTS en el
+ * idioma del libro (con lookahead neural cuando está descargado, sin alternar
+ * Kitten↔Piper ni cortar entre frases).
+ */
+export async function speakSceneWithSingleEngine(
+  text: string,
+  language = "es",
+  rate = 0.92,
+  now: () => number = () => performance.now(),
+): Promise<void> {
+  const sentences = splitSceneSentences(text);
+  if (sentences.length === 0) return;
+
+  stopBestVoice();
+  const generation = speakGeneration;
+  const stale = () => generation !== speakGeneration;
+  const lang = language.slice(0, 2).toLowerCase();
+  const kind = lang === "es" ? "piper" : lang === "en" ? "kitten" : null;
+  const settings = loadTtsSettings();
+
+  if (kind && settings.engine !== "browser" && neuralStrikes[kind] < NEURAL_SLOW_STRIKES) {
+    try {
+      const { kittenTtsEngine } = await import("./kittenTtsEngine");
+      if (stale()) return;
+      if (await kittenTtsEngine.isEngineModelDownloaded(kind)) {
+        const { PIPER_VOICE_ID } = await import("./piperModel");
+        if (stale()) return;
+        const voiceId = kind === "piper" ? PIPER_VOICE_ID : settings.kittenVoice;
+        lastNeuralKind = kind;
+        for (let i = 0; i < sentences.length; i += 1) {
+          if (stale()) return;
+          const started = now();
+          let waited: number | null = null;
+          await kittenTtsEngine.speakSentenceWithLookahead({
+            sentences,
+            currentIndex: i,
+            voiceId,
+            speed: rate,
+            engine: kind,
+            onSentenceAudioStart: () => {
+              waited = now() - started;
+            },
+          });
+          if (i > 0 && waited !== null && waited > NEURAL_SLOW_WAIT_MS) {
+            neuralStrikes[kind] += 1;
+          }
+        }
+        return;
+      }
+    } catch {
+      if (stale()) return;
+      neuralStrikes[kind] = NEURAL_SLOW_STRIKES;
+    }
+  }
+
+  for (const sentence of sentences) {
+    if (stale()) return;
+    await speakWord(sentence, language, rate, { neural: false });
+  }
 }
 
 // Voz del repaso: la neural (Piper en español, Kitten en inglés) solo si su
@@ -245,6 +389,8 @@ export async function speakWithBestVoice(
       if (await kittenTtsEngine.isEngineModelDownloaded(kind)) {
         const { PIPER_VOICE_ID } = await import("./piperModel");
         if (stale()) return;
+        const switchedEngine = lastNeuralKind !== null && lastNeuralKind !== kind;
+        lastNeuralKind = kind;
         const started = now();
         let waited: number | null = null;
         await kittenTtsEngine.speakSentenceWithLookahead({
@@ -257,7 +403,9 @@ export async function speakWithBestVoice(
             waited = now() - started;
           },
         });
-        if (waited !== null && waited > NEURAL_SLOW_WAIT_MS) neuralStrikes[kind] += 1;
+        if (!switchedEngine && waited !== null && waited > NEURAL_SLOW_WAIT_MS) {
+          neuralStrikes[kind] += 1;
+        }
         return;
       }
     } catch {

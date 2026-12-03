@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
 import { trackPlanEvent } from "../../lib/plan-events";
 import {
+  AUDIO_REVIEW_DAILY_DOSE,
   createAudioReviewRunner,
+  filterAudioReviewWords,
+  pickPrimaryBook,
   speakWithBestVoice,
   stopBestVoice,
+  type AudioReviewScope,
   type AudioReviewSnapshot,
   type AudioReviewWord,
 } from "../../lib/audio-review";
@@ -27,9 +31,12 @@ export interface AudioReviewPlayerProps {
    * false = otra vez → Again). Sin él solo se escucha.
    */
   onGrade?: (key: string, recalled: boolean) => Promise<void>;
+  /** Libro actual opcional para ofrecer el filtro «Libro actual». */
+  currentBookHash?: string | null;
+  currentBookTitle?: string;
 }
 
-type Mode = "active" | "listen";
+type Mode = "active" | "flow" | "listen";
 
 const PHASE_LABELS = {
   prompt: "Escucha la palabra…",
@@ -37,31 +44,73 @@ const PHASE_LABELS = {
   reveal: "Significado",
 } as const;
 
-export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioReviewPlayerProps) {
-  // Activo por defecto si hay algo vencido que calificar; si no, solo escuchar.
-  const canGrade = Boolean(onGrade) && words.some((w) => isReviewDueWord(w));
-  const [mode, setMode] = useState<Mode>(canGrade ? "active" : "listen");
-  const modeRef = useRef(mode);
+export default function AudioReviewPlayer({
+  words,
+  onClose,
+  onGrade,
+  currentBookHash,
+  currentBookTitle,
+}: AudioReviewPlayerProps) {
+  const primaryBook = useMemo(
+    () => pickPrimaryBook(words, currentBookHash),
+    [words, currentBookHash],
+  );
+  const bookWordCount = useMemo(
+    () =>
+      primaryBook
+        ? words.filter((w) => w.bookHash === primaryBook.bookHash).length
+        : 0,
+    [words, primaryBook],
+  );
+  const hasDoseFilter = words.length > AUDIO_REVIEW_DAILY_DOSE;
+  const hasBookFilter =
+    bookWordCount > 0 && (Boolean(currentBookHash) || bookWordCount < words.length);
+  const showScopeBar = hasDoseFilter || hasBookFilter;
+
+  const [scope, setScope] = useState<AudioReviewScope>(() =>
+    words.length > AUDIO_REVIEW_DAILY_DOSE ? "dose" : "all",
+  );
+
+  const activeWords = useMemo(
+    () =>
+      filterAudioReviewWords(words, scope, {
+        bookHash: primaryBook?.bookHash ?? currentBookHash ?? null,
+      }),
+    [words, scope, primaryBook, currentBookHash],
+  );
+
+  // Activo por defecto si hay algo vencido que calificar; si no, escucha fluida continua.
+  const canGrade = Boolean(onGrade) && activeWords.some((w) => isReviewDueWord(w));
+  const [mode, setMode] = useState<Mode>(() => (canGrade ? "active" : "flow"));
+  const effectiveMode: Mode =
+    !canGrade && mode === "active" ? "flow" : mode;
+  const singleLanguageFlow = effectiveMode === "flow";
+  const modeRef = useRef<Mode>(effectiveMode);
+  useEffect(() => {
+    modeRef.current = effectiveMode;
+  }, [effectiveMode]);
+
   // Palabra que espera calificación (la promesa la resuelve el botón o el auricular).
   const [awaiting, setAwaiting] = useState<AudioReviewWord | null>(null);
   const resolveGradeRef = useRef<(() => void) | null>(null);
   const [graded, setGraded] = useState(0);
   const [snap, setSnap] = useState<AudioReviewSnapshot>({
-    status: words.length > 0 ? "playing" : "done",
+    status: activeWords.length > 0 ? "playing" : "done",
     index: 0,
-    total: words.length,
+    total: activeWords.length,
     phase: "prompt",
-    currentWord: words[0] ?? null,
+    currentWord: activeWords[0] ?? null,
   });
   const [revealedManually, setRevealedManually] = useState(false);
 
   const runnerRef = useRef<ReturnType<typeof createAudioReviewRunner> | null>(null);
 
   useEffect(() => {
-    const runner = createAudioReviewRunner(words, {
+    const runner = createAudioReviewRunner(activeWords, {
       speak: speakWithBestVoice,
       stop: stopBestVoice,
       glossLanguage: loadNativeLanguage(),
+      singleLanguageFlow,
       awaitGrade: (word) => {
         if (modeRef.current !== "active" || !isReviewDueWord(word)) return null;
         return new Promise<void>((resolve) => {
@@ -84,14 +133,14 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
       },
     });
     runnerRef.current = runner;
-    if (words.length > 0) trackPlanEvent("app:audio-review");
+    if (activeWords.length > 0) trackPlanEvent("app:audio-review");
     void runner.start(0).catch(() => undefined);
     return () => {
       runner.stop();
       resolveGradeRef.current?.();
       runnerRef.current = null;
     };
-  }, [words]);
+  }, [activeWords, singleLanguageFlow]);
 
   const grade = useCallback(
     async (recalled: boolean) => {
@@ -137,8 +186,8 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
   const changeMode = (next: Mode) => {
     modeRef.current = next;
     setMode(next);
-    // Al pasar a «Solo escuchar» la palabra que esperaba sigue sin calificar.
-    if (next === "listen") resolveGradeRef.current?.();
+    // Al salir de «Repaso activo» la palabra que esperaba sigue sin calificar.
+    if (next !== "active") resolveGradeRef.current?.();
   };
 
   const handleClose = () => {
@@ -149,6 +198,16 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
 
   const word = snap.currentWord;
   const showMeaning = snap.phase === "reveal" || revealedManually;
+  const bookLabel = currentBookTitle || primaryBook?.bookTitle;
+  const modeOptions: ReadonlyArray<readonly [Mode, string]> = canGrade
+    ? [
+        ["active", "Repaso activo"],
+        ["flow", "Escucha fluida"],
+      ]
+    : [
+        ["flow", "Escucha fluida"],
+        ["listen", "Con glosa al oído"],
+      ];
 
   return (
     <Dialog label="Repaso en audio" onClose={handleClose}>
@@ -165,25 +224,77 @@ export default function AudioReviewPlayer({ words, onClose, onGrade }: AudioRevi
         </button>
       </div>
 
-      {canGrade ? (
-        <div className="segmented segmented--fill" role="group" aria-label="Modo del repaso en audio">
-          {(
-            [
-              ["active", "Repaso activo"],
-              ["listen", "Solo escuchar"],
-            ] as const
-          ).map(([id, label]) => (
+      {showScopeBar ? (
+        <div
+          className="segmented segmented--fill"
+          role="group"
+          aria-label="Filtro de palabras para el repaso en audio"
+          style={{ marginBottom: "var(--s-2)" }}
+        >
+          <button
+            type="button"
+            data-active={scope === "dose" || undefined}
+            aria-pressed={scope === "dose"}
+            onClick={() => setScope("dose")}
+          >
+            Dosis de hoy ({Math.min(AUDIO_REVIEW_DAILY_DOSE, words.length)})
+          </button>
+          {hasBookFilter ? (
             <button
-              key={id}
               type="button"
-              data-active={mode === id || undefined}
-              aria-pressed={mode === id}
-              onClick={() => changeMode(id)}
+              data-active={scope === "book" || undefined}
+              aria-pressed={scope === "book"}
+              onClick={() => setScope("book")}
+              title={bookLabel ? `Palabras de ${bookLabel}` : "Palabras del libro actual"}
             >
-              {label}
+              Libro actual ({bookWordCount})
             </button>
-          ))}
+          ) : null}
+          {hasDoseFilter ? (
+            <button
+              type="button"
+              data-active={scope === "all" || undefined}
+              aria-pressed={scope === "all"}
+              onClick={() => setScope("all")}
+            >
+              Todas ({words.length})
+            </button>
+          ) : null}
         </div>
+      ) : null}
+
+      <div className="segmented segmented--fill" role="group" aria-label="Modo del repaso en audio">
+        {modeOptions.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            data-active={effectiveMode === id || undefined}
+            aria-pressed={effectiveMode === id}
+            onClick={() => changeMode(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {effectiveMode === "active" ? (
+        <p
+          className="meta"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--s-1)",
+            marginTop: "var(--s-2)",
+            marginBottom: 0,
+          }}
+        >
+          <Icon name="headphones" size={14} />
+          <span>Auriculares: Siguiente = «La recordé» · Anterior = «Otra vez»</span>
+        </p>
+      ) : effectiveMode === "flow" ? (
+        <p className="meta" style={{ marginTop: "var(--s-2)", marginBottom: 0 }}>
+          Un solo idioma y voz continua; el significado aparece en pantalla.
+        </p>
       ) : null}
 
       {snap.status === "done" || !word ? (

@@ -4,11 +4,13 @@ import {
   AI_CALL_TIMEOUT_MS,
   buildEnrichmentSystemPrompt,
   buildEvaluatePrompt,
+  buildEvaluateSystemPrompt,
   buildExplainInPassagePrompt,
   buildExplainPrompt,
   buildExplainSystemPrompt,
   buildItemSystemPrompt,
   buildStoryPrompt,
+  buildStorySystemPrompt,
   buildPageRecapPrompt,
   buildCharacterRecapPrompt,
   buildVerifyPrompt,
@@ -101,14 +103,20 @@ describe("parseItem", () => {
 });
 
 describe("parseVerify", () => {
-  it("acepta un veredicto válido", () => {
+  it("acepta un veredicto válido con o sin naturalVersion", () => {
     expect(parseVerify('{"correct":true,"feedback":"Bien usada."}')).toEqual({
       correct: true,
       feedback: "Bien usada.",
+      naturalVersion: null,
     });
-    expect(parseVerify('{"correct":false,"feedback":"Aquí significa otra cosa."}')).toEqual({
+    expect(
+      parseVerify(
+        '{"correct":false,"feedback":"Aquí significa otra cosa.","naturalVersion":"She lingered by the harbor until dusk."}',
+      ),
+    ).toEqual({
       correct: false,
       feedback: "Aquí significa otra cosa.",
+      naturalVersion: "She lingered by the harbor until dusk.",
     });
   });
 
@@ -119,12 +127,17 @@ describe("parseVerify", () => {
     expect(parseVerify('{"feedback":"x"}')).toBeNull();
   });
 
-  it("recorta feedback a 200 caracteres y acepta que falte", () => {
+  it("recorta feedback a 200 caracteres y naturalVersion a 300 y acepta que falten", () => {
     const long = parseVerify(
-      JSON.stringify({ correct: true, feedback: "y".repeat(250) }),
+      JSON.stringify({ correct: true, feedback: "y".repeat(250), naturalVersion: "n".repeat(350) }),
     );
     expect(long?.feedback).toHaveLength(200);
-    expect(parseVerify('{"correct":true}')).toEqual({ correct: true, feedback: "" });
+    expect(long?.naturalVersion).toHaveLength(300);
+    expect(parseVerify('{"correct":true}')).toEqual({
+      correct: true,
+      feedback: "",
+      naturalVersion: null,
+    });
   });
 });
 
@@ -275,7 +288,7 @@ describe("callDeepSeek", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("emplea maxTokens 180 para evaluate y story", async () => {
+  it("emplea los límites de salida configurados para evaluate y story", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({
         choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
@@ -286,13 +299,13 @@ describe("callDeepSeek", () => {
     await callDeepSeek(fakeEnv(), prompt, EVALUATE_CALL_OPTIONS);
     let [, init] = lastCall(fetchMock);
     let body = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(body.max_tokens).toBe(180);
+    expect(body.max_tokens).toBe(AI_CALL_LIMITS.evaluate);
 
     fetchMock.mockClear();
     await callDeepSeek(fakeEnv(), prompt, STORY_CALL_OPTIONS);
     [, init] = lastCall(fetchMock);
     body = JSON.parse(init.body as string) as Record<string, unknown>;
-    expect(body.max_tokens).toBe(180);
+    expect(body.max_tokens).toBe(AI_CALL_LIMITS.story);
   });
 
   it("deja los campos de usage en null cuando la respuesta no los trae", async () => {
@@ -662,13 +675,15 @@ describe("Language learning prompts", () => {
     expect(enPrompt).toContain('"distractors" son exactamente 3 definiciones breves en español');
   });
 
-  it("buildVerifySystemPrompt y buildVerifyPrompt adaptan la revisión a inglés", () => {
+  it("buildVerifySystemPrompt y buildVerifyPrompt adaptan la reformulación a inglés", () => {
     const esPrompt = buildVerifySystemPrompt("es", "es");
-    expect(esPrompt).toContain("Eres un corrector de español");
+    expect(esPrompt).toContain("reformulador literario cálido de español");
+    expect(esPrompt).toContain("naturalVersion");
 
     const enPrompt = buildVerifySystemPrompt("en", "es");
-    expect(enPrompt).toContain("profesor de inglés para hispanohablantes");
-    expect(enPrompt).toContain("feedback\" es una sola línea en español");
+    expect(enPrompt).toContain("reformulador bilingüe cálido de inglés");
+    expect(enPrompt).toContain("naturalVersion");
+    expect(enPrompt).toContain('"feedback" va siempre en español');
 
     expect(buildVerifyPrompt("wander", "vagar", "I wandered alone.", "en")).toContain(
       "Palabra: «wander» (inglés)",
@@ -728,11 +743,12 @@ describe("parseEvaluateSentence", () => {
       score: 95,
       catReaction: "purring",
       feedback: "¡Miau! Has capturado el matiz exacto con mucha elegancia.",
+      naturalVersion: null,
       improvedVersion: null,
     });
   });
 
-  it("acepta una evaluación con corrección y propuesta mejorada", () => {
+  it("acepta una evaluación con corrección y propuesta mejorada (y la refleja en naturalVersion)", () => {
     const raw = JSON.stringify({
       isCorrect: false,
       score: 45,
@@ -745,7 +761,26 @@ describe("parseEvaluateSentence", () => {
       score: 45,
       catReaction: "curious",
       feedback: "La palabra se usa para describir ideas duraderas, no un objeto roto.",
+      naturalVersion: "Su devoción por el arte era perenne a pesar de los años.",
       improvedVersion: "Su devoción por el arte era perenne a pesar de los años.",
+    });
+  });
+
+  it("prioriza naturalVersion cuando la IA la devuelve y mantiene compatibilidad con improvedVersion", () => {
+    const raw = JSON.stringify({
+      isCorrect: true,
+      score: 88,
+      catReaction: "purring",
+      feedback: "Se entiende muy bien; así suena aún más natural en inglés.",
+      naturalVersion: "We lingered in the courtyard after the rain stopped.",
+    });
+    expect(parseEvaluateSentence(raw)).toEqual({
+      isCorrect: true,
+      score: 88,
+      catReaction: "purring",
+      feedback: "Se entiende muy bien; así suena aún más natural en inglés.",
+      naturalVersion: "We lingered in the courtyard after the rain stopped.",
+      improvedVersion: "We lingered in the courtyard after the rain stopped.",
     });
   });
 
@@ -876,6 +911,44 @@ describe("buildEvaluatePrompt & buildStoryPrompt", () => {
       "Cien años de soledad",
     );
     expect(promptWithBook).toContain("Libro de origen: «Cien años de soledad»");
+  });
+
+  it("buildEvaluateSystemPrompt y buildEvaluatePrompt soportan modo bilingüe con naturalVersion", () => {
+    const sys = buildEvaluateSystemPrompt("en", "es");
+    expect(sys).toContain("naturalVersion");
+    expect(sys).toContain("inglés");
+    expect(sys).toContain("español");
+
+    const prompt = buildEvaluatePrompt(
+      "linger",
+      "quedarse más tiempo",
+      "I linger in the garden.",
+      "Jane Eyre",
+      "en",
+      "es",
+    );
+    expect(prompt).toContain("Idioma objetivo: en");
+    expect(prompt).toContain("Idioma de comentarios: es");
+    expect(prompt).toContain("Libro de origen: «Jane Eyre»");
+  });
+
+  it("buildStorySystemPrompt y buildStoryPrompt generan micro-escena en el idioma del libro", () => {
+    const sysEn = buildStorySystemPrompt("en", "es");
+    expect(sysEn).toContain("ENTIRELY IN ENGLISH");
+    expect(sysEn).toContain("45 to 65 words");
+
+    const prompt = buildStoryPrompt(
+      [
+        { word: "lantern", meaning: "farol" },
+        { word: "harbor", meaning: "puerto" },
+      ],
+      "Nocturno",
+      { language: "en", nativeLanguage: "es", bookTitle: "Treasure Island" },
+    );
+    expect(prompt).toContain("Idioma obligatorio de la escena: inglés (en)");
+    expect(prompt).toContain("Libro de referencia");
+    expect(prompt).toContain("Treasure Island");
+    expect(prompt).toContain("Estilo o tono: Nocturno");
   });
 
   it("buildStoryPrompt lista las palabras solicitadas y el tono", () => {

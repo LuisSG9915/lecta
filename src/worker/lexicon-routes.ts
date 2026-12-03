@@ -13,7 +13,8 @@ import { hasUsableDefinition } from "../shared/lexicon";
 import { calibrationBankVersion, type CalibrationProfile } from "../shared/calibration-bank";
 import { getSession } from "./session";
 import { withEdgeCache } from "./edge-cache";
-import { consumeRateUnits } from "./rate-limit";
+import { consumeRateUnits, consumeRateUnitsAt } from "./rate-limit";
+import { guardDailyAi } from "./ai-daily";
 import { computeAiCacheKey, getCachedAiText, setCachedAiText } from "./ai-cache";
 import { ITEM_UNITS_PER_HOUR, VERIFY_UNITS_PER_HOUR, EXPLAIN_UNITS_PER_HOUR } from "./ai-units";
 
@@ -571,7 +572,7 @@ lexiconRoutes.post("/api/lexicon/verify-sentence", requireLectaPlus, async (cont
   if (!session)
     return context.json({ error: "Inicia sesión para practicar." }, 401);
 
-  const allowed = await consumeRateUnits(
+  const { ok: allowed, bucketHour: hourlyBucket } = await consumeRateUnitsAt(
     context.env,
     session.user.id,
     1,
@@ -583,6 +584,14 @@ lexiconRoutes.post("/api/lexicon/verify-sentence", requireLectaPlus, async (cont
       { error: "Llegaste al límite de correcciones por hora. Intenta más tarde." },
       429,
     );
+  const daily = await guardDailyAi(
+    context.env,
+    session.user.id,
+    context.get("aiDailyLimit"),
+    "verify",
+    { hourlyBucket },
+  );
+  if (daily.deny) return context.json(daily.deny, 429);
 
   const ai = await callDeepSeek(context.env, {
     system: buildVerifySystemPrompt(language, nativeLanguage),
@@ -595,7 +604,8 @@ lexiconRoutes.post("/api/lexicon/verify-sentence", requireLectaPlus, async (cont
     ai,
     !ai.ok ? ai.reason : ai.finishReason === "length" ? "truncated" : parsed ? "ok" : "invalid",
   );
-  if (!ai.ok)
+  if (!ai.ok) {
+    await daily.refund();
     return context.json(
       {
         error:
@@ -605,9 +615,16 @@ lexiconRoutes.post("/api/lexicon/verify-sentence", requireLectaPlus, async (cont
       },
       ai.reason === "not-configured" ? 503 : 502,
     );
-  if (!parsed)
+  }
+  if (!parsed) {
+    await daily.refund();
     return context.json({ error: "La IA no devolvió una corrección válida." }, 502);
-  return context.json({ correct: parsed.correct, feedback: parsed.feedback });
+  }
+  return context.json({
+    correct: parsed.correct,
+    feedback: parsed.feedback,
+    naturalVersion: parsed.naturalVersion,
+  });
 });
 
 // Explicación puntual del sentido de una palabra en la oración que el
@@ -641,7 +658,7 @@ lexiconRoutes.post("/api/lexicon/explain", requireLectaPlus, async (context) => 
   const cached = getCachedAiText(shaKey) ?? explainCache.get(cacheKey);
   if (cached) return context.json({ explanation: cached, cached: true });
 
-  const allowed = await consumeRateUnits(
+  const { ok: allowed, bucketHour: hourlyBucket } = await consumeRateUnitsAt(
     context.env,
     session.user.id,
     1,
@@ -653,6 +670,14 @@ lexiconRoutes.post("/api/lexicon/explain", requireLectaPlus, async (context) => 
       { error: "Llegaste al límite de explicaciones por hora. Intenta más tarde." },
       429,
     );
+  const daily = await guardDailyAi(
+    context.env,
+    session.user.id,
+    context.get("aiDailyLimit"),
+    "explain",
+    { hourlyBucket },
+  );
+  if (daily.deny) return context.json(daily.deny, 429);
 
   const budget = AI_TASK_BUDGETS.word_context;
 
@@ -676,6 +701,7 @@ lexiconRoutes.post("/api/lexicon/explain", requireLectaPlus, async (context) => 
     !ai.ok ? ai.reason : ai.finishReason === "length" ? "truncated" : parsed ? "ok" : "invalid",
   );
   if (!ai.ok) {
+    await daily.refund();
     // Degradación limpia: si la IA no responde y el catálogo tiene la
     // palabra, se sirve su definición general marcada como degradada.
     const entries = await withClient(context.env, (client) =>
@@ -698,8 +724,10 @@ lexiconRoutes.post("/api/lexicon/explain", requireLectaPlus, async (context) => 
       ai.reason === "api-error" ? 502 : 503,
     );
   }
-  if (!parsed)
+  if (!parsed) {
+    await daily.refund();
     return context.json({ error: "La IA no devolvió una explicación válida." }, 502);
+  }
   explainCache.set(cacheKey, parsed.explanation);
   setCachedAiText(shaKey, parsed.explanation);
   return context.json({ explanation: parsed.explanation });

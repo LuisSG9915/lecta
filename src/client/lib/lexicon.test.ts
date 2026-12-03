@@ -220,16 +220,28 @@ describe("lexicon language learning and AI endpoints", () => {
     });
   });
 
-  it("verifySentence envía language y nativeLanguage en el cuerpo", async () => {
+  it("verifySentence envía language y nativeLanguage en el cuerpo y expone naturalVersion", async () => {
     let capturedBody: Record<string, unknown> | null = null;
     const spy = vi.fn(async (_url: unknown, init?: { body?: string }) => {
       capturedBody = JSON.parse(init?.body ?? "{}");
-      return new Response(JSON.stringify({ correct: true, feedback: "¡Bien hecho!" }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          correct: true,
+          feedback: "¡Bien hecho!",
+          naturalVersion: "I wandered through the quiet woods.",
+        }),
+        { status: 200 },
+      );
     });
     vi.stubGlobal("fetch", spy);
 
     const result = await verifySentence("wander", "vagar", "I wander in the woods.", undefined, "en", "es");
-    expect(result.ok).toBe(true);
+    expect(result).toEqual({
+      ok: true,
+      correct: true,
+      feedback: "¡Bien hecho!",
+      naturalVersion: "I wandered through the quiet woods.",
+    });
     expect(capturedBody).toMatchObject({
       form: "wander",
       meaning: "vagar",

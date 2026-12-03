@@ -7,13 +7,19 @@ import { LECTA_PLUS_REQUIRED, requireLectaPlus, requireSessionWithPlan } from ".
 import { consumeFreeAiCourtesy, refundFreeAiCourtesy } from "./free-courtesy";
 import { computeAiCacheKey, getCachedAiText, setCachedAiText } from "./ai-cache";
 import { EXPLAIN_UNITS_PER_HOUR, EVALUATE_UNITS_PER_HOUR, STORY_UNITS_PER_HOUR, PAGE_RECAP_UNITS_PER_HOUR, TRANSLATE_UNITS_PER_HOUR, COMPANION_NOTE_UNITS_PER_HOUR } from "./ai-units";
-import { createTtlCache, EVALUATE_CALL_OPTIONS, EVALUATE_SYSTEM_PROMPT, EXPLAIN_PASSAGE_CALL_OPTIONS, EXPLAIN_PASSAGE_COMPACT_CALL_OPTIONS, EXPLAIN_PASSAGE_SYSTEM_PROMPT, buildCompactExplainPrompt, normalizePassage, COMPANION_NOTE_SYSTEM_PROMPT, buildCompanionNotePrompt, parseCompanionNote, STORY_CALL_OPTIONS, STORY_SYSTEM_PROMPT, buildEvaluatePrompt, buildExplainInPassagePrompt, buildStoryPrompt, parseEvaluateSentence, parseMicroStory, parsePassageExplanation, type EvaluatedSentence, type MicroStory, type PassageExplanation, callDeepSeek, COMPANION_NOTE_CALL_OPTIONS, PAGE_RECAP_CALL_OPTIONS, PAGE_RECAP_SYSTEM_PROMPT, buildPageRecapPrompt, parsePageRecap, deterministicPageRecapFallback, CHARACTER_RECAP_CALL_OPTIONS, CHARACTER_RECAP_SYSTEM_PROMPT, buildCharacterRecapPrompt, parseCharacterRecap, deterministicCharacterRecapFallback, type CharacterRecapResponse, logAiCall, AI_TASK_BUDGETS, buildParagraphTranslationPrompt } from "./ai";
+import { createTtlCache, EVALUATE_CALL_OPTIONS, EXPLAIN_PASSAGE_CALL_OPTIONS, EXPLAIN_PASSAGE_COMPACT_CALL_OPTIONS, EXPLAIN_PASSAGE_SYSTEM_PROMPT, buildCompactExplainPrompt, normalizePassage, COMPANION_NOTE_SYSTEM_PROMPT, buildCompanionNotePrompt, parseCompanionNote, STORY_CALL_OPTIONS, buildEvaluatePrompt, buildEvaluateSystemPrompt, buildExplainInPassagePrompt, buildStoryPrompt, buildStorySystemPrompt, parseEvaluateSentence, parseMicroStory, parsePassageExplanation, type EvaluatedSentence, type MicroStory, type PassageExplanation, callDeepSeek, COMPANION_NOTE_CALL_OPTIONS, PAGE_RECAP_CALL_OPTIONS, PAGE_RECAP_SYSTEM_PROMPT, buildPageRecapPrompt, parsePageRecap, deterministicPageRecapFallback, CHARACTER_RECAP_CALL_OPTIONS, CHARACTER_RECAP_SYSTEM_PROMPT, buildCharacterRecapPrompt, parseCharacterRecap, deterministicCharacterRecapFallback, type CharacterRecapResponse, logAiCall, AI_TASK_BUDGETS, buildParagraphTranslationPrompt } from "./ai";
 import { consumeRateUnitsAt } from "./rate-limit";
 import { guardDailyAi } from "./ai-daily";
 
 export const aiRoutes = new Hono<{ Bindings: WorkerEnv }>();
 
-// ---------- El Reto del Escritor y Cuento de Tinta IA ----------
+// Códigos de idioma cortos: van dentro del prompt, no se acepta texto libre.
+const sanitizeLangCode = (value: unknown, fallback = "es"): string =>
+  typeof value === "string" && /^[a-z]{2,3}(-[a-z]{2})?$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : fallback;
+
+// ---------- El Reto del Escritor y Micro-lectura de 60 s ----------
 const evaluateCache = createTtlCache<EvaluatedSentence>({ maxEntries: 150, ttlMs: 15 * 60_000 });
 const storyCache = createTtlCache<MicroStory>({ maxEntries: 100, ttlMs: 30 * 60_000 });
 
@@ -23,6 +29,8 @@ aiRoutes.post("/api/ai/evaluate-sentence", requireLectaPlus, async (context) => 
   const targetSense = typeof body?.targetSense === "string" ? body.targetSense.trim() : "";
   const userSentence = typeof body?.userSentence === "string" ? body.userSentence.trim() : "";
   const bookTitle = typeof body?.bookTitle === "string" ? body.bookTitle.trim().slice(0, 150) : undefined;
+  const language = sanitizeLangCode(body?.language, "es");
+  const nativeLanguage = sanitizeLangCode(body?.nativeLanguage, "es");
 
   if (!word || !targetSense || !userSentence) {
     return context.json({ error: "Faltan la palabra, la acepción o la oración del usuario." }, 400);
@@ -31,7 +39,7 @@ aiRoutes.post("/api/ai/evaluate-sentence", requireLectaPlus, async (context) => 
     return context.json({ error: "La oración no puede superar 400 caracteres." }, 400);
   }
 
-  const cacheKey = `${word.toLowerCase()}::${targetSense.toLowerCase()}::${userSentence.toLowerCase()}`;
+  const cacheKey = `${language}:${nativeLanguage}::${word.toLowerCase()}::${targetSense.toLowerCase()}::${userSentence.toLowerCase()}`;
   const cached = evaluateCache.get(cacheKey);
   if (cached) return context.json({ ...cached, cached: true });
 
@@ -65,8 +73,8 @@ aiRoutes.post("/api/ai/evaluate-sentence", requireLectaPlus, async (context) => 
   const ai = await callDeepSeek(
     context.env,
     {
-      system: EVALUATE_SYSTEM_PROMPT,
-      user: buildEvaluatePrompt(word, targetSense, userSentence, bookTitle),
+      system: buildEvaluateSystemPrompt(language, nativeLanguage),
+      user: buildEvaluatePrompt(word, targetSense, userSentence, bookTitle, language, nativeLanguage),
     },
     EVALUATE_CALL_OPTIONS,
   );
@@ -106,6 +114,9 @@ aiRoutes.post("/api/ai/micro-story", requireLectaPlus, async (context) => {
   const body = await context.req.json().catch(() => null);
   const wordsRaw = Array.isArray(body?.words) ? body.words : [];
   const styleHint = typeof body?.styleHint === "string" ? body.styleHint.trim().slice(0, 100) : undefined;
+  const bookTitle = typeof body?.bookTitle === "string" ? body.bookTitle.trim().slice(0, 150) : undefined;
+  const language = sanitizeLangCode(body?.language, "es");
+  const nativeLanguage = sanitizeLangCode(body?.nativeLanguage, "es");
 
   const words: Array<{ word: string; meaning?: string }> = wordsRaw
     .filter(
@@ -117,13 +128,17 @@ aiRoutes.post("/api/ai/micro-story", requireLectaPlus, async (context) => {
       meaning: typeof w.meaning === "string" ? String(w.meaning).trim() : undefined,
     }))
     .filter((w: { word: string; meaning?: string }) => Boolean(w.word))
-    .slice(0, 4);
+    .slice(0, 5);
 
   if (!words.length) {
     return context.json({ error: "Debes proporcionar al menos una palabra para el micro-relato." }, 400);
   }
 
-  const cacheKey = words.map((w: { word: string }) => w.word.toLowerCase()).sort().join(",") + (styleHint ? `:${styleHint}` : "");
+  const cacheKey =
+    `${language}:${nativeLanguage}:` +
+    words.map((w: { word: string }) => w.word.toLowerCase()).sort().join(",") +
+    (bookTitle ? `:b=${bookTitle.toLowerCase()}` : "") +
+    (styleHint ? `:s=${styleHint.toLowerCase()}` : "");
   const cached = storyCache.get(cacheKey);
   if (cached) return context.json({ ...cached, cached: true });
 
@@ -157,8 +172,8 @@ aiRoutes.post("/api/ai/micro-story", requireLectaPlus, async (context) => {
   const ai = await callDeepSeek(
     context.env,
     {
-      system: STORY_SYSTEM_PROMPT,
-      user: buildStoryPrompt(words, styleHint),
+      system: buildStorySystemPrompt(language, nativeLanguage),
+      user: buildStoryPrompt(words, styleHint, { language, nativeLanguage, bookTitle }),
     },
     STORY_CALL_OPTIONS,
   );
@@ -190,8 +205,9 @@ aiRoutes.post("/api/ai/micro-story", requireLectaPlus, async (context) => {
     return context.json({ error: "La IA no devolvió un micro-relato estructurado correctamente." }, 502);
   }
 
-  storyCache.set(cacheKey, parsed);
-  return context.json(parsed);
+  const payload: MicroStory = { ...parsed, language };
+  storyCache.set(cacheKey, payload);
+  return context.json(payload);
 });
 
 // ---------- Explicación literaria en pasaje (B.3.3 & B.4) ----------
@@ -542,20 +558,26 @@ aiRoutes.post("/api/ai/page-recap", requireSessionWithPlan, async (context) => {
   if (courtesy.deny) return context.json(courtesy.deny.body, courtesy.deny.status);
 
   const budget = AI_TASK_BUDGETS.page_recap;
+  const callOptions = {
+    ...PAGE_RECAP_CALL_OPTIONS,
+    maxTokens: budget.maxOutputTokens,
+    temperature: budget.temperature,
+  };
   const ai = await callDeepSeek(
     context.env,
     {
       system: PAGE_RECAP_SYSTEM_PROMPT,
       user: buildPageRecapPrompt({ text, bookTitle, chapterTitle }),
     },
-    {
-      ...PAGE_RECAP_CALL_OPTIONS,
-      maxTokens: budget.maxOutputTokens,
-      temperature: budget.temperature,
-    },
+    callOptions,
   );
 
-  const parsed = ai.ok ? parsePageRecap(ai.content) : null;
+  const parsed = ai.ok && ai.finishReason !== "length" ? parsePageRecap(ai.content) : null;
+  logAiCall(
+    callOptions,
+    ai,
+    !ai.ok ? ai.reason : ai.finishReason === "length" ? "truncated" : parsed ? "ok" : "invalid",
+  );
   if (!parsed) {
     await courtesy.refund();
     return context.json(deterministicPageRecapFallback(text));
@@ -569,11 +591,8 @@ aiRoutes.post("/api/ai/page-recap", requireSessionWithPlan, async (context) => {
 aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
   const body = await context.req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text.trim() : "";
-  // Códigos de idioma cortos: van dentro del prompt, no se acepta texto libre.
-  const langCode = (v: unknown, fallback: string) =>
-    typeof v === "string" && /^[a-z]{2,3}(-[a-z]{2})?$/i.test(v) ? v : fallback;
-  const from = langCode(body?.from, "en");
-  const to = langCode(body?.to, "es");
+  const from = sanitizeLangCode(body?.from, "en");
+  const to = sanitizeLangCode(body?.to, "es");
 
   if (!text) {
     return context.json({ error: "Se requiere texto para traducir." }, 400);
@@ -616,6 +635,13 @@ aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
   if (courtesy.deny) return context.json(courtesy.deny.body, courtesy.deny.status);
 
   const { prompt, budget } = buildParagraphTranslationPrompt(text, to);
+  const callOptions = {
+    operation: "translate" as const,
+    promptVersion: "bilingual_v2",
+    maxTokens: budget.maxOutputTokens,
+    temperature: budget.temperature,
+    responseFormat: "text" as const,
+  };
 
   const ai = await callDeepSeek(
     context.env,
@@ -623,16 +649,15 @@ aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
       system: `Eres un traductor literario bilingüe de ${from} a ${to}. Traduce el siguiente párrafo con fluidez, elegancia y fidelidad literaria. Devuelve ÚNICAMENTE la traducción directa, sin notas ni explicaciones.`,
       user: prompt,
     },
-    {
-      operation: "explain_passage",
-      promptVersion: "bilingual_v2",
-      maxTokens: budget.maxOutputTokens,
-      temperature: budget.temperature,
-      responseFormat: "text",
-    },
+    callOptions,
   );
 
   const translation = ai.ok && ai.content ? ai.content.trim() : text;
+  logAiCall(
+    callOptions,
+    ai,
+    !ai.ok ? ai.reason : ai.finishReason === "length" ? "truncated" : ai.content?.trim() ? "ok" : "invalid",
+  );
   if (ai.ok && ai.content) {
     setCachedAiText(cacheKey, translation);
   } else {

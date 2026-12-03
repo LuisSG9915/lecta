@@ -174,16 +174,45 @@ describe("evaluateSentenceLocally", () => {
 });
 
 describe("generateMicroStoryLocally", () => {
-  it("genera un micro-relato poético con las palabras marcadas en [[palabra]]", () => {
+  it("arma un mosaico honesto 100 % offline con las citas reales del libro y [[palabra]]", () => {
     const res = generateMicroStoryLocally({
-      words: [{ word: "antiguo" }, { word: "silencio" }],
+      language: "en",
+      bookTitle: "Treasure Island",
+      words: [
+        {
+          word: "lantern",
+          meaning: "farol",
+          context: "He held up the lantern against the mist.",
+        },
+        {
+          word: "harbor",
+          meaning: "puerto",
+          contexts: ["The ship slipped silently out of the harbor at dawn."],
+        },
+      ],
     });
     expect(res.ok).toBe(true);
-    expect(res.title).toBe("Cuento de Tinta y Sombras");
-    expect(res.story).toContain("[[antiguo]]");
-    expect(res.story).toContain("[[silencio]]");
-    expect(res.wordsUsed).toEqual(["antiguo", "silencio"]);
+    expect(res.title).toBe("Mosaico de Treasure Island");
+    expect(res.language).toBe("en");
+    expect(res.isMosaic).toBe(true);
     expect(res.offlineFallback).toBe(true);
+    expect(res.story).toContain("He held up the [[lantern]] against the mist.");
+    expect(res.story).toContain("The ship slipped silently out of the [[harbor]] at dawn.");
+    expect(res.story).not.toContain("con paso");
+    expect(res.wordsUsed).toEqual(["lantern", "harbor"]);
+  });
+
+  it("sin citas guardadas evita plantillas rotas de español y respeta el idioma", () => {
+    const res = generateMicroStoryLocally({
+      language: "en",
+      words: [{ word: "linger" }, { word: "whisper" }],
+    });
+    expect(res.ok).toBe(true);
+    expect(res.story).toContain("[[linger]]");
+    expect(res.story).toContain("[[whisper]]");
+    expect(res.story).not.toContain("con paso");
+    expect(res.story).toContain("From your notebook");
+    expect(res.wordsUsed).toEqual(["linger", "whisper"]);
   });
 
   it("maneja lista vacía de palabras con elegancia", () => {
@@ -193,46 +222,55 @@ describe("generateMicroStoryLocally", () => {
     expect(res.wordsUsed).toEqual([]);
   });
 
-  it("maneja hasta 4 palabras correctamente", () => {
+  it("maneja hasta 5 palabras correctamente", () => {
     const res = generateMicroStoryLocally({
       words: [
-        { word: "viento" },
-        { word: "lejano" },
+        { word: "viento", context: "El viento cruzaba el patio." },
+        { word: "lejano", context: "Un eco lejano llamó su atención." },
         { word: "libro" },
         { word: "dorado" },
+        { word: "bruma" },
+        { word: "sobra" },
       ],
     });
-    expect(res.wordsUsed).toHaveLength(4);
+    expect(res.wordsUsed).toHaveLength(5);
     expect(res.story).toContain("[[viento]]");
     expect(res.story).toContain("[[lejano]]");
     expect(res.story).toContain("[[libro]]");
     expect(res.story).toContain("[[dorado]]");
+    expect(res.story).toContain("[[bruma]]");
+    expect(res.story).not.toContain("[[sobra]]");
   });
 });
 
 describe("evaluateSentenceWithAi", () => {
-  it("llama a la API y devuelve la respuesta parseada cuando tiene éxito", async () => {
+  it("llama a la API con language y nativeLanguage y mapea naturalVersion", async () => {
     const mockPayload = {
       isCorrect: true,
       score: 98,
       catReaction: "purring",
       feedback: "¡Sublime uso de la palabra!",
-      improvedVersion: null,
+      naturalVersion: "We lingered by the harbor until dusk.",
+      improvedVersion: "We lingered by the harbor until dusk.",
     };
+    let capturedBody: Record<string, unknown> | null = null;
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(mockPayload), {
+      vi.fn().mockImplementation(async (_url: unknown, init?: { body?: string }) => {
+        capturedBody = JSON.parse(init?.body ?? "{}");
+        return new Response(JSON.stringify(mockPayload), {
           status: 200,
           headers: { "content-type": "application/json" },
-        }),
-      ),
+        });
+      }),
     );
 
     const res = await evaluateSentenceWithAi({
-      word: "efímero",
-      targetSense: "Pasajero",
-      userSentence: "El destello fue efímero en la noche.",
+      word: "linger",
+      targetSense: "quedarse más tiempo",
+      userSentence: "We linger by the harbor until dusk.",
+      language: "en",
+      nativeLanguage: "es",
     });
 
     expect(res.ok).toBe(true);
@@ -240,7 +278,13 @@ describe("evaluateSentenceWithAi", () => {
     expect(res.score).toBe(98);
     expect(res.catReaction).toBe("purring");
     expect(res.feedback).toBe("¡Sublime uso de la palabra!");
+    expect(res.naturalVersion).toBe("We lingered by the harbor until dusk.");
     expect(res.offlineFallback).toBeUndefined();
+    expect(capturedBody).toMatchObject({
+      word: "linger",
+      language: "en",
+      nativeLanguage: "es",
+    });
     vi.unstubAllGlobals();
   });
 
@@ -269,30 +313,44 @@ describe("evaluateSentenceWithAi", () => {
 });
 
 describe("generateMicroStoryWithAi", () => {
-  it("llama a la API y devuelve el cuento", async () => {
+  it("llama a la API enviando language, nativeLanguage y bookTitle", async () => {
     const mockStory = {
-      title: "La lámpara del tiempo",
-      story: "En el rincón más [[antiguo]] de la sala, un suspiro detuvo el reloj.",
-      wordsUsed: ["antiguo"],
+      title: "Lantern at Dusk",
+      story: "Under the [[lantern]] by the quiet pier, the mist began to rise.",
+      wordsUsed: ["lantern"],
+      language: "en",
     };
+    let capturedBody: Record<string, unknown> | null = null;
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(mockStory), {
+      vi.fn().mockImplementation(async (_url: unknown, init?: { body?: string }) => {
+        capturedBody = JSON.parse(init?.body ?? "{}");
+        return new Response(JSON.stringify(mockStory), {
           status: 200,
           headers: { "content-type": "application/json" },
-        }),
-      ),
+        });
+      }),
     );
 
     const res = await generateMicroStoryWithAi({
-      words: [{ word: "antiguo" }],
+      words: [{ word: "lantern", meaning: "farol", context: "She raised the lantern." }],
+      language: "en",
+      nativeLanguage: "es",
+      bookTitle: "Treasure Island",
     });
 
     expect(res.ok).toBe(true);
-    expect(res.title).toBe("La lámpara del tiempo");
-    expect(res.story).toContain("[[antiguo]]");
+    expect(res.title).toBe("Lantern at Dusk");
+    expect(res.language).toBe("en");
+    expect(res.story).toContain("[[lantern]]");
     expect(res.offlineFallback).toBeUndefined();
+    expect(capturedBody).toMatchObject({
+      language: "en",
+      nativeLanguage: "es",
+      bookTitle: "Treasure Island",
+    });
+    // Privacidad: el contexto del libro no viaja al endpoint de micro-story
+    expect(JSON.stringify(capturedBody)).not.toContain("She raised the lantern");
     vi.unstubAllGlobals();
   });
 

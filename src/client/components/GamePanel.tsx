@@ -43,9 +43,20 @@ import {
   type EvaluateSentenceResult,
   type MicroStoryResult,
 } from "../lib/learn";
+import { speakSceneWithSingleEngine, stopBestVoice } from "../lib/audio-review";
+import { speakWord, stopSpeaking } from "../lib/speech";
+import { loadNativeLanguage } from "../lib/settings";
 import PlanNote from "./PlanNote";
 import { PracticeCompanionHeader } from "./PracticeCompanionHeader";
 import { scheduleReview, Rating, type Card, type Grade } from "../lib/fsrs";
+
+function inferWordLanguage(w?: { language?: string; key?: string }): string {
+  const explicit = w?.language?.trim().slice(0, 2).toLowerCase();
+  if (explicit && /^[a-z]{2}$/.test(explicit)) return explicit;
+  const prefix = w?.key?.split(":")[0]?.trim().toLowerCase();
+  if (prefix && /^[a-z]{2,3}$/.test(prefix)) return prefix.slice(0, 2);
+  return "es";
+}
 
 export type ReviewState = Card;
 export { Rating };
@@ -96,6 +107,8 @@ export interface GamePanelProps {
     bookTitle?: string;
     lemma?: string;
     context?: string;
+    contexts?: string[];
+    language?: string;
     // Clave SavedWord («lang:forma»): permite al taller devolver el
     // reto superado al cuaderno para calificar la tarjeta FSRS.
     key?: string;
@@ -126,6 +139,8 @@ export interface GamePanelProps {
   // El Reto del Escritor superado (score ≥ 60): el padre califica la
   // tarjeta FSRS de esa palabra y la anota en el historial.
   onChallengeComplete?: (wordKey: string, score: number) => void;
+  // Micro-lectura de 60 s saldada: acredita la tanda completa de palabras.
+  onSettleStory?: (wordKeys: string[]) => void;
 }
 
 export function GamePanel(props: GamePanelProps) {
@@ -148,6 +163,7 @@ export function GamePanel(props: GamePanelProps) {
     onRate,
     showIdentity = true,
     onChallengeComplete,
+    onSettleStory,
   } = props;
   const {
     enabled,
@@ -181,6 +197,16 @@ export function GamePanel(props: GamePanelProps) {
   const [styleHint, setStyleHint] = useState("Poético y misterioso");
   const [generatingStory, setGeneratingStory] = useState(false);
   const [storyResult, setStoryResult] = useState<MicroStoryResult | null>(null);
+  const [activeStoryGloss, setActiveStoryGloss] = useState<string | null>(null);
+  const [speakingScene, setSpeakingScene] = useState(false);
+  const [storySettled, setStorySettled] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopBestVoice();
+      stopSpeaking();
+    };
+  }, []);
 
   const [isConsolidationMuted, setIsConsolidationMuted] = useState(
     () => !isConsolidationActive(bookId),
@@ -260,8 +286,21 @@ export function GamePanel(props: GamePanelProps) {
     const availableWords =
       props?.words && props.words.length > 0
         ? props.words
-        : [{ word: "perenne", meaning: "Que dura siempre o mucho tiempo" }];
+        : [{ word: "perenne", meaning: "Que dura siempre o mucho tiempo", language: "es" }];
     const currentWord = availableWords[selectedWordIndex] ?? availableWords[0];
+    const currentWordLang = inferWordLanguage(currentWord);
+    const nativeLanguage = loadNativeLanguage();
+
+    // La micro-lectura se mantiene en un único idioma (el del libro actual)
+    // para narrarse con un solo motor TTS sin saltos Kitten↔Piper.
+    const storyLanguage = inferWordLanguage(availableWords[0]);
+    const sameLangWords = availableWords.filter(
+      (w) => inferWordLanguage(w) === storyLanguage,
+    );
+    const storyBatch = (sameLangWords.length > 0 ? sameLangWords : availableWords).slice(0, 5);
+    const storyBookTitle =
+      currentBookTitle ||
+      storyBatch.find((w) => w.bookTitle?.trim())?.bookTitle?.trim();
 
     const handleEvaluate = async () => {
       const sentence = sentenceInput.trim();
@@ -277,13 +316,15 @@ export function GamePanel(props: GamePanelProps) {
             userSentence: sentence,
             bookTitle: currentWord.bookTitle,
             lemma: currentWord.lemma,
+            language: currentWordLang,
+            nativeLanguage,
           },
           scope,
         );
         setEvalResult(result);
         // Reto superado: la palabra vuelve al cuaderno como repaso
         // real (tarjeta FSRS + historial), no como juego suelto.
-        if (result.ok && result.score >= 60 && currentWord.key) {
+        if (result.ok && (result.isCorrect || result.score >= 60) && currentWord.key) {
           onChallengeComplete?.(currentWord.key, result.score);
         }
       } finally {
@@ -293,17 +334,28 @@ export function GamePanel(props: GamePanelProps) {
 
     const handleGenerateStory = async () => {
       if (generatingStory) return;
+      stopBestVoice();
+      setSpeakingScene(false);
       setGeneratingStory(true);
       setStoryResult(null);
+      setActiveStoryGloss(null);
+      setStorySettled(false);
       const scope = captureDbScope();
       try {
         const result = await generateMicroStoryWithAi(
           {
-            words: availableWords.slice(0, 4).map((w) => ({
+            words: storyBatch.map((w) => ({
               word: w.word,
               meaning: w.meaning,
+              context: w.context,
+              contexts: w.contexts,
+              bookTitle: w.bookTitle,
+              language: inferWordLanguage(w),
             })),
             styleHint: styleHint.trim() || undefined,
+            language: storyLanguage,
+            nativeLanguage,
+            bookTitle: storyBookTitle,
           },
           scope,
         );
@@ -313,15 +365,67 @@ export function GamePanel(props: GamePanelProps) {
       }
     };
 
+    const sceneLanguage = storyResult?.language || storyLanguage;
+
+    const handleToggleSceneAudio = () => {
+      if (!storyResult) return;
+      if (speakingScene) {
+        stopBestVoice();
+        setSpeakingScene(false);
+        return;
+      }
+      setSpeakingScene(true);
+      void speakSceneWithSingleEngine(storyResult.story, sceneLanguage, 0.92).finally(() => {
+        setSpeakingScene(false);
+      });
+    };
+
+    const handleSettleStory = () => {
+      if (storySettled) return;
+      const keys = storyBatch
+        .map((w) => w.key)
+        .filter((k): k is string => Boolean(k));
+      if (keys.length > 0) {
+        if (onSettleStory) {
+          onSettleStory(keys);
+        } else if (onChallengeComplete) {
+          for (const key of keys) onChallengeComplete(key, 100);
+        }
+      }
+      setStorySettled(true);
+    };
+
+    const lookupStoryWord = (token: string) => {
+      const needle = token.trim().toLowerCase();
+      return (
+        storyBatch.find(
+          (w) =>
+            w.word.trim().toLowerCase() === needle ||
+            w.lemma?.trim().toLowerCase() === needle,
+        ) ??
+        availableWords.find(
+          (w) =>
+            w.word.trim().toLowerCase() === needle ||
+            w.lemma?.trim().toLowerCase() === needle,
+        ) ??
+        null
+      );
+    };
+
+    const activeGlossEntry = activeStoryGloss ? lookupStoryWord(activeStoryGloss) : null;
+    const naturalText = evalResult
+      ? evalResult.naturalVersion ?? evalResult.improvedVersion
+      : null;
+
     const catBubbleText = evaluating
       ? "Leyendo tu frase con atención..."
       : generatingStory
-        ? "Tejiendo un cuento con tus palabras..."
+        ? "Preparando tu micro-lectura de 60 s..."
         : evalResult
           ? evalResult.feedback
           : workshopTab === "challenge"
-            ? `¡Bienvenido al Reto del Escritor! Escribe una oración con «${currentWord.word}» y la revisamos juntos`
-            : "Selecciona el tono e hilvanemos un microrrelato con las palabras de tu Herbario";
+            ? `Prueba «${currentWord.word}» en una oración tuya y vemos cómo suena natural.`
+            : "Lee o escucha una micro-escena breve con tus palabras y salda la tanda en 60 segundos.";
 
     return (
       <section
@@ -333,7 +437,7 @@ export function GamePanel(props: GamePanelProps) {
           <CompanionButton
             stage={stage}
             mood={mood}
-            pose={evalResult?.catReaction === "purring" ? "celebrate" : undefined}
+            pose={evalResult?.catReaction === "purring" || storySettled ? "celebrate" : undefined}
             accessories={accessories}
             name={name}
             label={`Ver a ${name}`}
@@ -346,7 +450,11 @@ export function GamePanel(props: GamePanelProps) {
             <button
               type="button"
               className="btn--quiet"
-              onClick={props.onClose}
+              onClick={() => {
+                stopBestVoice();
+                stopSpeaking();
+                props.onClose?.();
+              }}
               aria-label="Cerrar taller"
             >
               <Icon name="close" size={16} />
@@ -362,6 +470,8 @@ export function GamePanel(props: GamePanelProps) {
             data-active={workshopTab === "challenge"}
             className="game-ai-tab-btn"
             onClick={() => {
+              stopBestVoice();
+              setSpeakingScene(false);
               setWorkshopTab("challenge");
             }}
           >
@@ -374,10 +484,11 @@ export function GamePanel(props: GamePanelProps) {
             data-active={workshopTab === "story"}
             className="game-ai-tab-btn"
             onClick={() => {
+              stopSpeaking();
               setWorkshopTab("story");
             }}
           >
-            <Icon name="scroll" size={15} /> Cuento de Tinta
+            <Icon name="scroll" size={15} /> Micro-lectura de 60 s
           </button>
         </div>
 
@@ -392,14 +503,14 @@ export function GamePanel(props: GamePanelProps) {
                     : "De tus lecturas recientes"}
                 </span>
               </div>
-              <h3 className="ai-word-title">{currentWord.word}</h3>
+              <h3 className="ai-word-title" lang={currentWordLang}>{currentWord.word}</h3>
               {currentWord.meaning ? (
                 <p className="ai-word-meaning">
                   <strong>Sentido:</strong> {currentWord.meaning}
                 </p>
               ) : null}
               {currentWord.context ? (
-                <p className="ai-word-example">
+                <p className="ai-word-example" lang={currentWordLang}>
                   <strong>En tu libro:</strong> «{currentWord.context}»
                 </p>
               ) : null}
@@ -458,6 +569,7 @@ export function GamePanel(props: GamePanelProps) {
                 id="ai-writer-sentence"
                 className="ai-sentence-textarea"
                 rows={3}
+                lang={currentWordLang}
                 placeholder={`Escribe aquí una oración utilizando «${currentWord.word}»…`}
                 value={sentenceInput}
                 onChange={(e) => {
@@ -486,7 +598,7 @@ export function GamePanel(props: GamePanelProps) {
               <PlanNote
                 feature="evaluate"
                 title="Esta revisión la hizo el gato sin IA."
-                detail="Con Lecta+ la IA evalúa tu frase con el sentido de tu libro."
+                detail="Con Lecta+ la IA reformula tu frase de forma natural en el idioma de tu libro."
               />
             ) : null}
 
@@ -494,9 +606,9 @@ export function GamePanel(props: GamePanelProps) {
               <div className="ai-result-panel" role="region" aria-label="Resultado de la evaluación">
                 <div className="ai-result-badges">
                   <span
-                    className={`ai-score-pill ${evalResult.score >= 60 ? "is-good" : "is-poor"}`}
+                    className={`ai-score-pill ${evalResult.isCorrect ? "is-good" : "is-poor"}`}
                   >
-                    {evalResult.score} / 100
+                    {evalResult.isCorrect ? "Uso natural" : "Propuesta más natural"}
                   </span>
                   <span className="ai-reaction-pill">
                     <Icon name="cat" size={15} />{" "}
@@ -508,10 +620,20 @@ export function GamePanel(props: GamePanelProps) {
                   </span>
                 </div>
                 <p className="ai-feedback">{evalResult.feedback}</p>
-                {evalResult.improvedVersion ? (
+                {naturalText ? (
                   <div className="ai-improved-box">
-                    <span className="ai-improved-title">Propuesta de estilo del gato:</span>
-                    <p className="ai-improved-text">«{evalResult.improvedVersion}»</p>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--s-2)" }}>
+                      <span className="ai-improved-title">Así sonaría natural:</span>
+                      <button
+                        type="button"
+                        className="btn--quiet"
+                        onClick={() => void speakWord(naturalText, currentWordLang, 0.92)}
+                        aria-label="Escuchar versión natural"
+                      >
+                        <Icon name="speaker" size={14} /> Escuchar
+                      </button>
+                    </div>
+                    <p className="ai-improved-text" lang={currentWordLang}>«{naturalText}»</p>
                   </div>
                 ) : null}
               </div>
@@ -521,11 +643,11 @@ export function GamePanel(props: GamePanelProps) {
           <div className="ai-story-container">
             <div>
               <p className="meta" style={{ marginBottom: "0.5rem" }}>
-                Palabras del Herbario que se integrarán en el cuento:
+                Palabras del Herbario en esta micro-lectura:
               </p>
               <div className="ai-story-chips">
-                {availableWords.slice(0, 4).map((w, i) => (
-                  <span key={w.word + i} className="ai-story-chip">
+                {storyBatch.map((w, i) => (
+                  <span key={w.word + i} className="ai-story-chip" lang={storyLanguage}>
                     «{w.word}»
                   </span>
                 ))}
@@ -554,36 +676,110 @@ export function GamePanel(props: GamePanelProps) {
                 onClick={handleGenerateStory}
                 disabled={generatingStory}
               >
-                {generatingStory ? "Tejiendo historia…" : "Tejer Cuento con el Gato"}
+                {generatingStory ? "Preparando escena…" : "Crear micro-lectura"}
               </button>
               {storyResult?.offlineFallback && !storyResult.locked ? (
-                <span className="ai-fallback-badge">Modo sin conexión</span>
+                <span className="ai-fallback-badge">Mosaico offline</span>
               ) : null}
             </div>
 
             {storyResult?.locked ? (
               <PlanNote
                 feature="microstory"
-                title="Este cuento lo armó el gato con tus palabras."
-                detail="Con Lecta+ lo escribe la IA con frases de tu libro."
+                title="Este mosaico se armó sin IA con tus citas."
+                detail="Con Lecta+ la IA escribe una micro-escena continua en el idioma de tu libro."
               />
             ) : null}
 
             {storyResult ? (
-              <div className="ai-story-card" role="region" aria-label="Cuento generado">
-                <h3 className="ai-story-title">{storyResult.title}</h3>
-                <p className="ai-story-body">
-                  {storyResult.story.split(/(\[\[.+?\]\])/g).map((part, i) => {
-                    if (part.startsWith("[[") && part.endsWith("]]")) {
-                      return (
-                        <mark key={i} className="ai-story-highlight">
-                          {part.slice(2, -2)}
-                        </mark>
-                      );
-                    }
-                    return part;
-                  })}
-                </p>
+              <div className="ai-story-card" role="region" aria-label="Micro-lectura de 60 segundos">
+                <h3 className="ai-story-title" lang={sceneLanguage}>{storyResult.title}</h3>
+                <div className="ai-story-body" lang={sceneLanguage}>
+                  {storyResult.story.split(/\n+/).map((line, lineIdx) => (
+                    <p key={lineIdx} style={{ margin: lineIdx === 0 ? 0 : "0.5rem 0 0" }}>
+                      {line.split(/(\[\[.+?\]\])/g).map((part, i) => {
+                        if (part.startsWith("[[") && part.endsWith("]]")) {
+                          const token = part.slice(2, -2);
+                          const isSelected =
+                            activeStoryGloss?.toLowerCase() === token.toLowerCase();
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              className="ai-story-highlight"
+                              aria-pressed={isSelected}
+                              style={{
+                                border: 0,
+                                font: "inherit",
+                                cursor: "pointer",
+                                textDecoration: isSelected ? "underline" : "none",
+                              }}
+                              onClick={() =>
+                                setActiveStoryGloss((prev) =>
+                                  prev?.toLowerCase() === token.toLowerCase() ? null : token,
+                                )
+                              }
+                            >
+                              {token}
+                            </button>
+                          );
+                        }
+                        return part;
+                      })}
+                    </p>
+                  ))}
+                </div>
+
+                {activeStoryGloss ? (
+                  <div className="ai-improved-box" role="status" aria-label="Significado de la palabra">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--s-2)" }}>
+                      <strong lang={sceneLanguage}>{activeGlossEntry?.word ?? activeStoryGloss}</strong>
+                      <button
+                        type="button"
+                        className="btn--quiet"
+                        onClick={() =>
+                          void speakWord(
+                            activeGlossEntry?.word ?? activeStoryGloss,
+                            sceneLanguage,
+                            0.9,
+                          )
+                        }
+                        aria-label={`Pronunciar ${activeGlossEntry?.word ?? activeStoryGloss}`}
+                      >
+                        <Icon name="speaker" size={14} /> Pronunciar
+                      </button>
+                    </div>
+                    <p style={{ margin: "0.25rem 0 0" }}>
+                      {activeGlossEntry?.meaning?.trim()
+                        ? activeGlossEntry.meaning
+                        : "Guardada en tu Herbario."}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="meta" style={{ margin: 0 }}>
+                    Toca cualquier palabra resaltada para ver su significado al instante.
+                  </p>
+                )}
+
+                <div className="ai-actions-row" style={{ display: "flex", flexWrap: "wrap", gap: "var(--s-2)" }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleToggleSceneAudio}
+                  >
+                    <Icon name={speakingScene ? "stop" : "headphones"} size={15} />{" "}
+                    {speakingScene ? "Detener escena" : "Escuchar escena"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={handleSettleStory}
+                    disabled={storySettled}
+                  >
+                    <Icon name="check" size={15} />{" "}
+                    {storySettled ? "Palabras saldadas" : "Saldar estas palabras"}
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

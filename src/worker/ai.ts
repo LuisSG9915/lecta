@@ -85,23 +85,25 @@ export type DeepSeekOperation =
   | "explain_passage"
   | "companion_note"
   | "page_recap"
+  | "translate"
   | "character_recap"
   | "coach";
 
 // Techo de tokens de salida por operación. En la muestra A/B de
 // enriquecimiento el máximo observado fue 343; 768 deja margen sin
 // devolver el default ilimitado. Ítem, verificación, evaluación de
-// frase y micro-cuento siguen acotados a sus respuestas breves (180 máx).
+// frase y micro-lectura siguen acotados a respuestas breves.
 export const AI_CALL_LIMITS = {
   enrich: 768,
   item: 256,
-  verify: 128,
+  verify: 180,
   explain: 192,
-  evaluate: 180,
-  story: 180,
+  evaluate: 220,
+  story: 240,
   explain_passage: 384,
   companion_note: 120,
   page_recap: 90,
+  translate: 260,
   character_recap: 256,
   coach: 160,
 } as const satisfies Record<DeepSeekOperation, number>;
@@ -765,15 +767,25 @@ export function parseItem(raw: string): ValidatedItem | null {
 
 // ---------- Corrección de oraciones escritas por el usuario ----------
 
-export const VERIFY_SYSTEM_PROMPT = `Eres un corrector de español. Evalúas si una oración escrita por un estudiante usa bien una palabra con un sentido dado. Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
-{"correct":true|false,"feedback":"<una línea>"}
-Reglas: "correct" es true solo si la palabra aparece en la oración usada con ese sentido y la gramática es aceptable. "feedback" es una sola línea en español neutro, amable y concreta (qué falla o por qué está bien).`;
+export const VERIFY_SYSTEM_PROMPT = `Eres un reformulador literario cálido de español (no un examinador escolar). Acompañas al lector cuando escribe una oración con una palabra nueva y le muestras cómo sonaría su misma idea de forma natural. Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
+{"correct":true|false,"feedback":"<una línea cálida y concreta>","naturalVersion":"<cómo sonaría natural la idea del lector en español, o null si ya suena natural>"}
+Reglas: "correct" es true si la palabra aparece usada con ese sentido y la frase se entiende con naturalidad. "feedback" es una sola línea amable, sin tono de examen. "naturalVersion" conserva la idea del lector en una versión natural (o null si ya es fluida).`;
 
 export function buildVerifySystemPrompt(language = "es", nativeLanguage = "es"): string {
-  if (language === "en" && nativeLanguage === "es") {
-    return `Eres un profesor de inglés para hispanohablantes. Evalúas si una oración en inglés escrita por un estudiante usa correctamente una palabra dada con el sentido esperado. Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
-{"correct":true|false,"feedback":"<una línea en español>"}
-Reglas: "correct" es true solo si la palabra en inglés aparece en la oración usada con ese sentido y la gramática inglesa es aceptable. "feedback" es una sola línea en español neutro, amable y concreta explicando qué falla o por qué está bien.`;
+  const lang = language.slice(0, 2).toLowerCase();
+  const native = nativeLanguage.slice(0, 2).toLowerCase();
+  if (lang === "en" && native === "es") {
+    return `Eres un reformulador bilingüe cálido de inglés para lectores hispanohablantes (no un examinador escolar). Evalúas si una oración en inglés usa la palabra con el sentido esperado y muestras cómo sonaría natural esa misma idea en inglés. Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
+{"correct":true|false,"feedback":"<una línea amable en español>","naturalVersion":"<cómo sonaría natural la misma idea en inglés, o null si ya suena natural>"}
+Reglas: "correct" es true si la palabra en inglés aparece usada con ese sentido y la oración es comprensible y natural. "feedback" va siempre en español neutro, cálido y concreto (sin regaños ni tono de examen). "naturalVersion" siempre va en inglés natural conservando la idea del lector.`;
+  }
+  if (lang === "es" && native === "en") {
+    return `You are a warm bilingual Spanish writing companion (never a harsh school examiner). Check if the reader's Spanish sentence uses the given word with the expected sense and show how their exact idea would sound naturally in Spanish. Return ONLY a valid JSON object with this exact shape, no extra text:
+{"correct":true|false,"feedback":"<one warm, concrete line in English>","naturalVersion":"<natural Spanish phrasing of the reader's idea, or null if already natural>"}`;
+  }
+  if (lang !== native) {
+    return `Eres un reformulador literario bilingüe cálido (no un examinador escolar). El lector practica una oración en idioma "${language}" y recibe comentarios en "${nativeLanguage}". Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
+{"correct":true|false,"feedback":"<una línea cálida en ${nativeLanguage}>","naturalVersion":"<cómo sonaría natural la misma idea en ${language}, o null si ya suena natural>"}`;
   }
   return VERIFY_SYSTEM_PROMPT;
 }
@@ -784,7 +796,7 @@ export function buildVerifyPrompt(
   sentence: string,
   language = "es",
 ) {
-  const langLabel = language === "en" ? " (inglés)" : "";
+  const langLabel = language === "en" ? " (inglés)" : language !== "es" ? ` (${language})` : "";
   return (
     `Palabra: «${form}»${langLabel}\n` +
     `Sentido esperado: «${meaning}»\n` +
@@ -792,10 +804,14 @@ export function buildVerifyPrompt(
   );
 }
 
-export type VerifiedSentence = { correct: boolean; feedback: string };
+export type VerifiedSentence = {
+  correct: boolean;
+  feedback: string;
+  naturalVersion: string | null;
+};
 
 // Valida el veredicto de la IA: "correct" debe ser boolean; "feedback"
-// es una línea ≤200 (si falta queda vacía). Devuelve null si no cuadra.
+// es una línea ≤200 (si falta queda vacía); "naturalVersion" es opcional ≤300.
 export function parseVerify(raw: string): VerifiedSentence | null {
   let data: unknown;
   try {
@@ -807,7 +823,14 @@ export function parseVerify(raw: string): VerifiedSentence | null {
   const obj = data as Record<string, unknown>;
   if (typeof obj.correct !== "boolean") return null;
   const feedback = typeof obj.feedback === "string" ? obj.feedback.trim().slice(0, 200) : "";
-  return { correct: obj.correct, feedback };
+  const rawNatural =
+    typeof obj.naturalVersion === "string" && obj.naturalVersion.trim()
+      ? obj.naturalVersion.trim()
+      : typeof obj.improvedVersion === "string" && obj.improvedVersion.trim()
+        ? obj.improvedVersion.trim()
+        : null;
+  const naturalVersion = rawNatural ? rawNatural.slice(0, 300) : null;
+  return { correct: obj.correct, feedback, naturalVersion };
 }
 
 // ---------- Explicación en contexto (opcional, a petición) ----------
@@ -863,26 +886,54 @@ export function parseExplain(raw: string): Explanation | null {
   return explanation ? { explanation } : null;
 }
 
-// ---------- Evaluación de frases ("El Reto del Escritor") ----------
+// ---------- Evaluación de frases ("El Reto del Escritor" / Reformulador natural) ----------
 
-export const EVALUATE_SYSTEM_PROMPT = `Eres el gato compañero literario de Lecta. Evalúa si el usuario utilizó correctamente la palabra dada (con el significado esperado) en su oración. Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
-{"isCorrect":true|false,"score":<entero de 0 a 100>,"catReaction":"purring"|"curious"|"thinking","feedback":"<una o dos frases en tono cálido y literario del gato>","improvedVersion":<"oración sugerida"|null>}
+export const EVALUATE_SYSTEM_PROMPT = `Eres el gato compañero literario de Lecta y actúas como un reformulador natural y cálido (nunca como un examen escolar). Acompañas al lector cuando prueba una palabra en su propia oración y le muestras cómo sonaría esa misma idea de forma natural. Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"isCorrect":true|false,"score":<entero de 0 a 100>,"catReaction":"purring"|"curious"|"thinking","feedback":"<una o dos frases cálidas y concretas del compañero, sin tono de examen>","naturalVersion":<"cómo sonaría natural la idea del lector usando la palabra"|null>,"improvedVersion":<"misma versión natural"|null>}
 Reglas:
-- Si la palabra está bien usada en ese sentido: isCorrect: true, score >= 60, catReaction: "purring", improvedVersion: null.
-- Si el uso es incorrecto o confuso (score < 60): isCorrect: false, catReaction: "curious" o "thinking", improvedVersion: una sugerencia de cómo sonaría mejor la frase conservando la idea original del usuario.
-- El feedback debe tener personalidad de gato cómplice de lectura ("¡Miau!", observaciones con calidez y precisión literaria).`;
+- Si la palabra está bien usada en ese sentido: isCorrect: true, score >= 60, catReaction: "purring". Si la frase ya suena natural, naturalVersion puede ser una variante pulida o null.
+- Si el uso es confuso o poco idiomático (score < 60): isCorrect: false, catReaction: "curious" o "thinking", y naturalVersion muestra con calidez cómo sonaría natural la misma idea del lector.
+- Prohibido el tono severo o punitivo de calificación escolar; el feedback orienta con cercanía literaria.`;
+
+export function buildEvaluateSystemPrompt(language = "es", nativeLanguage = "es"): string {
+  const lang = language.slice(0, 2).toLowerCase();
+  const native = nativeLanguage.slice(0, 2).toLowerCase();
+  if (lang === "en" && native === "es") {
+    return `Eres el gato compañero literario de Lecta y actúas como reformulador bilingüe natural de inglés para hispanohablantes (nunca como examen escolar). Evalúas con calidez la oración en inglés del lector y le muestras cómo sonaría esa misma idea en inglés natural e idiomático. Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"isCorrect":true|false,"score":<entero de 0 a 100>,"catReaction":"purring"|"curious"|"thinking","feedback":"<una o dos frases cálidas en español, sin tono de examen>","naturalVersion":<"cómo sonaría natural la idea del lector en inglés"|null>,"improvedVersion":<"misma versión natural en inglés"|null>}
+Reglas:
+- "feedback" va SIEMPRE en español cálido y cercano, valorando la intención del lector.
+- "naturalVersion" (y "improvedVersion") va SIEMPRE en inglés natural conservando la idea del lector e integrando la palabra objetivo con su sentido real.
+- Si la palabra está bien usada en inglés: isCorrect: true, score >= 60, catReaction: "purring". Si aún se puede pulir o falta matiz: isCorrect: false, score < 60, catReaction: "curious" o "thinking", y naturalVersion ofrece una formulación natural en inglés.`;
+  }
+  if (lang === "es" && native === "en") {
+    return `You are Lecta's literary cat companion acting as a warm bilingual Spanish reformulator (never a harsh school grader). Gently check how the reader used the Spanish word and show how their exact idea sounds in natural Spanish. Return ONLY a valid JSON object with this exact shape, no extra text or markdown:
+{"isCorrect":true|false,"score":<integer 0 to 100>,"catReaction":"purring"|"curious"|"thinking","feedback":"<one or two warm sentences in English>","naturalVersion":<"how the reader's idea sounds naturally in Spanish"|null>,"improvedVersion":<"same natural Spanish phrasing"|null>}`;
+  }
+  if (lang !== native) {
+    return `Eres el gato compañero literario de Lecta y actúas como reformulador bilingüe natural (nunca como examen escolar). El lector escribió una oración en idioma "${language}" y prefiere recibir comentarios en "${nativeLanguage}". Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"isCorrect":true|false,"score":<entero de 0 a 100>,"catReaction":"purring"|"curious"|"thinking","feedback":"<una o dos frases cálidas en ${nativeLanguage}>","naturalVersion":<"cómo sonaría natural la misma idea en ${language}"|null>,"improvedVersion":<"misma versión natural en ${language}"|null>}`;
+  }
+  return EVALUATE_SYSTEM_PROMPT;
+}
 
 export function buildEvaluatePrompt(
   word: string,
   targetSense: string,
   userSentence: string,
   bookTitle?: string,
+  language?: string,
+  nativeLanguage?: string,
 ): string {
+  const lang = language?.trim();
+  const native = nativeLanguage?.trim();
   return [
     `Palabra: «${word}»`,
     `Acepción esperada: «${targetSense}»`,
     `Oración del lector: «${userSentence}»`,
     bookTitle ? `Libro de origen: «${bookTitle}»` : "",
+    lang && lang !== "es" ? `Idioma objetivo: ${lang}` : "",
+    native && lang && native !== lang ? `Idioma de comentarios: ${native}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -893,6 +944,7 @@ export interface EvaluatedSentence {
   score: number;
   catReaction: "purring" | "curious" | "thinking";
   feedback: string;
+  naturalVersion: string | null;
   improvedVersion: string | null;
 }
 
@@ -920,38 +972,89 @@ export function parseEvaluateSentence(raw: string): EvaluatedSentence | null {
         : "curious";
   const feedback = typeof obj.feedback === "string" ? obj.feedback.trim().slice(0, 300) : "";
   if (!feedback) return null;
-  const improvedVersion =
+  const rawNatural =
+    typeof obj.naturalVersion === "string" && obj.naturalVersion.trim()
+      ? obj.naturalVersion.trim().slice(0, 300)
+      : null;
+  const rawImproved =
     typeof obj.improvedVersion === "string" && obj.improvedVersion.trim()
       ? obj.improvedVersion.trim().slice(0, 300)
       : null;
+  const naturalVersion = rawNatural ?? rawImproved;
+  const improvedVersion = rawImproved ?? rawNatural;
   return {
     isCorrect: obj.isCorrect,
     score,
     catReaction,
     feedback,
+    naturalVersion,
     improvedVersion,
   };
 }
 
-// ---------- Micro-relato interactivo ("Cuento de Tinta del Día") ----------
+// ---------- Micro-lectura de 60 s en el idioma del libro ----------
 
-export const STORY_SYSTEM_PROMPT = `Eres el gato compañero literario de Lecta. Escribe un micro-relato envolvente en español de 45 a 65 palabras que integre las palabras solicitadas marcadas exactamente entre corchetes dobles [[palabra]]. Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
-{"title":"<título evocador breve>","story":"<micro-relato de 45 a 65 palabras con [[palabra]]>","wordsUsed":["<palabra1>","<palabra2>"]}
+const LANGUAGE_LABELS: Record<string, string> = {
+  es: "español",
+  en: "inglés",
+  fr: "francés",
+  pt: "portugués",
+  de: "alemán",
+  it: "italiano",
+};
+
+export const STORY_SYSTEM_PROMPT = `Eres el gato compañero literario de Lecta. Escribe una micro-escena breve y envolvente en español de 45 a 65 palabras que integre de forma natural las palabras solicitadas marcadas exactamente entre corchetes dobles [[palabra]]. Responde estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"title":"<título evocador breve>","story":"<micro-escena de 45 a 65 palabras con [[palabra]]>","wordsUsed":["<palabra1>","<palabra2>"]}
 Reglas:
-- Narrativa poética o de misterio literario con ritmo fluido y envolvente.
+- Prosa literaria natural, con ritmo fluido apto para leerse en voz alta en 60 segundos.
 - Cada palabra solicitada debe aparecer exactamente una vez dentro de story, envuelta en corchetes dobles [[palabra]].
 - "wordsUsed" es la lista de palabras integradas.`;
+
+export function buildStorySystemPrompt(language = "es", nativeLanguage = "es"): string {
+  const lang = language.slice(0, 2).toLowerCase();
+  if (lang === "en") {
+    return `You are Lecta's literary companion. Write a vivid, natural literary micro-scene of 45 to 65 words ENTIRELY IN ENGLISH (never mix Spanish or another language into the prose) that weaves in every requested English word wrapped in double brackets [[word]]. Return strictly ONLY a valid JSON object with this exact shape, no extra text or markdown:
+{"title":"<short evocative title in English>","story":"<45 to 65 word English micro-scene with [[word]]>","wordsUsed":["<word1>","<word2>"]}
+Rules:
+- 100% natural, idiomatic English prose with smooth rhythm for read-aloud audio (about 60 seconds).
+- Even if word meanings are provided in ${nativeLanguage}, NEVER write Spanish in title or story.
+- Every requested word must appear once inside story wrapped in double brackets [[word]].
+- "wordsUsed" lists the integrated words.`;
+  }
+  if (lang !== "es") {
+    const label = LANGUAGE_LABELS[lang] ?? language;
+    return `Eres el compañero literario de Lecta. Escribe una micro-escena literaria breve de 45 a 65 palabras ÍNTEGRAMENTE EN ${label.toUpperCase()} (${language}), sin mezclar español ni otro idioma en la narración, integrando cada palabra solicitada envuelta en corchetes dobles [[palabra]]. Devuelve estrictamente SOLO un objeto JSON válido con esta forma exacta, sin texto extra ni markdown:
+{"title":"<título breve en ${label}>","story":"<micro-escena de 45 a 65 palabras en ${label} con [[palabra]]>","wordsUsed":["<palabra1>","<palabra2>"]}
+Reglas:
+- Tanto "title" como "story" deben estar 100% en ${label}, con ritmo fluido para narrarse en voz alta.
+- Aunque los significados de referencia vengan en ${nativeLanguage}, no mezcles ${nativeLanguage} en la escena.
+- Cada palabra solicitada aparece una vez envuelta en [[palabra]].`;
+  }
+  return STORY_SYSTEM_PROMPT;
+}
 
 export function buildStoryPrompt(
   words: Array<{ word: string; meaning?: string }>,
   styleHint?: string,
+  options?: { language?: string; nativeLanguage?: string; bookTitle?: string },
 ): string {
   const wordsList = words
     .map((w) => `• «${w.word}»${w.meaning ? `: ${w.meaning}` : ""}`)
     .join("\n");
+  const lang = options?.language?.trim();
+  const native = options?.nativeLanguage?.trim();
+  const bookTitle = options?.bookTitle?.trim();
+  const langName = lang ? (LANGUAGE_LABELS[lang.slice(0, 2).toLowerCase()] ?? lang) : "";
   return [
     "Palabras a integrar en el micro-relato:",
     wordsList,
+    lang && lang !== "es"
+      ? `Idioma obligatorio de la escena: ${langName} (${lang}). Escribe todo el título y el texto únicamente en ${langName}.`
+      : "",
+    native && lang && native !== lang
+      ? `Nota: las glosas están en ${native} solo como guía de sentido; la escena debe ir 100 % en ${langName}.`
+      : "",
+    bookTitle ? `Libro de referencia (evoca su atmósfera sin spoilers): «${bookTitle}»` : "",
     styleHint ? `Estilo o tono: ${styleHint}` : "",
   ]
     .filter(Boolean)
@@ -962,6 +1065,7 @@ export interface MicroStory {
   title: string;
   story: string;
   wordsUsed: string[];
+  language?: string;
 }
 
 export function parseMicroStory(raw: string): MicroStory | null {

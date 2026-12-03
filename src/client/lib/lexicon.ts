@@ -910,7 +910,7 @@ export async function answerItem(
 }
 
 export type VerifyResult =
-  | { ok: true; correct: boolean; feedback: string }
+  | { ok: true; correct: boolean; feedback: string; naturalVersion?: string | null }
   | { ok: false; error: string; planRequired?: boolean };
 
 // Corrección IA de la oración que escribe el usuario (ejercicio
@@ -937,6 +937,7 @@ export async function verifySentence(
     const data = (await response.json().catch(() => ({}))) as {
       correct?: boolean;
       feedback?: string;
+      naturalVersion?: string | null;
       error?: string;
       code?: string;
     };
@@ -944,10 +945,15 @@ export async function verifySentence(
       return { ok: false, error: "Requiere Lecta+.", planRequired: true };
     if (!response.ok)
       return { ok: false, error: data.error ?? "No se pudo revisar la oración." };
+    const naturalVersion =
+      typeof data.naturalVersion === "string" && data.naturalVersion.trim()
+        ? data.naturalVersion.trim()
+        : null;
     return {
       ok: true,
       correct: data.correct === true,
       feedback: data.feedback ?? "",
+      naturalVersion,
     };
   } catch {
     return { ok: false, error: "Sin conexión con el catálogo." };

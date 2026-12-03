@@ -122,6 +122,8 @@ vi.mock("idb", () => ({
 
 import * as idb from "../lib/idb";
 import * as game from "../lib/game";
+import * as speech from "../lib/speech";
+import * as audioReview from "../lib/audio-review";
 import { CompanionProvider } from "./CompanionProvider";
 import type { Card } from "ts-fsrs";
 import { GamePanel, formatFsrsIntervalPreview, Rating } from "./GamePanel";
@@ -281,7 +283,20 @@ describe("GamePanel", () => {
     expect(host.textContent).not.toContain("🏆");
   });
 
-  it("renderiza el Taller con el Gato IA y permite evaluar una frase", async () => {
+  it("renderiza el Taller con el Gato IA, muestra naturalVersion con audio y sin nota escolar / 100", async () => {
+    const speakSpy = vi.spyOn(speech, "speakWord").mockResolvedValue(undefined);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          isCorrect: true,
+          score: 88,
+          catReaction: "purring",
+          feedback: "Se entiende genial; así suena todavía más natural.",
+          naturalVersion: "We lingered by the old lantern until dusk.",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
     act(() =>
       root.render(
         h(CompanionProvider, {
@@ -290,8 +305,10 @@ describe("GamePanel", () => {
             mode: "ai_workshop",
             words: [
               {
-                word: "relicario",
-                meaning: "Lugar sagrado o estuche donde se guardan reliquias",
+                key: "en:linger",
+                word: "linger",
+                language: "en",
+                meaning: "quedarse más tiempo",
               },
             ],
           }),
@@ -302,35 +319,41 @@ describe("GamePanel", () => {
 
     expect(host.querySelector(".game-ai-workshop")).toBeTruthy();
     expect(host.textContent).toContain("El Reto del Escritor");
-    expect(host.textContent).toContain("Cuento de Tinta");
-    expect(host.textContent).toContain("relicario");
+    expect(host.textContent).toContain("Micro-lectura de 60 s");
+    expect(host.textContent).toContain("linger");
 
-    // Escribir una oración
     const textarea = host.querySelector("textarea")!;
-    expect(textarea).toBeTruthy();
     const nativeSetter = Object.getOwnPropertyDescriptor(
       window.HTMLTextAreaElement.prototype,
       "value",
     )?.set;
     act(() => {
-      nativeSetter?.call(
-        textarea,
-        "Guardó la carta en el viejo relicario de plata.",
-      );
+      nativeSetter?.call(textarea, "We linger by the old lantern until dusk.");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await flush();
 
-    const reviewBtn = button("Revisar con el Gato")!;
-    expect(reviewBtn).toBeTruthy();
-    click(reviewBtn);
+    click(button("Revisar con el Gato")!);
     await flush();
     await flush();
 
-    // Se evalúa y muestra la puntuación y retroalimentación
     expect(host.querySelector(".ai-result-panel")).toBeTruthy();
-    expect(host.textContent).toContain("/ 100");
-    expect(host.textContent).toContain("relicario");
+    expect(host.textContent).not.toContain("/ 100");
+    expect(host.textContent).toContain("Así sonaría natural:");
+    expect(host.textContent).toContain("We lingered by the old lantern until dusk.");
+
+    const listenBtn = button("Escuchar")!;
+    expect(listenBtn).toBeTruthy();
+    click(listenBtn);
+    await flush();
+    expect(speakSpy).toHaveBeenCalledWith(
+      "We lingered by the old lantern until dusk.",
+      "en",
+      0.92,
+    );
+
+    fetchSpy.mockRestore();
+    speakSpy.mockRestore();
   });
 
   it("con 402 de Lecta+ no pinta «Modo sin conexión» junto a la PlanNote", async () => {
@@ -364,7 +387,13 @@ describe("GamePanel", () => {
     fetchSpy.mockRestore();
   });
 
-  it("permite tejer un Cuento de Tinta con las palabras del cuaderno", async () => {
+  it("Micro-lectura de 60 s: revela glosa al tocar [[palabra]], narra con un solo motor y salda la tanda", async () => {
+    const sceneSpy = vi
+      .spyOn(audioReview, "speakSceneWithSingleEngine")
+      .mockResolvedValue(undefined);
+    const settledKeys: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+
     act(() =>
       root.render(
         h(CompanionProvider, {
@@ -372,32 +401,62 @@ describe("GamePanel", () => {
           children: h(GamePanel, {
             mode: "ai_workshop",
             words: [
-              { word: "sombra" },
-              { word: "antiguo" },
+              {
+                key: "en:lantern",
+                word: "lantern",
+                meaning: "farol o linterna",
+                context: "She raised the lantern against the mist.",
+                bookTitle: "Treasure Island",
+              },
+              {
+                key: "en:harbor",
+                word: "harbor",
+                meaning: "puerto seguro",
+                context: "They reached the quiet harbor before dawn.",
+                bookTitle: "Treasure Island",
+              },
             ],
+            onChallengeComplete: (key) => settledKeys.push(key),
           }),
         }),
       ),
     );
     await flush();
 
-    // Cambiar a la pestaña de cuento
-    const storyTab = button("Cuento de Tinta")!;
+    const storyTab = button("Micro-lectura de 60 s")!;
     expect(storyTab).toBeTruthy();
     click(storyTab);
     await flush();
 
-    expect(host.textContent).toContain("Palabras del Herbario que se integrarán en el cuento");
-    expect(host.textContent).toContain("«sombra»");
-    expect(host.textContent).toContain("«antiguo»");
+    expect(host.textContent).toContain("«lantern»");
+    expect(host.textContent).toContain("«harbor»");
 
-    const weaveBtn = button("Tejer Cuento con el Gato")!;
-    expect(weaveBtn).toBeTruthy();
-    click(weaveBtn);
+    click(button("Crear micro-lectura")!);
+    await flush();
     await flush();
 
     expect(host.querySelector(".ai-story-card")).toBeTruthy();
-    expect(host.querySelector(".ai-story-highlight")).toBeTruthy();
+    const highlights = [...host.querySelectorAll<HTMLButtonElement>(".ai-story-highlight")];
+    expect(highlights.length).toBeGreaterThanOrEqual(2);
+
+    // Tocar [[lantern]] revela su glosa al instante
+    click(highlights[0]!);
+    await flush();
+    expect(host.textContent).toContain("farol o linterna");
+
+    // Botón 1-toque «Escuchar escena» usa un único motor en inglés
+    click(button("Escuchar escena")!);
+    await flush();
+    expect(sceneSpy).toHaveBeenCalledWith(expect.stringContaining("[[lantern]]"), "en", 0.92);
+
+    // Botón «Saldar estas palabras» acredita la tanda sin flashcards
+    click(button("Saldar estas palabras")!);
+    await flush();
+    expect(settledKeys).toEqual(["en:lantern", "en:harbor"]);
+    expect(host.textContent).toContain("Palabras saldadas");
+
+    sceneSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 
   it("renderiza el botón de consolidación post-capítulo y responde al toque", async () => {
