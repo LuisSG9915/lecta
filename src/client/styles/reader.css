@@ -6535,8 +6535,119 @@ b.lecta-anchor {
 }
 
 .book-content .paragraph-translation[data-state="loading"],
-.book-content .paragraph-translation[data-state="plan"] {
+.book-content .paragraph-translation[data-state="plan"],
+.book-content .paragraph-translation[data-state="glosses"] {
   font-style: normal;
+}
+
+/* Paso 1 del andamiaje bilingüe (0 IA): cápsula compacta con 2–4 glosas locales
+   y escalado opcional a traducción completa. Hereda tokens de tema (claro,
+   sepia, noche, OLED) sin literales hex. */
+.book-content .paragraph-translation[data-state="glosses"] {
+  padding: 0.55rem 0.75rem;
+  border-block: 1px solid var(--border-priming);
+  border-inline-end: 1px solid var(--border-priming);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  background: var(--surface-priming);
+  color: var(--ink);
+  font-family: var(--font-ui, sans-serif);
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+.book-content .paragraph-translation__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.book-content .paragraph-translation__eyebrow {
+  font-size: 0.74em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.book-content .paragraph-translation__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  margin: -0.5rem -0.45rem -0.5rem 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-ui, sans-serif);
+  font-size: 1.25em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.book-content .paragraph-translation__close:hover,
+.book-content .paragraph-translation__close:focus-visible {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.book-content .paragraph-translation__glosses {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.book-content .paragraph-translation__gloss-item {
+  display: block;
+  color: var(--ink);
+}
+
+.book-content .paragraph-translation__gloss-term {
+  color: var(--accent-primary, var(--vermilion));
+  font-weight: 600;
+}
+
+.book-content .paragraph-translation__gloss-sep {
+  color: var(--ink-soft);
+}
+
+.book-content .paragraph-translation__gloss-def {
+  color: var(--ink);
+}
+
+.book-content .paragraph-translation__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 0.45rem;
+}
+
+.book-content .paragraph-translation__escalate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--accent-primary, var(--vermilion)) 35%, transparent);
+  border-radius: var(--r-pill);
+  background: var(--paper-raised);
+  color: var(--accent-primary, var(--vermilion));
+  font-family: var(--font-ui, sans-serif);
+  font-size: 0.82em;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.book-content .paragraph-translation__escalate-btn:hover,
+.book-content .paragraph-translation__escalate-btn:focus-visible {
+  background: color-mix(in srgb, var(--accent-primary, var(--vermilion)) 12%, var(--paper-raised));
+  border-color: var(--accent-primary, var(--vermilion));
 }
 
 .book-content .paragraph-translation .plan-note {
@@ -6544,8 +6655,8 @@ b.lecta-anchor {
   margin: 0;
 }
 
-/* Control «ES» al final del párrafo: sin nodos de texto (el rótulo es CSS),
-   así el texto del párrafo no cambia. */
+/* Control «ES»/«EN» al final del párrafo: sin nodos de texto (el rótulo es CSS
+   vía data-target-lang), así el texto del párrafo no cambia. */
 .book-content .paragraph-translate-btn {
   position: relative;
   display: inline-block;
@@ -6569,6 +6680,10 @@ b.lecta-anchor {
 
 .book-content .paragraph-translate-btn::before {
   content: "ES";
+}
+
+.book-content .paragraph-translate-btn[data-target-lang]::before {
+  content: attr(data-target-lang);
 }
 
 /* Zona táctil de 44 × 44 px: hacia el margen en ancho (no tapa la última

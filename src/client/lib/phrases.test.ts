@@ -1,13 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildPhraseIndex,
   lemmaOfFromEntries,
   matchPhrase,
   detectMultiwordPhrases,
+  detectForeignIdioms,
   matchForeignIdiom,
   selectOptimalScaffoldingTier,
   updateBilingualAutonomyProfile,
   calculateLexicalFrictionDensity,
+  BILINGUAL_AUTONOMY_LOG_KEY,
+  getBilingualAutonomySummary,
+  loadBilingualAutonomyStore,
+  loadBilingualScaffoldingProfile,
+  recordParagraphScaffoldingOutcome,
+  resetBilingualAutonomyStore,
+  summarizeBilingualAutonomy,
   type BilingualScaffoldingProfile,
 } from "./phrases";
 
@@ -300,6 +308,82 @@ describe("calculateLexicalFrictionDensity", () => {
     // Cláusula larga (38 palabras): (38-18)/20 * 0.15 = 0.15
     const d2 = calculateLexicalFrictionDensity([0], 0, 38);
     expect(d2).toBeCloseTo(0.65, 3);
+  });
+});
+
+describe("detectForeignIdioms y señal real de autonomía (Paso 1 vs Paso 2)", () => {
+  beforeEach(() => {
+    resetBilingualAutonomyStore();
+    if (typeof localStorage !== "undefined") {
+      localStorage.clear();
+    }
+  });
+
+  it("detectForeignIdioms normaliza códigos de idioma y adapta la glosa al idioma nativo", () => {
+    const enToEs = detectForeignIdioms("Peace was at stake in the long run.", "en-US", "es-MX");
+    expect(enToEs.map((h) => h.normalizedId)).toEqual(["at stake", "in the long run"]);
+    expect(enToEs[0].gloss).toBe("en juego / en riesgo");
+
+    const esToEn = detectForeignIdioms("A duras penas lograron escapar.", "es-ES", "en-GB");
+    expect(esToEn).toHaveLength(1);
+    expect(esToEn[0].gloss).toBe("barely / with difficulty");
+  });
+
+  it("registra párrafos resueltos en Paso 1 y reclasifica al escalar a Paso 2 sin doble conteo", () => {
+    // 2 párrafos resueltos en Paso 1
+    recordParagraphScaffoldingOutcome("en", "step1");
+    recordParagraphScaffoldingOutcome("en", "step1");
+    // Un 3.º abre Paso 1 y luego escala a Paso 2
+    recordParagraphScaffoldingOutcome("en", "step1");
+    const afterEscalate = recordParagraphScaffoldingOutcome("en", "step2", { fromStep1: true });
+
+    expect(afterEscalate).toEqual({
+      language: "en",
+      resolvedStep1: 2,
+      escalatedStep2: 1,
+      totalAssisted: 3,
+      step1ResolutionRate: 0.6667,
+    });
+
+    // Otro idioma con salto directo a Paso 2 (sin glosas locales)
+    recordParagraphScaffoldingOutcome("fr-FR", "step2", { fromStep1: false });
+    const frSummary = getBilingualAutonomySummary("fr");
+    expect(frSummary).toEqual({
+      language: "fr",
+      resolvedStep1: 0,
+      escalatedStep2: 1,
+      totalAssisted: 1,
+      step1ResolutionRate: 0,
+    });
+
+    // Resumen global agregado
+    const globalSummary = getBilingualAutonomySummary();
+    expect(globalSummary).toEqual({
+      language: "all",
+      resolvedStep1: 2,
+      escalatedStep2: 2,
+      totalAssisted: 4,
+      step1ResolutionRate: 0.5,
+    });
+
+    // También actualiza el sesgo en el perfil bilingüe
+    const profile = loadBilingualScaffoldingProfile();
+    expect(profile.autonomyBiasByLang.fr).toBeGreaterThan(0);
+  });
+
+  it("summarizeBilingualAutonomy es puro y tolera almacenamiento vacío o corrupto", () => {
+    expect(summarizeBilingualAutonomy({ byLang: {} }, "en")).toEqual({
+      language: "en",
+      resolvedStep1: 0,
+      escalatedStep2: 0,
+      totalAssisted: 0,
+      step1ResolutionRate: 1,
+    });
+
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(BILINGUAL_AUTONOMY_LOG_KEY, "{json-roto");
+    }
+    expect(loadBilingualAutonomyStore()).toEqual({ byLang: {} });
   });
 });
 

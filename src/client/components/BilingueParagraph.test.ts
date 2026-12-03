@@ -242,6 +242,41 @@ describe("BilingueParagraph", () => {
       expect(host.querySelector(".lecta-bilingue__toolbar")).toBeNull();
       expect(host.textContent).toBe("Completely raw text without scaffolding.");
     });
+
+    it("funciona en cualquier par L2 (fr→es, es→en), autodetecta locuciones offline y traduce bajo demanda", async () => {
+      const fetchMock = vi.fn().mockResolvedValue("Por más que lo intentaba, seguía adelante.");
+
+      await act(async () => {
+        root.render(
+          h(BilingueParagraph, {
+            originalText: "Il avait beau essayer, il continuait.",
+            bookLanguage: "fr",
+            nativeLanguage: "es",
+            fetchParagraphTranslation: fetchMock,
+          }),
+        );
+      });
+
+      // Autodetección offline de locución francesa en Paso 1
+      expect(host.querySelector(".lecta-bilingue__gloss-chip")?.textContent).toContain(
+        "avait beau: por más que / aunque",
+      );
+
+      // Botón «Traducir párrafo completo» bajo demanda
+      const escalateBtn = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".lecta-bilingue__step-btn"),
+      ).find((b) => b.textContent === "Traducir párrafo completo");
+      expect(escalateBtn).toBeTruthy();
+
+      await act(async () => {
+        escalateBtn?.click();
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith("Il avait beau essayer, il continuait.");
+      expect(host.querySelector(".lecta-bilingue__translation")?.textContent).toContain(
+        "Por más que lo intentaba, seguía adelante.",
+      );
+    });
   });
 });
 

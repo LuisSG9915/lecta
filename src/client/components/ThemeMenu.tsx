@@ -8,6 +8,7 @@ import {
   THEME_CHOICES,
   THEME_SWATCHES,
   READER_FONTS,
+  loadNativeLanguage,
   type ReaderFont,
   type ReaderLineHeight,
   type ReaderMargins,
@@ -16,6 +17,11 @@ import {
   type TextSpacingPreset,
   type ThemeChoice,
 } from "../lib/settings";
+import {
+  isL2LanguagePair,
+  languageDisplayName,
+  normalizeLangCode,
+} from "../lib/paragraph-translation";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { Toggle } from "./Toggle";
 import Icon from "./Icon";
@@ -34,8 +40,10 @@ export interface ThemeMenuProps {
   onToggleFocusRuler?: (val: boolean) => void;
   onToggleParagraphFocus?: (val: boolean) => void;
   onToggleBilingualScaffolding?: (val: boolean) => void;
-  /** Idioma del libro abierto: la traducción por párrafo es solo inglés → español. */
+  /** Idioma del libro abierto: se ofrece ayuda bilingüe cuando difiere del idioma nativo. */
   bookLanguage?: string;
+  /** Idioma nativo del lector (opcional; si se omite se lee de loadNativeLanguage()). */
+  nativeLanguage?: string;
 }
 
 // Las ids salen de READER_FONTS: antes iban escritas a mano con otros nombres
@@ -66,10 +74,15 @@ export function ThemeMenu({
   onToggleParagraphFocus,
   onToggleBilingualScaffolding,
   bookLanguage,
+  nativeLanguage,
 }: ThemeMenuProps) {
   // Ancho de página (55–75ch) solo cambia algo si la pantalla es más ancha
   // que la medida: en un móvil de 360 px los tres botones daban lo mismo.
   const pageWidthMatters = useMediaQuery("(min-width: 40rem)");
+  const resolvedNative = normalizeLangCode(nativeLanguage ?? loadNativeLanguage(), "es");
+  const nativeBadge = resolvedNative.toUpperCase();
+  const nativeLangName = languageDisplayName(resolvedNative);
+  const showParagraphScaffolding = !bookLanguage || isL2LanguagePair(bookLanguage, resolvedNative);
   // Variante simple sin settings (retrocompatibilidad para Account.tsx o cabecera simple)
   if (!settings) {
     if (variant === "swatches") {
@@ -445,12 +458,12 @@ export function ThemeMenu({
         />
       </div>
 
-      {!bookLanguage || bookLanguage === "en" ? (
+      {showParagraphScaffolding ? (
         <div className="theme-row theme-row-toggle">
           <div className="theme-toggle-text">
-            <span className="theme-label">Traducción al español por párrafo</span>
+            <span className="theme-label">Traducción al {nativeLangName} por párrafo</span>
             <span className="theme-toggle-hint">
-              En libros en inglés, toca «ES» al final de un párrafo para ver su traducción debajo
+              En libros en otro idioma, toca «{nativeBadge}» al final de un párrafo para ver pistas breves y su traducción debajo
             </span>
           </div>
           <Toggle
@@ -464,7 +477,7 @@ export function ThemeMenu({
                 bilingualScaffoldingMode: next ? "auto" : "off",
               });
             }}
-            ariaLabel="Traducción al español por párrafo"
+            ariaLabel={`Traducción al ${nativeLangName} por párrafo`}
           />
         </div>
       ) : null}

@@ -195,6 +195,23 @@ export const DEFAULT_BILINGUAL_PROFILE: BilingualScaffoldingProfile = {
 };
 
 /**
+ * Detecta locuciones y phrasal verbs extranjeros en un texto (0 IA, offline),
+ * adaptando automáticamente el idioma de glosa según el idioma nativo del lector.
+ */
+export function detectForeignIdioms(
+  text: string,
+  lang = "en",
+  nativeLang = "es",
+  idioms = CORE_FOREIGN_IDIOMS,
+): DetectedMultiwordPhrase[] {
+  const bookKey = lang.trim().slice(0, 2).toLowerCase() || "en";
+  const targetGlossLang: "es" | "en" = nativeLang.trim().toLowerCase().startsWith("en")
+    ? "en"
+    : "es";
+  return detectMultiwordPhrases(text, bookKey, targetGlossLang, idioms);
+}
+
+/**
  * Busca si una palabra tocada dentro de una oración forma parte de una locución o phrasal verb.
  */
 export function matchForeignIdiom(
@@ -357,6 +374,192 @@ export function setBilingualMode(
 ): void {
   const p = loadBilingualScaffoldingProfile();
   saveBilingualScaffoldingProfile({ ...p, mode });
+}
+
+// ---------------------------------------------------------------------------
+// Señal real de autonomía lectora (Paso 1 glosas locales vs Paso 2 traducción)
+// ---------------------------------------------------------------------------
+
+export const BILINGUAL_AUTONOMY_LOG_KEY = "lecta:bilingual_autonomy_stats:v1";
+
+export interface BilingualLanguageAutonomyCounts {
+  /** Párrafos resueltos con glosa local (Paso 1, 0 IA) sin pedir traducción completa */
+  resolvedStep1: number;
+  /** Párrafos que escalaron a traducción completa (Paso 2) */
+  escalatedStep2: number;
+  /** Marca temporal de última actualización (epoch ms) */
+  updatedAt: number;
+}
+
+export interface BilingualAutonomyStore {
+  byLang: Record<string, BilingualLanguageAutonomyCounts>;
+}
+
+export interface BilingualAutonomySummary {
+  /** Idioma consultado ("all" para el resumen global de todos los idiomas) */
+  language: string;
+  /** Párrafos resueltos solo con glosas locales (Paso 1) */
+  resolvedStep1: number;
+  /** Párrafos que escalaron a traducción completa (Paso 2) */
+  escalatedStep2: number;
+  /** Total de párrafos asistidos */
+  totalAssisted: number;
+  /** Proporción resuelta sin traducción completa (0–1; 1 si totalAssisted === 0) */
+  step1ResolutionRate: number;
+}
+
+function normalizeAutonomyLang(lang?: string): string {
+  const code = (lang ?? "").trim().toLowerCase().slice(0, 2);
+  return /^[a-z]{2}$/.test(code) ? code : "en";
+}
+
+function emptyAutonomyStore(): BilingualAutonomyStore {
+  return { byLang: {} };
+}
+
+export function loadBilingualAutonomyStore(): BilingualAutonomyStore {
+  try {
+    if (typeof localStorage === "undefined") return emptyAutonomyStore();
+    const raw = localStorage.getItem(BILINGUAL_AUTONOMY_LOG_KEY);
+    if (!raw) return emptyAutonomyStore();
+    const parsed = JSON.parse(raw) as Partial<BilingualAutonomyStore>;
+    if (!parsed || typeof parsed.byLang !== "object" || parsed.byLang === null) {
+      return emptyAutonomyStore();
+    }
+    const clean: Record<string, BilingualLanguageAutonomyCounts> = {};
+    for (const [key, entry] of Object.entries(parsed.byLang)) {
+      if (!entry || typeof entry !== "object") continue;
+      const langKey = normalizeAutonomyLang(key);
+      const resolvedStep1 =
+        typeof entry.resolvedStep1 === "number" && Number.isFinite(entry.resolvedStep1) && entry.resolvedStep1 >= 0
+          ? Math.floor(entry.resolvedStep1)
+          : 0;
+      const escalatedStep2 =
+        typeof entry.escalatedStep2 === "number" && Number.isFinite(entry.escalatedStep2) && entry.escalatedStep2 >= 0
+          ? Math.floor(entry.escalatedStep2)
+          : 0;
+      const updatedAt =
+        typeof entry.updatedAt === "number" && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0;
+      clean[langKey] = { resolvedStep1, escalatedStep2, updatedAt };
+    }
+    return { byLang: clean };
+  } catch {
+    return emptyAutonomyStore();
+  }
+}
+
+export function saveBilingualAutonomyStore(store: BilingualAutonomyStore): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(BILINGUAL_AUTONOMY_LOG_KEY, JSON.stringify(store));
+    }
+  } catch {
+    // ignorar quota error o entorno sin almacenamiento
+  }
+}
+
+export function resetBilingualAutonomyStore(): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(BILINGUAL_AUTONOMY_LOG_KEY);
+    }
+  } catch {
+    // ignorar en entornos restringidos
+  }
+}
+
+/**
+ * Resumen puro de autonomía bilingüe (Paso 1 vs Paso 2) listo para diagnóstico
+ * o pantallas de progreso, sin exponer jerga técnica.
+ */
+export function summarizeBilingualAutonomy(
+  store: BilingualAutonomyStore,
+  lang?: string,
+): BilingualAutonomySummary {
+  if (lang) {
+    const langKey = normalizeAutonomyLang(lang);
+    const counts = store.byLang[langKey];
+    const resolvedStep1 = counts?.resolvedStep1 ?? 0;
+    const escalatedStep2 = counts?.escalatedStep2 ?? 0;
+    const totalAssisted = resolvedStep1 + escalatedStep2;
+    return {
+      language: langKey,
+      resolvedStep1,
+      escalatedStep2,
+      totalAssisted,
+      step1ResolutionRate: totalAssisted > 0 ? Number((resolvedStep1 / totalAssisted).toFixed(4)) : 1,
+    };
+  }
+
+  let resolvedStep1 = 0;
+  let escalatedStep2 = 0;
+  for (const counts of Object.values(store.byLang)) {
+    resolvedStep1 += counts.resolvedStep1;
+    escalatedStep2 += counts.escalatedStep2;
+  }
+  const totalAssisted = resolvedStep1 + escalatedStep2;
+  return {
+    language: "all",
+    resolvedStep1,
+    escalatedStep2,
+    totalAssisted,
+    step1ResolutionRate: totalAssisted > 0 ? Number((resolvedStep1 / totalAssisted).toFixed(4)) : 1,
+  };
+}
+
+/**
+ * Registra el desenlace real de un párrafo asistido:
+ * - "step1": se resolvió con glosas locales (0 IA).
+ * - "step2": escaló a traducción completa. Si `fromStep1` es true, reclasifica
+ *   el paso 1 previo del mismo párrafo para no contarlo dos veces.
+ */
+export function recordParagraphScaffoldingOutcome(
+  lang: string,
+  step: "step1" | "step2",
+  options?: { fromStep1?: boolean; now?: number },
+): BilingualAutonomySummary {
+  const langKey = normalizeAutonomyLang(lang);
+  const store = loadBilingualAutonomyStore();
+  const prev = store.byLang[langKey] ?? { resolvedStep1: 0, escalatedStep2: 0, updatedAt: 0 };
+
+  let resolvedStep1 = prev.resolvedStep1;
+  let escalatedStep2 = prev.escalatedStep2;
+
+  if (step === "step1") {
+    resolvedStep1 += 1;
+  } else {
+    if (options?.fromStep1 && resolvedStep1 > 0) {
+      resolvedStep1 -= 1;
+    }
+    escalatedStep2 += 1;
+  }
+
+  const nextStore: BilingualAutonomyStore = {
+    byLang: {
+      ...store.byLang,
+      [langKey]: {
+        resolvedStep1,
+        escalatedStep2,
+        updatedAt: options?.now ?? Date.now(),
+      },
+    },
+  };
+  saveBilingualAutonomyStore(nextStore);
+
+  // Sincroniza también el sesgo de autonomía del perfil bilingüe.
+  const profile = loadBilingualScaffoldingProfile();
+  const nextProfile = updateBilingualAutonomyProfile(
+    profile,
+    langKey,
+    step === "step2" ? "escalated" : "read-autonomously",
+  );
+  saveBilingualScaffoldingProfile(nextProfile);
+
+  return summarizeBilingualAutonomy(nextStore, langKey);
+}
+
+export function getBilingualAutonomySummary(lang?: string): BilingualAutonomySummary {
+  return summarizeBilingualAutonomy(loadBilingualAutonomyStore(), lang);
 }
 
 export interface PhraseEntry {

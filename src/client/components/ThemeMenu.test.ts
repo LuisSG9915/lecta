@@ -39,15 +39,58 @@ describe("ThemeMenu", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("la traducción por párrafo solo se ofrece en libros en inglés", () => {
+  it("la traducción por párrafo se ofrece en cualquier libro L2 (language !== nativeLanguage) y adapta el rótulo", () => {
     act(() => {
-      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn(), bookLanguage: "es" }));
+      root.render(
+        h(ThemeMenu, {
+          settings: READER_DEFAULTS,
+          onUpdateSettings: vi.fn(),
+          bookLanguage: "es",
+          nativeLanguage: "es",
+        }),
+      );
     });
     expect(host.textContent).not.toContain("Traducción al español por párrafo");
+
     act(() => {
-      root.render(h(ThemeMenu, { settings: READER_DEFAULTS, onUpdateSettings: vi.fn(), bookLanguage: "en" }));
+      root.render(
+        h(ThemeMenu, {
+          settings: READER_DEFAULTS,
+          onUpdateSettings: vi.fn(),
+          bookLanguage: "fr-FR",
+          nativeLanguage: "es",
+        }),
+      );
     });
     expect(host.textContent).toContain("Traducción al español por párrafo");
+    expect(host.textContent).toContain("«ES»");
+
+    // Libro en español para lector nativo inglés: se muestra con rótulo EN
+    act(() => {
+      root.render(
+        h(ThemeMenu, {
+          settings: READER_DEFAULTS,
+          onUpdateSettings: vi.fn(),
+          bookLanguage: "es",
+          nativeLanguage: "en-US",
+        }),
+      );
+    });
+    expect(host.textContent).toContain("Traducción al inglés por párrafo");
+    expect(host.textContent).toContain("«EN»");
+
+    // Libro en inglés para lector nativo inglés: se oculta
+    act(() => {
+      root.render(
+        h(ThemeMenu, {
+          settings: READER_DEFAULTS,
+          onUpdateSettings: vi.fn(),
+          bookLanguage: "en-GB",
+          nativeLanguage: "en",
+        }),
+      );
+    });
+    expect(host.textContent).not.toContain("Traducción al inglés por párrafo");
   });
 
   it("el modo bilingüe heredado «auto» no muestra encendido un interruptor que el lector ignora", () => {
@@ -127,7 +170,7 @@ describe("ThemeMenu", () => {
     expect(host.textContent).toContain("Separa el texto en pausas naturales para facilitar la comprensión");
 
     expect(host.textContent).toContain("Traducción al español por párrafo");
-    expect(host.textContent).toContain("toca «ES» al final de un párrafo para ver su traducción debajo");
+    expect(host.textContent).toContain("toca «ES» al final de un párrafo para ver pistas breves y su traducción debajo");
 
     expect(host.textContent).toContain("Sugerir palabras del capítulo");
     expect(host.textContent).toContain("Muestra un resumen de vocabulario clave al comenzar un nuevo capítulo");

@@ -28,5 +28,24 @@ describe("áreas táctiles del lector", () => {
     expect(rule).not.toMatch(/inset-block:|inset-block-end|inset:/);
     expect(rule).toMatch(/inset-inline-start: -0\.15em/);
     expect(css).toMatch(/\.book-content \.paragraph-translate-btn \{[^}]*position: relative/);
+    expect(css).toMatch(
+      /\.book-content \.paragraph-translate-btn\[data-target-lang\]::before \{[^}]*content: attr\(data-target-lang\)/,
+    );
+  });
+
+  it("los botones de la cápsula de glosas locales (escalar y cerrar) alcanzan ≥ 44 px", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/client/styles/reader.css"), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
+    const escalate =
+      /\.book-content \.paragraph-translation__escalate-btn \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(escalate).toMatch(/min-block-size: 44px/);
+    expect(escalate).toMatch(/min-inline-size: 44px/);
+
+    const close =
+      /\.book-content \.paragraph-translation__close \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(close).toMatch(/min-block-size: 44px/);
+    expect(close).toMatch(/min-inline-size: 44px/);
   });
 });

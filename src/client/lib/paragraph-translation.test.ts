@@ -6,18 +6,32 @@ vi.mock("./translate", () => ({
   translateParagraphResult: (...args: unknown[]) => translateParagraphResult(...args),
 }));
 
+const getCachedLexiconMock = vi.fn<(lang: unknown, form: unknown) => Promise<unknown>>(
+  async () => null,
+);
+vi.mock("./idb", () => ({
+  getCachedLexicon: (...args: unknown[]) => getCachedLexiconMock(args[0], args[1]),
+}));
+
 import {
   addTranslateControls,
+  extractParagraphLocalGlosses,
+  fillGlossSlot,
   fillPlanNote,
   fillTranslationSlot,
+  formatCompactGloss,
   hideTranslation,
   isInsideTranslationUi,
+  isL2LanguagePair,
+  languageDisplayName,
+  normalizeLangCode,
   paragraphSourceText,
   removeParagraphTranslationUi,
   resetParagraphTranslationCacheForTests,
   showTranslationSlot,
   translateParagraphCached,
 } from "./paragraph-translation";
+import { clearLexiconMemoryCache, primeLexiconMemoryCache } from "./lexicon";
 import { collectTextPieces } from "./ttsSentences";
 import { markWords } from "./marks";
 import { findPassageRange } from "./passage-marks";
@@ -41,7 +55,10 @@ function withTranslation(root: HTMLElement): HTMLElement {
 
 beforeEach(() => {
   resetParagraphTranslationCacheForTests();
+  clearLexiconMemoryCache();
   translateParagraphResult.mockReset();
+  getCachedLexiconMock.mockReset();
+  getCachedLexiconMock.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -168,5 +185,190 @@ describe("translateParagraphCached", () => {
     await expect(translateParagraphCached(P2, "en", "es")).resolves.toEqual({ ok: false, reason: "plan" });
     await translateParagraphCached(P2, "en", "es");
     expect(translateParagraphResult).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("generalización L2 (language !== nativeLanguage) y rótulo dinámico", () => {
+  it("normaliza códigos de 2 letras y distingue L2 vs nativo", () => {
+    expect(normalizeLangCode("en-US")).toBe("en");
+    expect(normalizeLangCode("FR")).toBe("fr");
+    expect(normalizeLangCode("", "es")).toBe("es");
+
+    expect(isL2LanguagePair("en-US", "es-MX")).toBe(true);
+    expect(isL2LanguagePair("fr", "es")).toBe(true);
+    expect(isL2LanguagePair("es", "en")).toBe(true);
+    expect(isL2LanguagePair("es-AR", "es")).toBe(false);
+    expect(isL2LanguagePair("en-GB", "en")).toBe(false);
+    expect(isL2LanguagePair("", "es")).toBe(false);
+
+    expect(languageDisplayName("es")).toBe("español");
+    expect(languageDisplayName("en")).toBe("inglés");
+    expect(languageDisplayName("fr")).toBe("francés");
+  });
+
+  it("refleja nativeLanguage.toUpperCase() en data-target-lang sin alterar textContent", () => {
+    const root = chapter();
+    expect(addTranslateControls(root, "en-US")).toBe(2);
+    const btn = root.querySelector<HTMLButtonElement>(".paragraph-translate-btn");
+    expect(btn?.dataset.targetLang).toBe("EN");
+    expect(btn?.getAttribute("aria-label")).toBe("Traducir este párrafo al inglés");
+    expect(root.querySelector("p")?.textContent).toBe(P1);
+
+    // Si cambia el idioma nativo, actualiza la etiqueta sin duplicar botones.
+    expect(addTranslateControls(root, "fr")).toBe(0);
+    expect(root.querySelectorAll("p .paragraph-translate-btn")).toHaveLength(2);
+    expect(btn?.dataset.targetLang).toBe("FR");
+  });
+});
+
+describe("Paso 1: extracción de glosas locales (0 IA) y cápsula sobria", () => {
+  it("extrae locuciones offline + diccionario en memoria/IDB, excluye stopwords y palabras comunes, tope 4", async () => {
+    primeLexiconMemoryCache({
+      "en:ephemeral": [
+        {
+          entryId: "1",
+          lemma: "ephemeral",
+          pos: "adjetivo",
+          freqRank: 9000,
+          zipf: 3.1,
+          senses: [{ definition: "Que dura muy poco tiempo; fugaz.", example: null, senseOrder: 1 }],
+        },
+      ],
+      "en:people": [
+        {
+          entryId: "2",
+          lemma: "people",
+          pos: "sustantivo",
+          freqRank: 120,
+          zipf: 5.9,
+          senses: [{ definition: "Personas o gente.", example: null, senseOrder: 1 }],
+        },
+      ],
+      "en:melancholy": [
+        {
+          entryId: "3",
+          lemma: "melancholy",
+          pos: "sustantivo",
+          freqRank: 7500,
+          zipf: 3.5,
+          senses: [{ definition: "Tristeza vaga y sosegada.", example: null, senseOrder: 1 }],
+        },
+      ],
+    });
+
+    getCachedLexiconMock.mockImplementation(async (_lang: unknown, form: unknown) => {
+      if (form === "tempest") {
+        return [
+          {
+            entryId: "4",
+            lemma: "tempest",
+            pos: "sustantivo",
+            freqRank: 8200,
+            zipf: 3.3,
+            senses: [{ definition: "Tormenta violenta en el mar.", example: null, senseOrder: 1 }],
+          },
+        ];
+      }
+      if (form === "harbor") {
+        return [
+          {
+            entryId: "5",
+            lemma: "harbor",
+            pos: "sustantivo",
+            freqRank: 5200,
+            zipf: 4.1,
+            senses: [{ definition: "Puerto seguro para barcos.", example: null, senseOrder: 1 }],
+          },
+        ];
+      }
+      return null;
+    });
+
+    const text =
+      "The people took it for granted that ephemeral melancholy and tempest would fade in the harbor.";
+    const glosses = await extractParagraphLocalGlosses(text, "en", "es");
+
+    // 4 como máximo, sin "people" (zipf 5.9), sin stopwords, ordenados por aparición
+    expect(glosses).toHaveLength(4);
+    expect(glosses.map((g) => g.surface)).toEqual([
+      "took it for granted",
+      "ephemeral",
+      "melancholy",
+      "tempest",
+    ]);
+    expect(glosses[0]).toMatchObject({ kind: "idiom", gloss: "dar por sentado" });
+    expect(glosses[1]).toMatchObject({ kind: "word", gloss: "Que dura muy poco tiempo" });
+    expect(translateParagraphResult).not.toHaveBeenCalled();
+  });
+
+  it("funciona en francés y español como L2 y devuelve [] cuando no hay glosas locales", async () => {
+    const frGlosses = await extractParagraphLocalGlosses(
+      "Il avait beau chercher une issue dans le silence.",
+      "fr",
+      "es",
+    );
+    expect(frGlosses).toHaveLength(1);
+    expect(frGlosses[0]).toMatchObject({ surface: "avait beau", gloss: "por más que / aunque" });
+
+    const esGlosses = await extractParagraphLocalGlosses(
+      "A duras penas lograron cruzar el puente.",
+      "es",
+      "en",
+    );
+    expect(esGlosses).toHaveLength(1);
+    expect(esGlosses[0]).toMatchObject({ surface: "A duras penas", gloss: "barely / with difficulty" });
+
+    const empty = await extractParagraphLocalGlosses("The cat sat on the mat.", "en", "es");
+    expect(empty).toEqual([]);
+  });
+
+  it("fillGlossSlot pinta cápsula sin bloques de lectura, dispara callbacks y no entra en TTS ni marcas", () => {
+    const root = chapter();
+    const p = root.querySelector("p") as HTMLElement;
+    const slot = showTranslationSlot(p, "es");
+    const onEscalate = vi.fn();
+    const onClose = vi.fn();
+
+    fillGlossSlot(
+      slot,
+      [
+        { surface: "wisdom", gloss: "sabiduría", kind: "word", position: 18 },
+        { surface: "foolishness", gloss: "necedad", kind: "word", position: 40 },
+      ],
+      { onEscalate, onClose },
+    );
+
+    expect(slot.dataset.state).toBe("glosses");
+    expect(slot.querySelector("p, li, blockquote")).toBeNull();
+    expect(slot.querySelectorAll(".paragraph-translation__gloss-item")).toHaveLength(2);
+    expect(slot.textContent).toContain("wisdom");
+    expect(slot.textContent).toContain("sabiduría");
+
+    const escalateBtn = slot.querySelector<HTMLButtonElement>(".paragraph-translation__escalate-btn");
+    const closeBtn = slot.querySelector<HTMLButtonElement>(".paragraph-translation__close");
+    expect(escalateBtn?.textContent).toBe("Traducir párrafo completo");
+    expect(isInsideTranslationUi(escalateBtn)).toBe(true);
+    expect(isInsideTranslationUi(closeBtn)).toBe(true);
+
+    // Clics dentro de la cápsula no se propagan al lector
+    const bubbleSpy = vi.fn();
+    root.addEventListener("click", bubbleSpy);
+    escalateBtn?.click();
+    closeBtn?.click();
+    expect(onEscalate).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(bubbleSpy).not.toHaveBeenCalled();
+
+    // La voz y las marcas de vocabulario la saltan
+    const { text } = collectTextPieces(root);
+    expect(text).not.toContain("sabiduría");
+    expect(text).not.toContain("Traducir párrafo completo");
+    markWords(root, new Set(["sabiduría", "times"]), new Set(), "en");
+    expect(root.querySelector(".paragraph-translation .saved-word")).toBeNull();
+  });
+
+  it("formatCompactGloss recorta definiciones largas de forma limpia", () => {
+    expect(formatCompactGloss("Que dura poco; efímero, fugaz.")).toBe("Que dura poco");
+    expect(formatCompactGloss("a ".repeat(60), 20).endsWith("…")).toBe(true);
   });
 });

@@ -1,5 +1,11 @@
-import React, { useState } from "react";
-import type { BilingualScaffoldingTier } from "../lib/phrases";
+import React, { useMemo, useState } from "react";
+import {
+  detectForeignIdioms,
+  recordParagraphScaffoldingOutcome,
+  type BilingualScaffoldingTier,
+} from "../lib/phrases";
+import { isL2LanguagePair, normalizeLangCode } from "../lib/paragraph-translation";
+import { loadNativeLanguage } from "../lib/settings";
 
 export interface InlineGlossItem {
   surface: string;
@@ -9,6 +15,8 @@ export interface InlineGlossItem {
 export interface BilingueParagraphProps {
   /** Retrocompatibilidad con props anteriores */
   bookLanguage?: "es" | "en" | string;
+  /** Idioma nativo del lector (opcional; por defecto loadNativeLanguage()) */
+  nativeLanguage?: string;
   fetchParagraphTranslation?: (text: string) => Promise<string>;
 
   /** Nuevas props Track 11 - Fase 2 */
@@ -26,6 +34,7 @@ export interface BilingueParagraphProps {
 
 export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
   bookLanguage,
+  nativeLanguage,
   fetchParagraphTranslation,
   bookId,
   originalText,
@@ -43,15 +52,43 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
   const [localTranslatedText, setLocalTranslatedText] = useState<string | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
 
+  const resolvedNative = normalizeLangCode(nativeLanguage ?? loadNativeLanguage(), "es");
+  const isL2 = !bookLanguage || isL2LanguagePair(bookLanguage, resolvedNative);
+
+  const effectiveGlosses = useMemo<InlineGlossItem[]>(() => {
+    if (inlineGlosses.length > 0) return inlineGlosses;
+    if (!bookLanguage || !isL2) return [];
+    return detectForeignIdioms(originalText, bookLanguage, resolvedNative)
+      .slice(0, 4)
+      .map((item) => ({ surface: item.phrase, gloss: item.gloss }));
+  }, [inlineGlosses, bookLanguage, isL2, originalText, resolvedNative]);
+
   const currentTranslatedText = translatedText || localTranslatedText;
 
   const handleEscalateToTier = (nextTier: 2 | 3) => {
     setActiveTier(nextTier);
+    if (nextTier === 3 && bookLanguage && isL2) {
+      recordParagraphScaffoldingOutcome(bookLanguage, "step2", {
+        fromStep1: effectiveGlosses.length > 0,
+      });
+    }
     onTierEscalated?.();
   };
 
+  const requestFullTranslation = async () => {
+    if (!isL2 || !fetchParagraphTranslation || isTranslating) return;
+    setIsTranslating(true);
+    try {
+      const translation = await fetchParagraphTranslation(originalText);
+      setLocalTranslatedText(translation);
+      handleEscalateToTier(3);
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
   const handleDoubleTap = async () => {
-    if (bookLanguage && bookLanguage !== "en") return;
+    if (!isL2) return;
     if (activeTier === 3) {
       setActiveTier(1);
       return;
@@ -61,14 +98,7 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
       return;
     }
     if (fetchParagraphTranslation) {
-      setIsTranslating(true);
-      try {
-        const translation = await fetchParagraphTranslation(originalText);
-        setLocalTranslatedText(translation);
-        handleEscalateToTier(3);
-      } finally {
-        setIsTranslating(false);
-      }
+      await requestFullTranslation();
     }
   };
 
@@ -95,10 +125,10 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
         )}
       </p>
 
-      {/* Nivel 1: Micro-glosas de locuciones y palabras clave sin traducir todo el párrafo */}
-      {inlineGlosses.length > 0 && (
+      {/* Nivel 1: Micro-glosas locales de locuciones y palabras clave (0 IA) */}
+      {effectiveGlosses.length > 0 && (
         <div className="lecta-bilingue__gloss-strip" aria-label="Glosas clave del párrafo">
-          {inlineGlosses.map((g) => (
+          {effectiveGlosses.map((g) => (
             <span key={g.surface} className="lecta-bilingue__gloss-chip">
               <strong>{g.surface}</strong>: {g.gloss}
             </span>
@@ -145,6 +175,19 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
             onClick={() => handleEscalateToTier(3)}
           >
             Ver párrafo traducido
+          </button>
+        )}
+
+        {activeTier !== 3 && !currentTranslatedText && fetchParagraphTranslation && isL2 && (
+          <button
+            type="button"
+            className="lecta-bilingue__step-btn"
+            disabled={isTranslating}
+            onClick={() => {
+              void requestFullTranslation();
+            }}
+          >
+            Traducir párrafo completo
           </button>
         )}
 
