@@ -45,24 +45,28 @@ describe("firma de la baja", () => {
 });
 
 describe("contenido", () => {
-  it("libro, progreso, palabras y baja; el título se escapa", () => {
+  it("libro, progreso y baja con tono cálido sin deuda ni culpa; el título se escapa", () => {
     const html = buildReengageHtml(
       { title: "<b>Marianela</b>", progress: 42, dueWords: 7 },
       "https://lectal.app/api/reengage/unsubscribe?u=u1&t=x",
     );
-    expect(html).toContain("«&lt;b&gt;Marianela&lt;/b&gt;»");
-    expect(html).toContain("en el 42%");
-    expect(html).toContain("7 palabras de tu Cuaderno te esperan");
+    expect(html).toContain("Tu marcapáginas sigue en «&lt;b&gt;Marianela&lt;/b&gt;»");
+    expect(html).toContain("42%");
+    expect(html).toContain("unos minutos bastan para retomar");
     expect(html).toContain("https://lectal.app/?src=regreso");
     expect(html).toContain("api/reengage/unsubscribe");
+    // Cero culpa ni deuda contable de repasos
+    expect(html).not.toMatch(/hace una semana que no lees|a medias|vencid|perdiste|rompiste|racha rota|te esperan para repasar|Cuaderno/i);
+    expect(html).not.toContain("7 palabras");
   });
 
-  it("sin título ni palabras", () => {
+  it("sin título ni palabras mantiene tono cálido y cero culpa", () => {
     const html = buildReengageHtml({ title: null, progress: null, dueWords: 0 }, "x");
-    expect(html).toContain("Dejaste tu libro a medias.");
-    expect(html).not.toContain("Cuaderno te");
-    expect(reengageSubject({ title: null, progress: null, dueWords: 0 })).toBe("Tu libro te espera en Lecta");
-    expect(reengageSubject({ title: "Marianela", progress: 1, dueWords: 0 })).toBe("«Marianela» te espera");
+    expect(html).toContain("Tu biblioteca sigue lista en Lecta");
+    expect(html).toContain("unos minutos bastan para retomar");
+    expect(html).not.toMatch(/hace una semana que no lees|a medias|perdiste|rompiste|racha rota|vencid/i);
+    expect(reengageSubject({ title: null, progress: null, dueWords: 0 })).toBe("Tu marcapáginas sigue en su sitio");
+    expect(reengageSubject({ title: "Marianela", progress: 1, dueWords: 0 })).toBe("Tu marcapáginas sigue en «Marianela»");
   });
 
   it("progreso 0–1 a porcentaje", () => {
@@ -100,11 +104,12 @@ describe("runReengage", () => {
     expect(await runReengage(env, NOW, noSleep)).toEqual({ sent: 1, eligible: 1 });
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(body.to).toEqual(["lector@correo.mx"]);
-    expect(body.subject).toBe("«Marianela» te espera");
+    expect(body.subject).toBe("Tu marcapáginas sigue en «Marianela»");
     expect(body.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(body.headers["List-Unsubscribe"]).toContain("/api/reengage/unsubscribe?u=u1&t=");
-    expect(body.html).toContain("en el 50%");
-    expect(body.html).toContain("3 palabras");
+    expect(body.html).toContain("50%");
+    expect(body.html).not.toContain("3 palabras");
+    expect(body.html).not.toMatch(/hace una semana que no lees|a medias|te esperan para repasar/i);
     const mark = queryMock.mock.calls.find(([sql]) => String(sql).includes("reengage_sent_at = EXCLUDED"));
     expect(mark?.[1]).toEqual(["u1", NOW]);
     expect(String(mark?.[0])).not.toMatch(/SET[^;]*plan\s*=/);

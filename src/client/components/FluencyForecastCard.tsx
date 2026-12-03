@@ -15,35 +15,66 @@ function monthYear(ms: number): string {
   return new Date(ms).toLocaleDateString("es", { month: "long", year: "numeric" });
 }
 
-// Ritmo semanal que acercaría la meta a ~2 años, con los datos del servidor.
-function paceHint(forecast: Extract<FluencyForecast, { weeklyRate: number }>): string {
+// Ritmo orientativo cuando llega una respuesta heredada sin `nextMilestone`.
+function legacyPaceHint(forecast: Extract<FluencyForecast, { weeklyRate: number }>): string {
   const remaining = Math.max(0, forecast.targetWords - forecast.consolidated);
   const needed = Math.ceil(remaining / 104);
   return needed > forecast.weeklyRate
-    ? `con unas ${needed} palabras consolidadas por semana la verías en unos 2 años.`
-    : "sigue sumando palabras cada semana y se acerca.";
+    ? `con unas ${needed} palabras consolidadas por semana avanzarías mucho más rápido hacia el siguiente tramo.`
+    : "sigue sumando palabras cada semana y el siguiente tramo se acerca.";
 }
 
 function Body({ forecast }: { forecast: FluencyForecast }) {
   if (forecast.status === "no-data") return <p className="meta">{forecast.note}</p>;
-  const pct = Math.round(forecast.currentCoverage * 100);
-  const goal = Math.round(forecast.targetCoverage * 100);
+  const count = forecast.consolidated;
+  const wordLabel = count === 1 ? "palabra consolidada" : "palabras consolidadas";
+  const rate = Math.max(1, Math.round(forecast.weeklyRate));
+
   if (forecast.status === "reached") {
-    return <p>Ya entiendes en torno al {goal} % de las palabras de un libro típico.</p>;
+    return (
+      <>
+        <p>
+          Llevas {count.toLocaleString("es")} {wordLabel} en tu Herbario: ya cuentas con una base amplia para leer con soltura.
+        </p>
+        <p className="meta">
+          {forecast.note}: unas {rate} palabras consolidadas por semana.
+        </p>
+      </>
+    );
   }
+
+  const milestone = forecast.nextMilestone;
+  if (milestone) {
+    const horizon =
+      milestone.weeks !== null && milestone.weeks <= 4
+        ? `está a unas ${milestone.weeks} ${milestone.weeks === 1 ? "semana" : "semanas"}`
+        : milestone.at !== null
+          ? `llegaría hacia ${monthYear(milestone.at)}`
+          : "sigue acercándose con cada sesión";
+    return (
+      <>
+        <p>
+          Llevas {count.toLocaleString("es")} {wordLabel} en tu Herbario. Tu siguiente peldaño (
+          {milestone.targetConsolidated.toLocaleString("es")} palabras: {milestone.label}) {horizon}.
+        </p>
+        <p className="meta">
+          {forecast.note}: unas {rate} palabras consolidadas por semana · te faltan{" "}
+          {milestone.remaining.toLocaleString("es")} para este tramo.
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
       <p>
-        Hoy entiendes cerca del {pct} % de las palabras de un libro típico.{" "}
+        Llevas {count.toLocaleString("es")} {wordLabel} en tu Herbario.{" "}
         {forecast.status === "far"
-          ? `Cuándo entenderías casi todas (el ${goal} %) depende de tu ritmo: ${paceHint(forecast)}`
-          : `Entenderías casi todas (el ${goal} %) hacia ${monthYear(forecast.at as number)}.`}
+          ? `Para acercar el siguiente tramo, ${legacyPaceHint(forecast)}`
+          : `Tu siguiente tramo llegaría hacia ${monthYear(forecast.at as number)}.`}
       </p>
       <p className="meta">
-        {forecast.note}: unas {Math.round(forecast.weeklyRate)} palabras consolidadas por semana.
-        {forecast.earliestAt
-          ? ` Entre ${monthYear(forecast.earliestAt)} y ${forecast.latestAt ? monthYear(forecast.latestAt) : "más de 5 años"}.`
-          : ""}
+        {forecast.note}: unas {rate} palabras consolidadas por semana.
       </p>
     </>
   );
@@ -71,7 +102,7 @@ export default function FluencyForecastCard({ lang }: { lang: string }) {
 
   return (
     <div className="journey-fluency-forecast" data-testid="fluency-forecast">
-      <h4 className="journey-insight-title">Predicción de fluidez</h4>
+      <h4 className="journey-insight-title">Horizonte de vocabulario</h4>
       <Body forecast={state.forecast} />
     </div>
   );

@@ -86,6 +86,9 @@ describe("Calibration (CAT 15-Segundos Zero-Friction)", () => {
     const wordTitle = host.querySelector(".cat-word-title");
     expect(wordTitle).toBeTruthy();
     expect(wordTitle?.textContent?.trim()).toBe("aflicción");
+    // Muestra oración de contexto natural para evaluar la palabra en contexto real
+    const ctx = host.querySelector("[data-testid='calibration-context']");
+    expect(ctx?.textContent).toContain("aflicción");
     expect(text()).toContain("¿Reconoces qué significa esta palabra al leer?");
 
     // Dos botones táctiles grandes
@@ -218,17 +221,34 @@ describe("Calibration (CAT 15-Segundos Zero-Friction)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("soporta calibración para idioma inglés (en) con banco en inglés", async () => {
+  it("soporta calibración para idioma inglés (en) con banco en inglés y contexto", async () => {
     await render({ language: "en" });
 
     expect(text()).toContain("Ajuste rápido · Inglés (15 s)");
     // En inglés, el primer ítem en theta = 0 es 'bargain'
     const wordTitle = host.querySelector(".cat-word-title");
     expect(wordTitle?.textContent?.trim()).toBe("bargain");
+    const ctx = host.querySelector("[data-testid='calibration-context']");
+    expect(ctx?.textContent?.toLowerCase()).toContain("bargain");
 
     click("Sí la conozco");
     const nextWord = host.querySelector(".cat-word-title")?.textContent;
     expect(nextWord).toBeTruthy();
     expect(nextWord).not.toBe("bargain");
+  });
+
+  it("prioriza sampleContext provisto en props.words cuando coincide el lema", async () => {
+    await render({
+      language: "es",
+      words: [
+        {
+          lemma: "aflicción",
+          definition: null,
+          sampleContext: "Aquel invierno le dejó una honda aflicción en la mirada.",
+        },
+      ],
+    });
+    const ctx = host.querySelector("[data-testid='calibration-context']");
+    expect(ctx?.textContent).toContain("Aquel invierno le dejó una honda aflicción en la mirada.");
   });
 });

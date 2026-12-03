@@ -146,7 +146,7 @@ export type ShelfProps = {
   // quien lee la edición física. El contenedor decide si primero hay
   // que descargar el libro (remoteOnly).
   onPaperBook?: (book: ShelfItem) => void;
-  onStartCalibration?: () => void;
+  onStartCalibration?: (language?: string) => void;
   onBooksChange?: () => Promise<void> | void;
   onOpenVocab?: () => void;
   onOpenPractice?: () => void;
@@ -195,7 +195,7 @@ export type ShelfProps = {
   // Sube al cerrar la calibración: la cobertura se recalcula con la
   // evidencia recién guardada sin remontar la estantería.
   vocabVersion?: number;
-  onRequestCalibration?: () => void;
+  onRequestCalibration?: (language?: string) => void;
   onImportArticle?: (file: File, meta: ArticleImportMeta) => void;
   initialArticleUrl?: string | null;
   onClearInitialArticleUrl?: () => void;
@@ -227,9 +227,9 @@ export function takeShelfGreeting(): boolean {
 const SAMPLE_BOOK_URL = "/libros/azul-ruben-dario.epub";
 const SAMPLE_BOOK_NAME = "Azul… — Rubén Darío.epub";
 
-type StarterPick = CatalogBook & { tag: string };
+export type StarterPick = CatalogBook & { tag: string };
 
-const STARTER_PICKS: StarterPick[] = [
+export const STARTER_PICKS: StarterPick[] = [
   {
     id: "christmas-carol",
     gutenbergId: 46,
@@ -238,6 +238,16 @@ const STARTER_PICKS: StarterPick[] = [
     language: "en",
     cover: true,
     tag: "Relato en inglés",
+  },
+  {
+    id: "fabulas-literarias",
+    gutenbergId: 29497,
+    title: "Fábulas literarias",
+    author: "Tomás de Iriarte",
+    language: "es",
+    wordCount: 4500,
+    cover: true,
+    tag: "Lectura breve · ~10 min",
   },
   {
     id: "alice-wonderland",
@@ -250,7 +260,7 @@ const STARTER_PICKS: StarterPick[] = [
   },
   {
     id: "marianela",
-    gutenbergId: 17013,
+    gutenbergId: 17340,
     title: "Marianela",
     author: "Benito Pérez Galdós",
     language: "es",
@@ -1509,7 +1519,7 @@ export default function Shelf({
                 aria-label="Personalización de vocabulario"
               >
                 <div className="shelf-calibration-callout-copy">
-                  <span className="shelf-kicker">Personalización opcional · 1 min</span>
+                  <span className="shelf-kicker">Personalización opcional · 15 s</span>
                   <p className="shelf-calibration-callout-title">
                     Ajusta Lecta a tu vocabulario para que sólo subraye las palabras que realmente son nuevas para ti.
                   </p>
@@ -1518,7 +1528,14 @@ export default function Shelf({
                   <button
                     type="button"
                     className="btn btn-primary btn--primary"
-                    onClick={onStartCalibration ?? onRequestCalibration}
+                    onClick={() => {
+                      const targetLang =
+                        (current?.language || library[0]?.language || "es")
+                          .trim()
+                          .slice(0, 2)
+                          .toLowerCase() || "es";
+                      (onStartCalibration ?? onRequestCalibration)?.(targetLang);
+                    }}
                   >
                     Personalizar mi nivel
                   </button>

@@ -12,7 +12,7 @@ export const EVALUATE_PROMPT_VERSION = "evaluate-v1";
 export const STORY_PROMPT_VERSION = "story-v1";
 export const EXPLAIN_PASSAGE_PROMPT_VERSION = "explain-passage-v1";
 export const PAGE_RECAP_PROMPT_VERSION = "page-recap-v1";
-export const COACH_PROMPT_VERSION = "coach-v3";
+export const COACH_PROMPT_VERSION = "coach-v4";
 export const CHARACTER_RECAP_PROMPT_VERSION = "character-recap-v1";
 
 const POS_VALUES = new Set([
@@ -523,7 +523,12 @@ export const COACH_CALL_OPTIONS: DeepSeekCallOptions = {
   temperature: 0.5,
 };
 
-export const COACH_SYSTEM_PROMPT = `Eres el coach de lectura de Lecta. Recibes solo cifras agregadas de la última semana de un lector (nunca texto de libros). Escribe un párrafo breve (máximo 60 palabras) en español, cálido y concreto, que reconozca lo hecho y sugiera un único paso para la próxima semana. No inventes datos: usa las cifras tal cual, no hables de días seguidos, rachas ni promedios por día, y los repasos y palabras son totales de la semana. Devuelve SOLO un JSON válido: {"coach":"<párrafo>"}`;
+export const COACH_SYSTEM_PROMPT = `Eres el coach de lectura de Lecta. Recibes solo cifras agregadas e hitos de lectura de la última semana (nunca texto de libros). Escribe un párrafo breve (máximo 60 palabras) en español, cálido y concreto, enfocado en ritmo y comprensión: celebra los avances o palabras asentadas y sugiere un único paso amable y sin culpa para la próxima semana. Nunca regañes ni presiones con palabras vencidas, deudas ni rachas. No inventes datos: usa las cifras tal cual, no hables de días seguidos, rachas ni promedios por día, y los repasos y palabras son totales de la semana. Devuelve SOLO un JSON válido: {"coach":"<párrafo>"}`;
+
+export type CoachBookProgress = {
+  title: string;
+  progress?: number | null;
+};
 
 export type CoachInput = {
   daysRead: number;
@@ -532,19 +537,45 @@ export type CoachInput = {
   reviews: number;
   overdue: number;
   currentBook?: string | null;
+  /** Palabras recién asentadas/dominadas esta semana (estabilidad >= 21 d). */
+  settledWords?: string[];
+  /** Libros en los que el lector avanzó o terminó esta semana. */
+  booksAdvanced?: CoachBookProgress[];
 };
 
-// Solo cifras y, como mucho, el título del libro actual: jamás pasajes.
+// Solo cifras e hitos agregados (títulos y lemas propios): jamás pasajes.
 export function buildCoachPrompt(input: CoachInput): string {
   const book = input.currentBook?.replace(/\s+/g, " ").trim().slice(0, 80);
-  return [
+  const settled = (input.settledWords ?? [])
+    .map((w) => w.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .slice(0, 5);
+  const booksAdvanced = (input.booksAdvanced ?? [])
+    .map((b) => {
+      const title = b.title.replace(/\s+/g, " ").trim().slice(0, 80);
+      if (!title) return "";
+      if (typeof b.progress === "number" && Number.isFinite(b.progress)) {
+        const pct = Math.min(100, Math.max(0, Math.round(b.progress <= 1 ? b.progress * 100 : b.progress)));
+        return pct >= 95 ? `${title} (terminado)` : `${title} (${pct}%)`;
+      }
+      return title;
+    })
+    .filter(Boolean)
+    .slice(0, 3);
+  const lines = [
     `Días distintos con lectura en los últimos 7 (no necesariamente seguidos): ${input.daysRead}`,
     `Minutos leídos: ${input.minutes}`,
     `Palabras nuevas guardadas: ${input.newWords}`,
     `Repasos hechos en toda la semana: ${input.reviews}`,
-    `Palabras vencidas por repasar: ${input.overdue}`,
     book ? `Libro actual: ${book}` : "Libro actual: ninguno",
-  ].join("\n");
+  ];
+  if (settled.length > 0) {
+    lines.push(`Palabras recién asentadas esta semana (${settled.length}): ${settled.join(", ")}`);
+  }
+  if (booksAdvanced.length > 0) {
+    lines.push(`Libros con avance esta semana: ${booksAdvanced.join("; ")}`);
+  }
+  return lines.join("\n");
 }
 
 export function parseCoach(content: string): string | null {
@@ -579,6 +610,7 @@ export function coachClaimsMatch(text: string, input: CoachInput): boolean {
   if (/seguid|consecutiv|racha|todos los d[ií]as|cada d[ií]a/.test(lower)) return false;
   if (/(repasos?|palabras?)\s+(al|por)\s+d[ií]a|(repasos?|palabras?)\s+diari/.test(lower)) return false;
   const claim = /\b(\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:\p{L}+\s+)?(d[ií]as?|repasos?|palabras?)\b/gu;
+  const settledCount = input.settledWords?.length ?? 0;
   for (const match of lower.matchAll(claim)) {
     const value = /^\d+$/.test(match[1]) ? Number(match[1]) : COACH_NUMBER_WORDS[match[1]];
     const noun = match[2];
@@ -586,21 +618,61 @@ export function coachClaimsMatch(text: string, input: CoachInput): boolean {
       ? [input.daysRead]
       : noun.startsWith("r")
         ? [input.reviews]
-        : [input.newWords, input.overdue];
+        : [input.newWords, input.overdue, settledCount];
     if (!allowed.includes(value)) return false;
   }
   return true;
 }
 
 export function deterministicCoachFallback(input: CoachInput): string {
+  const book = input.currentBook?.replace(/\s+/g, " ").trim();
+  const settled = (input.settledWords ?? [])
+    .map((w) => w.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  const booksAdvanced = (input.booksAdvanced ?? [])
+    .map((b) => ({
+      title: b.title.replace(/\s+/g, " ").trim(),
+      progress:
+        typeof b.progress === "number" && Number.isFinite(b.progress)
+          ? Math.min(100, Math.max(0, Math.round(b.progress <= 1 ? b.progress * 100 : b.progress)))
+          : null,
+    }))
+    .filter((b) => b.title.length > 0);
+
   if (input.daysRead === 0 && input.reviews === 0) {
-    return "Esta semana no leíste: abre tu libro cinco minutos hoy y retoma el hábito sin presión.";
+    return book
+      ? `Esta semana tocó pausa: cuando te apetezca, abre «${book}» cinco minutos y retoma el hilo a tu ritmo.`
+      : "Esta semana tocó pausa: cuando te apetezca, abre tu libro cinco minutos y retoma la lectura a tu ritmo.";
   }
-  const due =
-    input.overdue > 0
-      ? ` Tienes ${input.overdue} ${input.overdue === 1 ? "palabra vencida" : "palabras vencidas"}: repásalas primero.`
-      : " Mantén el ritmo la próxima semana.";
-  return `Leíste ${input.daysRead} de 7 días (${input.minutes} min) y guardaste ${input.newWords} ${input.newWords === 1 ? "palabra nueva" : "palabras nuevas"}.${due}`;
+
+  const opening =
+    input.daysRead > 0
+      ? `Leíste ${input.daysRead} de 7 días (${input.minutes} min)${
+          input.newWords > 0
+            ? ` y guardaste ${input.newWords} ${input.newWords === 1 ? "palabra nueva" : "palabras nuevas"}`
+            : ""
+        }.`
+      : `Hiciste ${input.reviews} ${input.reviews === 1 ? "repaso" : "repasos"} esta semana.`;
+
+  const finished = booksAdvanced.find((b) => b.progress !== null && b.progress >= 95);
+  const progressed = booksAdvanced[0];
+
+  let nextStep: string;
+  if (settled.length > 0) {
+    const sample = settled.map((w) => `«${w}»`).join(", ");
+    nextStep = ` Ya asentaste ${sample}: sigue leyendo para encontrarte esas palabras en contexto con naturalidad.`;
+  } else if (finished) {
+    nextStep = ` Cerraste «${finished.title}»: disfruta elegir tu próxima lectura sin prisa.`;
+  } else if (progressed) {
+    nextStep = ` Seguiste avanzando en «${progressed.title}»: unos minutos en tu próxima sesión bastan para mantener el hilo.`;
+  } else if (book) {
+    nextStep = ` Sigue disfrutando «${book}» a tu ritmo la próxima semana.`;
+  } else {
+    nextStep = " Mantén este ritmo amable la próxima semana; unas cuantas páginas bastan para seguir ganando soltura.";
+  }
+
+  return `${opening}${nextStep}`;
 }
 
 export async function requestEnrichment(

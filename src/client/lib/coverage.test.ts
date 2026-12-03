@@ -188,6 +188,45 @@ describe("coverageOfBook", () => {
     expect(vacio.measuredShare).toBe(0);
     expect(coverageIsReliable(vacio)).toBe(false);
   });
+
+  it("pondera percent y measuredShare por occurrences (tokens) sin subestimar por formas raras", () => {
+    const forms = ["casa", "sol", "perenne", "soslayar"];
+    const entriesByForm = {
+      casa: [entry("casa", 6.1)],
+      sol: [entry("sol", 5.8)],
+      perenne: [entry("perenne", 2.1)],
+      soslayar: [entry("soslayar", 2.0)],
+    };
+    const input = inputs({ saved: new Set(["sol"]) });
+
+    // Por formas únicas (sin occurrences): 2 de 4 = 50 %
+    const byTypes = coverageOfBook(forms, entriesByForm, input);
+    expect(byTypes.percent).toBe(50);
+
+    // Por tokens (occurrences): casa (60) + sol (36) = 96 cubiertas de 98 = 98 %
+    const byTokens = coverageOfBook(forms, entriesByForm, input, {
+      casa: 60,
+      sol: 36,
+      perenne: 1,
+      soslayar: 1,
+    });
+    expect(byTokens.percent).toBe(98);
+    expect(byTokens.measuredShare).toBe(1);
+    expect(byTokens.reencuentrosCount).toBe(1);
+    expect(byTokens.reencuentrosPonderados).toBe(36);
+  });
+
+  it("cuando falta alguna forma en occurrences hace fallback a peso 1", () => {
+    const forms = ["casa", "perenne"];
+    const entriesByForm = {
+      casa: [entry("casa", 6.1)],
+      perenne: [entry("perenne", 2.1)],
+    };
+    // «perenne» no viene en occurrences -> peso 1; «casa» = 9 -> 9/10 = 90 %
+    const cov = coverageOfBook(forms, entriesByForm, inputs(), { casa: 9 });
+    expect(cov.percent).toBe(90);
+    expect(cov.measuredShare).toBe(1);
+  });
 });
 
 describe("measuredShare — porcentaje honesto", () => {

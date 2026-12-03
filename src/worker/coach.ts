@@ -220,9 +220,66 @@ export async function collectCoachInput(
           )
         ).rows,
     );
-    return { act: act[0], words: words[0], reviews: reviews[0], due: due[0], book: book[0] };
+    const settled = await tolerant(
+      async () =>
+        (
+          await q.query(
+            `SELECT lemma, form FROM lecta_user_words
+              WHERE user_id = $1 AND deleted = false
+                AND COALESCE((card->>'stability')::FLOAT8, 0) >= 21
+                AND updated_at >= $2${upTo("updated_at")}
+              ORDER BY updated_at DESC
+              LIMIT 10`,
+            [userId, weekStart],
+          )
+        ).rows,
+    );
+    const advanced = await tolerant(
+      async () =>
+        (
+          await q.query(
+            `SELECT b.title, p.progress FROM lecta_user_positions p
+               JOIN user_books b ON b.user_id = p.user_id AND b.book_id = p.book_hash
+              WHERE p.user_id = $1 AND p.updated_at >= $2${upTo("p.updated_at")}
+              ORDER BY p.updated_at DESC, p.book_hash ASC
+              LIMIT 3`,
+            [userId, weekStart],
+          )
+        ).rows,
+    );
+    return {
+      act: act[0],
+      words: words[0],
+      reviews: reviews[0],
+      due: due[0],
+      book: book[0],
+      settled,
+      advanced,
+    };
   });
   const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const settledWords: string[] = [];
+  const seenSettled = new Set<string>();
+  for (const row of out?.settled ?? []) {
+    const word = String(row.lemma || row.form || "").trim();
+    const key = word.toLowerCase();
+    if (!word || seenSettled.has(key)) continue;
+    seenSettled.add(key);
+    settledWords.push(word);
+    if (settledWords.length >= 5) break;
+  }
+  const booksAdvanced: Array<{ title: string; progress: number | null }> = [];
+  for (const row of out?.advanced ?? []) {
+    const title = String(row.title ?? "").trim();
+    if (!title) continue;
+    const raw = row.progress;
+    const pNum = raw === null || raw === undefined ? NaN : Number(raw);
+    const progress =
+      Number.isFinite(pNum) && pNum > 0
+        ? Math.min(100, Math.round(pNum <= 1 ? pNum * 100 : pNum))
+        : null;
+    booksAdvanced.push({ title, progress });
+  }
   return {
     daysRead: Math.min(7, n(out?.act?.days)),
     minutes: Math.round(n(out?.act?.ms) / 60000),
@@ -230,6 +287,8 @@ export async function collectCoachInput(
     reviews: n(out?.reviews?.n),
     overdue: n(out?.due?.n),
     currentBook: out?.book?.title ? String(out.book.title) : null,
+    ...(settledWords.length > 0 ? { settledWords } : {}),
+    ...(booksAdvanced.length > 0 ? { booksAdvanced } : {}),
   };
 }
 

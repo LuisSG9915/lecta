@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildFluencyForecast,
   coverageForVocab,
+  estimateBaseVocab,
   FLUENCY_MAX_WEEKS,
+  nextConsolidatedMilestone,
   vocabForCoverage,
 } from "./fluency-forecast";
 
@@ -67,5 +69,39 @@ describe("buildFluencyForecast", () => {
   it("meta ya alcanzada", () => {
     const f = buildFluencyForecast({ now: NOW, consolidatedAt: stamps([50, 50, 50, 50], 5000) });
     expect(f.status).toBe("reached");
+  });
+
+  it("considera baseVocab previo para currentCoverage y ofrece siguiente peldaño realista", () => {
+    // 40 palabras consolidadas + 1 800 de base conocida (lecta_user_knowledge)
+    const f = buildFluencyForecast({
+      now: NOW,
+      consolidatedAt: stamps([10, 10, 10, 10]),
+      baseVocab: 1800,
+    });
+    if (f.status === "no-data") throw new Error("esperaba proyección");
+    expect(f.consolidated).toBe(40);
+    expect(f.baseVocab).toBe(1800);
+    expect(f.estimatedVocab).toBe(1840);
+    expect(f.currentCoverage).toBeGreaterThan(0.8);
+    expect(f.nextMilestone).toBeDefined();
+    expect(f.nextMilestone?.targetConsolidated).toBe(50);
+    expect(f.nextMilestone?.remaining).toBe(10);
+    expect(f.nextMilestone?.weeks).toBe(1);
+    expect(f.nextMilestone?.at).toBeGreaterThan(NOW);
+  });
+
+  it("estimateBaseVocab escala de forma conservadora y monótona", () => {
+    expect(estimateBaseVocab(0, 0)).toBe(0);
+    expect(estimateBaseVocab(0, 10)).toBe(0);
+    expect(estimateBaseVocab(8, 0)).toBeGreaterThan(1000);
+    expect(estimateBaseVocab(6, 2)).toBeLessThan(estimateBaseVocab(8, 0));
+    expect(estimateBaseVocab(3000, 0)).toBe(3000);
+  });
+
+  it("nextConsolidatedMilestone avanza por peldaños alcanzables y luego cada 250", () => {
+    expect(nextConsolidatedMilestone(40, 10, NOW).targetConsolidated).toBe(50);
+    expect(nextConsolidatedMilestone(50, 10, NOW).targetConsolidated).toBe(100);
+    expect(nextConsolidatedMilestone(120, 10, NOW).targetConsolidated).toBe(200);
+    expect(nextConsolidatedMilestone(1000, 20, NOW).targetConsolidated).toBe(1250);
   });
 });

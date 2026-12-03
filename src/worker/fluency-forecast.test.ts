@@ -87,7 +87,78 @@ describe("GET /api/fluency-forecast", () => {
     await app().request("/api/fluency-forecast", {}, {} as WorkerEnv);
     const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("(card->>'stability')::FLOAT8, 0) >= $2");
+    expect(sql).toContain("last_review");
+    expect(sql).toContain("updated_at");
     expect(sql).not.toContain("reps");
     expect(params).toEqual(["u1", 21]);
+  });
+
+  it("usa last_review/updated_at en vez de saved_at: palabras antiguas consolidadas recién no dan falso no-data", async () => {
+    loadUserPlanMock.mockResolvedValue({ plan: "lecta_plus", degraded: false });
+    const week = 7 * 86_400_000;
+    const oldSaved = Date.now() - 40 * week;
+    const rows: Record<string, unknown>[] = [];
+    for (let w = 0; w < 4; w++) {
+      for (let k = 0; k < 10; k++) {
+        const recent = Date.now() - w * week - 5000 - k * 1000;
+        rows.push({
+          language: "en",
+          saved_at: oldSaved,
+          updated_at: recent,
+          last_review: new Date(recent).toISOString(),
+          lemma: `word_${w}_${k}`,
+          form: `word_${w}_${k}`,
+        });
+      }
+    }
+    queryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes("lecta_user_words")) return { rows };
+      if (sql.includes("lecta_user_knowledge")) {
+        return { rows: [{ language: "en", known_count: "12", unknown_count: "2" }] };
+      }
+      return { rows: [] };
+    });
+
+    const res = await app().request("/api/fluency-forecast?lang=en", {}, {} as WorkerEnv);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      lang: string;
+      forecast: {
+        status: string;
+        consolidated: number;
+        baseVocab?: number;
+        currentCoverage?: number;
+        nextMilestone?: { targetConsolidated: number; remaining: number };
+      };
+    };
+    expect(body.lang).toBe("en");
+    expect(body.forecast.status).not.toBe("no-data");
+    expect(body.forecast.consolidated).toBe(40);
+    expect(body.forecast.baseVocab).toBeGreaterThan(1500);
+    expect(body.forecast.currentCoverage).toBeGreaterThan(0.8);
+    expect(body.forecast.nextMilestone?.targetConsolidated).toBe(50);
+    expect(body.forecast.nextMilestone?.remaining).toBe(10);
+  });
+
+  it("si lecta_user_knowledge no existe, degrada con baseVocab=0 sin fallar", async () => {
+    loadUserPlanMock.mockResolvedValue({ plan: "lecta_plus", degraded: false });
+    const week = 7 * 86_400_000;
+    const rows: Record<string, unknown>[] = [];
+    for (let w = 0; w < 4; w++) {
+      for (let k = 0; k < 10; k++) {
+        rows.push({ language: "es", updated_at: Date.now() - w * week - 2000 - k, lemma: `l_${w}_${k}` });
+      }
+    }
+    queryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes("lecta_user_knowledge")) {
+        throw Object.assign(new Error("relation does not exist"), { code: "42P01" });
+      }
+      return { rows };
+    });
+    const res = await app().request("/api/fluency-forecast?lang=es", {}, {} as WorkerEnv);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { forecast: { consolidated: number; baseVocab?: number } };
+    expect(body.forecast.consolidated).toBe(40);
+    expect(body.forecast.baseVocab).toBe(0);
   });
 });

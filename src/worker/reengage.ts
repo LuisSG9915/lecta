@@ -75,28 +75,28 @@ export function progressPercent(value: unknown): number | null {
 }
 
 export function reengageSubject(data: ReengageData): string {
-  return data.title ? `«${data.title}» te espera` : "Tu libro te espera en Lecta";
+  return data.title
+    ? `Tu marcapáginas sigue en «${data.title}»`
+    : "Tu marcapáginas sigue en su sitio";
 }
 
 export function buildReengageHtml(data: ReengageData, unsubUrl: string): string {
-  const book = data.title ? `«${escapeHtml(data.title)}»` : "tu libro";
-  const progressLine =
-    data.progress !== null
-      ? `<p style="margin:0 0 12px;">Dejaste ${book} en el ${data.progress}%.</p>`
-      : `<p style="margin:0 0 12px;">Dejaste ${book} a medias.</p>`;
-  const wordsLine =
-    data.dueWords > 0
-      ? `<p style="margin:0 0 20px;">${data.dueWords} ${data.dueWords === 1 ? "palabra de tu Cuaderno te espera" : "palabras de tu Cuaderno te esperan"} para repasar.</p>`
-      : "";
+  const book = data.title ? `«${escapeHtml(data.title)}»` : null;
+  const bookmarkLine = book
+    ? data.progress !== null
+      ? `<p style="margin:0 0 18px;">Tu marcapáginas sigue en ${book} (por el ${data.progress}%): unos minutos bastan para retomar.</p>`
+      : `<p style="margin:0 0 18px;">Tu marcapáginas sigue en ${book}: unos minutos bastan para retomar.</p>`
+    : data.progress !== null
+      ? `<p style="margin:0 0 18px;">Tu marcapáginas sigue en tu libro (por el ${data.progress}%): unos minutos bastan para retomar.</p>`
+      : `<p style="margin:0 0 18px;">Tu biblioteca sigue lista en Lecta: unos minutos bastan para retomar.</p>`;
   return `<!DOCTYPE html>
 <html lang="es">
-<head><meta charset="utf-8"><title>Tu libro te espera</title></head>
+<head><meta charset="utf-8"><title>Tu marcapáginas sigue en su sitio</title></head>
 <body style="font-family:Georgia,serif;background:#faf7f2;color:#1f1d1a;padding:24px;max-width:560px;margin:0 auto;">
-  <h1 style="font-size:22px;margin:0 0 16px;">Hace una semana que no lees</h1>
-  ${progressLine}
-  ${wordsLine}
+  <h1 style="font-size:22px;margin:0 0 16px;">Tu marcapáginas sigue donde lo dejaste</h1>
+  ${bookmarkLine}
   <p style="margin:0 0 24px;"><a href="${escapeHtml(continueUrl(data.bookHash))}" style="background:#b3472a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;">Seguir leyendo</a></p>
-  <p style="color:#9a958e;font-size:12px;margin-top:24px;">Te escribimos una sola vez cuando dejas de leer una semana. <a href="${escapeHtml(unsubUrl)}" style="color:#9a958e;">No volver a recibir este correo</a>.</p>
+  <p style="color:#9a958e;font-size:12px;margin-top:24px;">Enviamos esta nota breve como máximo una vez tras una pausa larga. <a href="${escapeHtml(unsubUrl)}" style="color:#9a958e;">No volver a recibir este correo</a>.</p>
 </body>
 </html>`;
 }
@@ -281,7 +281,7 @@ reengage.get("/api/reengage/unsubscribe", async (c) => {
   return c.html(
     page(
       "Darse de baja",
-      `<h1>¿Dejar de recibir el correo de regreso?</h1><p>Es el aviso que te enviamos cuando llevas una semana sin leer.</p><form method="post" action="${escapeHtml(action)}"><button type="submit" style="padding:10px 18px;">Sí, darme de baja</button></form>`,
+      `<h1>¿Dejar de recibir el correo de regreso?</h1><p>Es la nota breve que te enviamos para recordar dónde quedó tu marcapáginas.</p><form method="post" action="${escapeHtml(action)}"><button type="submit" style="padding:10px 18px;">Sí, darme de baja</button></form>`,
     ),
   );
 });

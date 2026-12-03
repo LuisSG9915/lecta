@@ -473,8 +473,10 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     );
 
     const picks = [...(hero?.querySelectorAll(".shelf-welcome-pick-btn") ?? [])];
-    expect(picks.length).toBe(3);
+    expect(picks.length).toBe(4);
     expect(hero?.textContent).toContain("A Christmas Carol");
+    expect(hero?.textContent).toContain("Fábulas literarias");
+    expect(hero?.textContent).toContain("~10 min");
     expect(hero?.textContent).toContain("Alice's Adventures in Wonderland");
     expect(hero?.textContent).toContain("Marianela");
 
@@ -526,6 +528,55 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     expect(onGetCatalogBook).toHaveBeenCalledWith(
       expect.objectContaining({ id: "christmas-carol", language: "en" }),
     );
+  });
+
+  it("STARTER_PICKS incluye al menos un relato breve (isShortStory)", async () => {
+    const { STARTER_PICKS } = await import("./Shelf");
+    const { isShortStory } = await import("../lib/catalog");
+    expect(STARTER_PICKS.some((pick) => isShortStory(pick))).toBe(true);
+  });
+
+  it("el banner de calibración dice «15 s» y pasa el idioma del libro activo", async () => {
+    const onStartCalibration = vi.fn();
+    await act(async () => {
+      root.render(
+        h(Shelf, {
+          library: [
+            {
+              hash: "h-test-1",
+              name: "A Christmas Carol.epub",
+              title: "A Christmas Carol",
+              author: "Charles Dickens",
+              addedAt: 1,
+              sectionCount: 5,
+              language: "en-US",
+            },
+          ],
+          checking: false,
+          hasCalibrated: false,
+          onStartCalibration,
+          onOpen: vi.fn(),
+          onRemove: vi.fn(),
+          onAdd: vi.fn(),
+          onLibraryChange: vi.fn(),
+        }),
+      );
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+
+    const callout = host.querySelector(".shelf-calibration-callout");
+    expect(callout).toBeTruthy();
+    expect(callout?.textContent).toContain("15 s");
+    expect(callout?.textContent).not.toContain("1 min");
+
+    const btn = [...(callout?.querySelectorAll("button") ?? [])].find((b) =>
+      b.textContent?.includes("Personalizar mi nivel"),
+    );
+    expect(btn).toBeTruthy();
+    act(() => {
+      btn!.click();
+    });
+    expect(onStartCalibration).toHaveBeenCalledWith("en");
   });
 
   it("incluso con lectura iniciada no muestra checklist de 3 pasos ni jerga de onboarding", async () => {

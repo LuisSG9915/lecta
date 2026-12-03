@@ -13,17 +13,31 @@ export const weeklyDigest = new Hono<{ Bindings: WorkerEnv }>();
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+export type DigestBookProgress = {
+  title: string;
+  progress: number | null;
+};
+
 export type DigestData = {
   minutes: number;
   words: number;
   reviews: number;
   books: number;
+  /** Palabras recién asentadas esta semana (estabilidad >= 21 días). */
+  settledWords?: string[];
+  /** Libros en los que se avanzó o terminó esta semana. */
+  booksAdvanced?: DigestBookProgress[];
 };
 
 // Semana sin actividad (o lectura fallida, que también deja todo en 0): el
 // cron no la envía; un resumen vacío se lee como spam.
 export const isEmptyDigest = (data: DigestData) =>
-  data.minutes === 0 && data.words === 0 && data.reviews === 0 && data.books === 0;
+  data.minutes === 0 &&
+  data.words === 0 &&
+  data.reviews === 0 &&
+  data.books === 0 &&
+  (data.settledWords?.length ?? 0) === 0 &&
+  (data.booksAdvanced?.length ?? 0) === 0;
 
 export const buildUserDigest = async (
   env: WorkerEnv,
@@ -53,6 +67,56 @@ export const buildUserDigest = async (
       [userId, weekStart],
     );
     data.books = Number(r4.rows[0]?.n ?? 0);
+
+    try {
+      const rSettled = await client.query<{ lemma: string | null; form: string | null }>(
+        `SELECT lemma, form FROM lecta_user_words
+          WHERE user_id = $1 AND deleted = false
+            AND COALESCE((card->>'stability')::FLOAT8, 0) >= 21
+            AND updated_at >= $2
+          ORDER BY updated_at DESC
+          LIMIT 10`,
+        [userId, weekStart],
+      );
+      const settled: string[] = [];
+      const seen = new Set<string>();
+      for (const row of rSettled.rows) {
+        const w = String(row.lemma || row.form || "").trim();
+        const key = w.toLowerCase();
+        if (!w || seen.has(key)) continue;
+        seen.add(key);
+        settled.push(w);
+        if (settled.length >= 5) break;
+      }
+      if (settled.length > 0) data.settledWords = settled;
+    } catch {
+      // degradación silenciosa si la columna o tabla no está disponible
+    }
+
+    try {
+      const rBooks = await client.query<{ title: string | null; progress: unknown }>(
+        `SELECT b.title, p.progress FROM lecta_user_positions p
+           JOIN user_books b ON b.user_id = p.user_id AND b.book_id = p.book_hash
+          WHERE p.user_id = $1 AND p.updated_at >= $2
+          ORDER BY p.updated_at DESC, p.book_hash ASC
+          LIMIT 3`,
+        [userId, weekStart],
+      );
+      const advanced: DigestBookProgress[] = [];
+      for (const row of rBooks.rows) {
+        const title = String(row.title ?? "").trim();
+        if (!title) continue;
+        const pNum = row.progress === null || row.progress === undefined ? NaN : Number(row.progress);
+        const progress =
+          Number.isFinite(pNum) && pNum > 0
+            ? Math.min(100, Math.round(pNum <= 1 ? pNum * 100 : pNum))
+            : null;
+        advanced.push({ title, progress });
+      }
+      if (advanced.length > 0) data.booksAdvanced = advanced;
+    } catch {
+      // degradación silenciosa
+    }
   }, false);
   return data;
 };
@@ -61,12 +125,35 @@ export const buildDigestHtml = (data: DigestData, unsubscribeUrl: string, coachT
   const h = Math.floor(data.minutes / 60);
   const m = data.minutes % 60;
   const timeStr = h > 0 ? `${h} h ${m} min` : `${m} min`;
+  const booksSection =
+    data.booksAdvanced && data.booksAdvanced.length > 0
+      ? `<h2 style="font-size:16px;margin:0 0 6px;">Avance en tus lecturas</h2>
+  <ul style="margin:0 0 20px;padding-left:18px;color:#1f1d1a;">${data.booksAdvanced
+    .map((b) => {
+      const title = escapeHtml(b.title);
+      const suffix =
+        b.progress !== null
+          ? b.progress >= 95
+            ? " (terminado)"
+            : ` (${b.progress}%)`
+          : "";
+      return `<li style="margin:0 0 4px;">«${title}»${suffix}</li>`;
+    })
+    .join("")}</ul>`
+      : "";
+  const settledSection =
+    data.settledWords && data.settledWords.length > 0
+      ? `<h2 style="font-size:16px;margin:0 0 6px;">Palabras recién asentadas</h2>
+  <p style="margin:0 0 20px;">${data.settledWords.map((w) => `«${escapeHtml(w)}»`).join(" · ")}</p>`
+      : "";
   return `<!DOCTYPE html>
 <html lang="es">
 <head><meta charset="utf-8"><title>Tu semana en Lecta</title></head>
 <body style="font-family:Georgia,serif;background:#faf7f2;color:#1f1d1a;padding:24px;max-width:560px;margin:0 auto;">
   <h1 style="font-size:22px;margin:0 0 8px;">Tu semana en Lecta</h1>
-  <p style="color:#5a554e;margin:0 0 20px;">Un resumen de tu lectura de los últimos 7 días.</p>
+  <p style="color:#5a554e;margin:0 0 20px;">Así avanzó tu lectura en los últimos 7 días.</p>
+  ${booksSection}
+  ${settledSection}
   <table style="width:100%;border-collapse:collapse;margin:0 0 20px;">
     <tr><td style="padding:8px 0;border-bottom:1px solid #e3ddd2;">Tiempo leído</td><td style="padding:8px 0;border-bottom:1px solid #e3ddd2;text-align:right;font-weight:600;">${escapeHtml(timeStr)}</td></tr>
     <tr><td style="padding:8px 0;border-bottom:1px solid #e3ddd2;">Palabras guardadas</td><td style="padding:8px 0;border-bottom:1px solid #e3ddd2;text-align:right;font-weight:600;">${data.words}</td></tr>
@@ -75,7 +162,7 @@ export const buildDigestHtml = (data: DigestData, unsubscribeUrl: string, coachT
   </table>
   ${coachText ? `<h2 style="font-size:16px;margin:0 0 6px;">Tu coach</h2>
   <p style="margin:0 0 20px;">${escapeHtml(coachText)}</p>` : ""}
-  <p style="color:#5a554e;font-size:14px;">Sigue leyendo en <a href="https://lectal.app" style="color:#b3472a;">lectal.app</a>.</p>
+  <p style="color:#5a554e;font-size:14px;">Sigue leyendo a tu ritmo en <a href="https://lectal.app" style="color:#b3472a;">lectal.app</a>.</p>
   <p style="color:#9a958e;font-size:12px;margin-top:24px;"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#9a958e;">Darse de baja del resumen semanal</a></p>
 </body>
 </html>`;

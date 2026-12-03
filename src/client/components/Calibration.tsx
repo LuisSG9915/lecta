@@ -9,7 +9,11 @@ import {
   type CatResponseRecord,
   type CatSessionState,
 } from "../lib/calibration";
-import { calibrationBankZipf, getCalibrationBankByLang } from "../../shared/calibration-bank";
+import {
+  calibrationBankZipf,
+  calibrationSampleContext,
+  getCalibrationBankByLang,
+} from "../../shared/calibration-bank";
 import { levelThetaOf } from "../lib/coverage";
 import {
   DEFAULT_THRESHOLD_LEARNER,
@@ -47,6 +51,7 @@ function levelLabelFromCat(history: CatResponseRecord[], lang: string): string {
 }
 
 export default function Calibration({
+  words,
   language = "es",
   hasPendingBook = false,
   onDone,
@@ -136,6 +141,17 @@ export default function Calibration({
       ? "Ajuste rápido · Inglés (15 s)"
       : "Ajuste rápido · Español (15 s)";
 
+  const currentContext = session.currentItem
+    ? (words
+        ?.find(
+          (w) =>
+            w.lemma.trim().toLowerCase() ===
+            session.currentItem!.word.trim().toLowerCase(),
+        )
+        ?.sampleContext?.trim() ||
+        calibrationSampleContext(session.currentItem.word, session.lang))
+    : null;
+
   return (
     <Sheet
       label="Ajuste rápido de vocabulario"
@@ -210,6 +226,11 @@ export default function Calibration({
               <h2 className="cat-word-title">{session.currentItem.word}</h2>
               {session.currentItem.posHint ? (
                 <p className="cat-word-pos">{session.currentItem.posHint}</p>
+              ) : null}
+              {currentContext ? (
+                <p className="cat-word-context" data-testid="calibration-context">
+                  «{currentContext}»
+                </p>
               ) : null}
               <p className="cat-word-hint">
                 ¿Reconoces qué significa esta palabra al leer?

@@ -243,12 +243,50 @@ describe("prompt del coach", () => {
     expect((await readCachedCoach(env2, "u1", now))?.text).toContain("4 de 7 días");
   });
 
-  it("respaldo con singular correcto", () => {
-    const base = { daysRead: 2, minutes: 10, newWords: 1, reviews: 0, overdue: 1, currentBook: null };
-    const t = deterministicCoachFallback(base as never);
+  it("respaldo con singular correcto, sin culpa ni deuda de palabras vencidas", () => {
+    const base = { daysRead: 2, minutes: 10, newWords: 1, reviews: 0, overdue: 12, currentBook: null };
+    const t = deterministicCoachFallback(base);
     expect(t).toContain("1 palabra nueva.");
-    expect(t).toContain("1 palabra vencida:");
-    expect(deterministicCoachFallback({ ...base, newWords: 2, overdue: 3 } as never)).toContain("2 palabras nuevas");
+    expect(t).not.toMatch(/vencid|repásalas primero|atrasad/i);
+    expect(deterministicCoachFallback({ ...base, newWords: 2, overdue: 3 })).toContain("2 palabras nuevas");
+  });
+
+  it("respaldo y prompt incluyen hitos cualitativos (palabras asentadas y libros avanzados)", () => {
+    const input = {
+      daysRead: 3,
+      minutes: 45,
+      newWords: 4,
+      reviews: 6,
+      overdue: 8,
+      currentBook: "Marianela",
+      settledWords: ["sosiego", "perenne"],
+      booksAdvanced: [{ title: "Marianela", progress: 72 }],
+    };
+    const prompt = buildCoachPrompt(input);
+    expect(prompt).toContain("Palabras recién asentadas esta semana (2): sosiego, perenne");
+    expect(prompt).toContain("Libros con avance esta semana: Marianela (72%)");
+    expect(prompt).not.toMatch(/vencid/i);
+    expect(coachClaimsMatch("Leíste 3 días y asentaste 2 palabras nuevas.", input)).toBe(true);
+
+    const fb = deterministicCoachFallback(input);
+    expect(fb).toContain("«sosiego»");
+    expect(fb).toContain("«perenne»");
+    expect(fb).not.toMatch(/vencid|repásalas primero/i);
+
+    const fbBook = deterministicCoachFallback({ ...input, settledWords: [] });
+    expect(fbBook).toContain("«Marianela»");
+    expect(fbBook).not.toMatch(/vencid/i);
+
+    const fbPause = deterministicCoachFallback({
+      daysRead: 0,
+      minutes: 0,
+      newWords: 0,
+      reviews: 0,
+      overdue: 10,
+      currentBook: "Marianela",
+    });
+    expect(fbPause).toContain("«Marianela»");
+    expect(fbPause).not.toMatch(/no leíste|vencid/i);
   });
 
   it("semana ISO", () => {

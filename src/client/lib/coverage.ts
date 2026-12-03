@@ -190,6 +190,46 @@ export function coverageOfBook(
   const covered = prediction.savedCount + prediction.knownCount;
   const newWordsCount =
     prediction.predicted.length + (prediction.deferred?.length ?? 0);
+
+  // Cuando el manifiesto trae `occurrences`, ponderamos la cobertura por
+  // apariciones (tokens) para reflejar la comprensión del texto corrido en
+  // lugar de subestimarla por formas únicas raras que salen una sola vez.
+  let percent: number;
+  let measuredShare: number;
+  if (occurrences && forms.length > 0) {
+    const uncoveredForms = new Set<string>();
+    for (const item of prediction.predicted) uncoveredForms.add(item.form);
+    for (const item of prediction.deferred ?? []) uncoveredForms.add(item.form);
+    for (const form of prediction.missing) uncoveredForms.add(form);
+    for (const item of prediction.uncertain) uncoveredForms.add(item.form);
+
+    const unmeasuredForms = new Set<string>(prediction.missing);
+    for (const item of prediction.uncertain) unmeasuredForms.add(item.form);
+
+    let totalWeight = 0;
+    let coveredWeight = 0;
+    let measuredWeight = 0;
+    for (const form of forms) {
+      const raw = occurrences[form];
+      const weight = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 1;
+      totalWeight += weight;
+      if (!uncoveredForms.has(form)) coveredWeight += weight;
+      if (!unmeasuredForms.has(form)) measuredWeight += weight;
+    }
+    percent = totalWeight > 0 ? Math.round((coveredWeight / totalWeight) * 100) : 0;
+    measuredShare = totalWeight > 0 ? measuredWeight / totalWeight : 0;
+  } else {
+    percent = prediction.total
+      ? Math.round((covered / prediction.total) * 100)
+      : 0;
+    measuredShare = prediction.total
+      ? (prediction.total -
+          prediction.missing.length -
+          prediction.uncertain.length) /
+        prediction.total
+      : 0;
+  }
+
   const reencounterLemmas = new Map<string, number>();
   for (const form of forms) {
     const lower = form.toLowerCase();
@@ -206,18 +246,11 @@ export function coverageOfBook(
     else reencounterLemmas.set(lemma, 1);
   }
   return {
-    percent: prediction.total
-      ? Math.round((covered / prediction.total) * 100)
-      : 0,
+    percent,
     total: prediction.total,
     missing: prediction.missing.length,
     uncertain: prediction.uncertain.length,
-    measuredShare: prediction.total
-      ? (prediction.total -
-          prediction.missing.length -
-          prediction.uncertain.length) /
-        prediction.total
-      : 0,
+    measuredShare,
     newWordsCount,
     reencuentrosCount: reencounterLemmas.size,
     reencuentrosPonderados: [...reencounterLemmas.values()].reduce((sum, n) => sum + n, 0),

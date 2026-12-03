@@ -638,16 +638,19 @@ export default function App() {
   // mantiene para reintentar cuando no.
   const requestCalibration = async (language = "es"): Promise<boolean> => {
     if (calibrationWords) return true;
-    const { getCalibrationBankByLang } = await import("../shared/calibration-bank");
-    const words: CalibrationWord[] = getCalibrationBankByLang(language).map(
+    const normLang = (language || "es").trim().slice(0, 2).toLowerCase() || "es";
+    const { calibrationSampleContext, getCalibrationBankByLang } = await import(
+      "../shared/calibration-bank"
+    );
+    const words: CalibrationWord[] = getCalibrationBankByLang(normLang).map(
       (item) => ({
         lemma: item.word,
         definition: null,
-        sampleContext: item.posHint,
+        sampleContext: calibrationSampleContext(item.word, normLang) ?? item.posHint,
       }),
     );
     if (!words.length) return false;
-    showCalibration(words, null, language);
+    showCalibration(words, null, normLang);
     return true;
   };
 
@@ -2312,8 +2315,16 @@ export default function App() {
     navigateTo("vocabulary");
   };
 
-  const handleOpenCalibration = () => {
-    void requestCalibration();
+  const handleOpenCalibration = (language?: string) => {
+    const activeBook = lastReadBook
+      ? library.find((item) => item.hash === lastReadBook.hash)
+      : undefined;
+    const resolved =
+      (language || activeBook?.language || library[0]?.language || "es")
+        .trim()
+        .slice(0, 2)
+        .toLowerCase() || "es";
+    void requestCalibration(resolved);
   };
 
   // El aviso de conflicto es una capa del historial como las demás:
@@ -2797,7 +2808,7 @@ export default function App() {
                     onOpenPractice={() => navigateTo("vocabulary")}
                     onOpenAccount={() => navigateTo("account")}
                     onOpenJourney={() => openJourneyFrom("shelf")}
-                    onRequestCalibration={() => void requestCalibration()}
+                    onRequestCalibration={(lang) => handleOpenCalibration(lang)}
                     user={session?.user ?? null}
                     syncing={false}
                   />
