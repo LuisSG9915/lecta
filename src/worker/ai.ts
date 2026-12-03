@@ -845,12 +845,14 @@ export const EXPLAIN_SYSTEM_PROMPT = `Eres un lexicógrafo de español. Explicas
 Reglas: máximo 45 palabras. Si la palabra es una forma flexionada, menciona su lema entre paréntesis. Si la palabra tiene varios sentidos, di cuál aplica en esa oración. No repitas la oración completa ni comiences con "La palabra".`;
 
 export function buildExplainSystemPrompt(language = "es", nativeLanguage = "es"): string {
-  if (language === "en" && nativeLanguage === "es") {
+  const lang = language.slice(0, 2).toLowerCase();
+  const native = nativeLanguage.slice(0, 2).toLowerCase();
+  if (lang === "en" && native === "es") {
     return `Eres un profesor bilingüe inglés-español. Explicas en español a un hispanohablante qué significa una palabra en inglés en la oración concreta donde aparece — el sentido contextual exacto y su traducción natural ahí. Devuelve SOLO un objeto JSON válido con esta forma exacta, sin texto extra:
 {"explanation":"<una o dos frases breves en español neutro>"}
 Reglas: máximo 45 palabras. La explicación debe estar en español. Si la palabra es una forma flexionada o modismo, menciona su lema o forma base entre paréntesis (ej. «pasado de look for»). Di qué significa en esa oración exacta. No repitas la oración completa ni comiences con "La palabra".`;
   }
-  if (language === "es" && nativeLanguage === "en") {
+  if (lang === "es" && native === "en") {
     return `You are a bilingual Spanish-English language tutor. Explain in English to an English speaker what a Spanish word means in the specific sentence where it appears. Return ONLY a valid JSON object in this exact format:
 {"explanation":"<one or two brief sentences in English>"}
 Rules: maximum 45 words. Explanation must be in English. If inflected, mention its base lemma in parentheses. Explain what it means in that specific sentence. Do not repeat the entire sentence or start with "The word".`;

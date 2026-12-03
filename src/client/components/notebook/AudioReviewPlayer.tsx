@@ -83,7 +83,11 @@ export default function AudioReviewPlayer({
   const canGrade = Boolean(onGrade) && activeWords.some((w) => isReviewDueWord(w));
   const [mode, setMode] = useState<Mode>(() => (canGrade ? "active" : "flow"));
   const effectiveMode: Mode =
-    !canGrade && mode === "active" ? "flow" : mode;
+    !canGrade && mode === "active"
+      ? "flow"
+      : canGrade && mode === "listen"
+        ? "flow"
+        : mode;
   const singleLanguageFlow = effectiveMode === "flow";
   const modeRef = useRef<Mode>(effectiveMode);
   useEffect(() => {
@@ -231,14 +235,16 @@ export default function AudioReviewPlayer({
           aria-label="Filtro de palabras para el repaso en audio"
           style={{ marginBottom: "var(--s-2)" }}
         >
-          <button
-            type="button"
-            data-active={scope === "dose" || undefined}
-            aria-pressed={scope === "dose"}
-            onClick={() => setScope("dose")}
-          >
-            Dosis de hoy ({Math.min(AUDIO_REVIEW_DAILY_DOSE, words.length)})
-          </button>
+          {hasDoseFilter ? (
+            <button
+              type="button"
+              data-active={scope === "dose" || undefined}
+              aria-pressed={scope === "dose"}
+              onClick={() => setScope("dose")}
+            >
+              Dosis de hoy ({Math.min(AUDIO_REVIEW_DAILY_DOSE, words.length)})
+            </button>
+          ) : null}
           {hasBookFilter ? (
             <button
               type="button"
@@ -250,16 +256,14 @@ export default function AudioReviewPlayer({
               Libro actual ({bookWordCount})
             </button>
           ) : null}
-          {hasDoseFilter ? (
-            <button
-              type="button"
-              data-active={scope === "all" || undefined}
-              aria-pressed={scope === "all"}
-              onClick={() => setScope("all")}
-            >
-              Todas ({words.length})
-            </button>
-          ) : null}
+          <button
+            type="button"
+            data-active={scope === "all" || undefined}
+            aria-pressed={scope === "all"}
+            onClick={() => setScope("all")}
+          >
+            Todas ({words.length})
+          </button>
         </div>
       ) : null}
 

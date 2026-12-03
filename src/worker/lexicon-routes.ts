@@ -20,6 +20,12 @@ import { ITEM_UNITS_PER_HOUR, VERIFY_UNITS_PER_HOUR, EXPLAIN_UNITS_PER_HOUR } fr
 
 export const lexiconRoutes = new Hono<{ Bindings: WorkerEnv }>();
 
+// Códigos de idioma cortos: van dentro del prompt IA, no se acepta texto libre.
+const sanitizeLangCode = (value: unknown, fallback = "es"): string =>
+  typeof value === "string" && /^[a-z]{2,3}(-[a-z]{2})?$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : fallback;
+
 lexiconRoutes.get("/api/lexicon/lookup", async (context) => {
   const form = context.req.query("form")?.trim();
   const language = context.req.query("lang")?.trim() || "es";
@@ -562,8 +568,8 @@ lexiconRoutes.post("/api/lexicon/verify-sentence", requireLectaPlus, async (cont
   const form = typeof body?.form === "string" ? body.form.trim() : "";
   const meaning = typeof body?.meaning === "string" ? body.meaning.trim() : "";
   const sentence = typeof body?.sentence === "string" ? body.sentence.trim() : "";
-  const language = typeof body?.language === "string" ? body.language.trim() : "es";
-  const nativeLanguage = typeof body?.nativeLanguage === "string" ? body.nativeLanguage.trim() : "es";
+  const language = sanitizeLangCode(body?.language, "es");
+  const nativeLanguage = sanitizeLangCode(body?.nativeLanguage, "es");
   if (!form || form.length > 100 || !meaning || meaning.length > 500 || !sentence || sentence.length > 300)
     return context.json({ error: "Falta la oración o la palabra." }, 400);
   if (!getConnectionString(context.env))
@@ -642,8 +648,8 @@ const explainCache = createTtlCache<string>({ maxEntries: 200 });
 lexiconRoutes.post("/api/lexicon/explain", requireLectaPlus, async (context) => {
   const body = await context.req.json().catch(() => null);
   const form = typeof body?.form === "string" ? body.form.trim() : "";
-  const language = typeof body?.language === "string" ? body.language.trim() : "es";
-  const nativeLanguage = typeof body?.nativeLanguage === "string" ? body.nativeLanguage.trim() : "es";
+  const language = sanitizeLangCode(body?.language, "es");
+  const nativeLanguage = sanitizeLangCode(body?.nativeLanguage, "es");
   const contextText = typeof body?.context === "string" ? body.context.trim() : "";
   if (!form || form.length > 100 || !contextText || contextText.length > 500)
     return context.json({ error: "Faltan la palabra o la oración." }, 400);

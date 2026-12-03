@@ -135,4 +135,90 @@ describe("AudioReviewPlayer", () => {
     expect(runnerCalls.at(-1)).toEqual({ count: 3, singleLanguageFlow: true });
     expect(host.textContent).toContain("Un solo idioma y voz continua");
   });
+
+  it("con ≤5 palabras de varios libros muestra «Todas» activo y mantiene un botón de modo activo al pasar de no-vencidas («Con glosa al oído») a vencidas", async () => {
+    vi.spyOn(audioReview, "createAudioReviewRunner").mockImplementation((words, opts) => ({
+      getSnapshot: () => ({
+        status: "playing",
+        index: 0,
+        total: words.length,
+        phase: "prompt",
+        currentWord: words[0] ?? null,
+      }),
+      start: vi.fn(async () => {
+        opts?.onChange?.({
+          status: "playing",
+          index: 0,
+          total: words.length,
+          phase: "prompt",
+          currentWord: words[0] ?? null,
+        });
+      }),
+      pause: vi.fn(),
+      resume: vi.fn(async () => undefined),
+      next: vi.fn(async () => undefined),
+      prev: vi.fn(async () => undefined),
+      stop: vi.fn(),
+    }));
+
+    const futureDue = new Date(Date.now() + 5 * 86_400_000);
+    // 4 palabras totales (<=5): 2 del libro actual NO vencidas, 2 de otro libro vencidas
+    const words: audioReview.AudioReviewWord[] = [
+      {
+        key: "en:a1",
+        form: "a1",
+        meaning: "m1",
+        language: "en",
+        bookHash: "book-a",
+        bookTitle: "Book A",
+        presentedAt: 1,
+        card: { ...makeWords(1)[0]!.card!, due: futureDue },
+      },
+      {
+        key: "en:a2",
+        form: "a2",
+        meaning: "m2",
+        language: "en",
+        bookHash: "book-a",
+        bookTitle: "Book A",
+        presentedAt: 1,
+        card: { ...makeWords(1)[0]!.card!, due: futureDue },
+      },
+      { ...makeWords(1)[0]!, key: "en:b1", form: "b1", bookHash: "book-b", bookTitle: "Book B" },
+      { ...makeWords(1)[0]!, key: "en:b2", form: "b2", bookHash: "book-b", bookTitle: "Book B" },
+    ];
+
+    act(() =>
+      root.render(
+        h(AudioReviewPlayer, {
+          words,
+          onClose: vi.fn(),
+          onGrade: vi.fn(async () => undefined),
+          currentBookHash: "book-a",
+          currentBookTitle: "Book A",
+        }),
+      ),
+    );
+    await flush();
+
+    // Con <=5 palabras y filtro de libro, «Todas (4)» debe estar visible y activo
+    const allBtn = findButton("Todas (4)")!;
+    expect(allBtn).toBeTruthy();
+    expect(allBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // Cambiamos a «Libro actual (2)» (sin vencidas -> canGrade false), elegimos «Con glosa al oído»
+    click(findButton("Libro actual (2)")!);
+    await flush();
+    const listenBtn = findButton("Con glosa al oído")!;
+    expect(listenBtn).toBeTruthy();
+    click(listenBtn);
+    await flush();
+    expect(listenBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // Volvemos a «Todas (4)» (con vencidas -> canGrade true): debe caer en «Escucha fluida» activo
+    click(findButton("Todas (4)")!);
+    await flush();
+    const flowBtn = findButton("Escucha fluida")!;
+    expect(flowBtn.getAttribute("aria-pressed")).toBe("true");
+  });
 });
