@@ -13,11 +13,12 @@ import {
 
 const TTS_KEY = "lecta:tts";
 
-// Ritmo de escucha en segunda lengua: «continuous» (sin pausas añadidas),
-// «breath» (un respiro tras cada oración para repetirla en voz alta) y
-// «double» (repite una vez las oraciones con palabras difíciles).
-export type TtsRhythm = "continuous" | "breath" | "double";
-export const TTS_RHYTHMS: readonly TtsRhythm[] = ["continuous", "breath", "double"];
+// Ritmo de escucha: «continuous» (velocidad constante), «guided» (baja un poco
+// el paso en frases con palabras retadoras), «breath» (un respiro tras cada
+// oración para repetirla en voz alta) y «double» (repite una vez las oraciones
+// con palabras difíciles).
+export type TtsRhythm = "continuous" | "guided" | "breath" | "double";
+export const TTS_RHYTHMS: readonly TtsRhythm[] = ["continuous", "guided", "breath", "double"];
 
 export type TtsSettings = {
   // El lector activó la función tras el aviso de privacidad. Sin
@@ -34,6 +35,8 @@ export type TtsSettings = {
   // Seguir sonando con la pantalla apagada (solo voz neural; opt-in).
   backgroundAudio: boolean;
   rhythm: TtsRhythm;
+  // Al capturar «Joya», susurrar una glosa breve offline sin salir del libro.
+  whisperGloss: boolean;
 };
 
 export const TTS_SETTINGS_DEFAULTS: TtsSettings = {
@@ -47,6 +50,7 @@ export const TTS_SETTINGS_DEFAULTS: TtsSettings = {
   autoAdvanceChapter: true,
   backgroundAudio: false,
   rhythm: "continuous",
+  whisperGloss: false,
 };
 
 const VALID_ENGINES: readonly TtsEngineMode[] = ["auto", "kitten-neural", "browser"];
@@ -74,6 +78,7 @@ const parse = (raw: string | null): TtsSettings => {
       autoAdvanceChapter: v.autoAdvanceChapter !== false,
       backgroundAudio: v.backgroundAudio === true,
       rhythm: TTS_RHYTHMS.includes(v.rhythm as TtsRhythm) ? (v.rhythm as TtsRhythm) : "continuous",
+      whisperGloss: v.whisperGloss === true,
     };
   } catch {
     return TTS_SETTINGS_DEFAULTS;

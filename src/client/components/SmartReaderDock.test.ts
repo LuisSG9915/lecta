@@ -259,15 +259,65 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     expect(container.querySelector(".dock-sleep-popover")).toBeNull();
   });
 
-  it("el sheet de sueño ofrece «Escuchar en segundo plano» con nota honesta", () => {
+  it("el sheet de sueño ofrece «Escuchar en segundo plano» con nota honesta y deja el ritmo fuera", () => {
     const onToggleBackgroundAudio = vi.fn();
-    render({ ttsSnap: speakingSnap, onSetSleepTimer: vi.fn(), onToggleBackgroundAudio, backgroundAudio: false });
+    render({
+      ttsSnap: speakingSnap,
+      onSetSleepTimer: vi.fn(),
+      onToggleBackgroundAudio,
+      backgroundAudio: false,
+      onSetRhythm: vi.fn(),
+      onToggleWhisperGloss: vi.fn(),
+    });
     act(() => (container.querySelector(".dock-sleep-btn") as HTMLButtonElement).click());
+    const sleepPopover = container.querySelector(".dock-sleep-popover");
+    expect(sleepPopover?.textContent).not.toContain("Ritmo de escucha");
     const toggles = container.querySelectorAll<HTMLInputElement>(".dock-sleep-toggle input");
     expect(toggles).toHaveLength(2);
     act(() => toggles[1].click());
     expect(onToggleBackgroundAudio).toHaveBeenCalledWith(true);
     expect(container.querySelector(".dock-sleep-popover .setting-hint")?.textContent).toMatch(/voz neural/);
+  });
+
+  it("expone «Ritmo de escucha» (incluido Acompañado) y «Susurrar significado al guardar» en su propio control del dock de audio", () => {
+    const onSetRhythm = vi.fn();
+    const onToggleWhisperGloss = vi.fn();
+    render({
+      ttsSnap: speakingSnap,
+      onSetSleepTimer: vi.fn(),
+      rhythm: "continuous",
+      onSetRhythm,
+      whisperGloss: false,
+      onToggleWhisperGloss,
+    });
+    const rhythmBtn = container.querySelector(".dock-rhythm-btn") as HTMLButtonElement;
+    expect(rhythmBtn).not.toBeNull();
+    expect(rhythmBtn.getAttribute("aria-label")).toBe("Ritmo de escucha");
+
+    act(() => rhythmBtn.click());
+    const popover = container.querySelector(".dock-rhythm-popover");
+    expect(popover).not.toBeNull();
+    const opts = Array.from(popover!.querySelectorAll<HTMLButtonElement>(".dock-sleep-option"));
+    expect(opts.map((o) => o.textContent)).toEqual([
+      "Continuo",
+      "Acompañado",
+      "Con respiro",
+      "Doble en frases difíciles",
+    ]);
+
+    act(() => opts[1].click());
+    expect(onSetRhythm).toHaveBeenCalledWith("guided");
+
+    const whisperToggle = popover!.querySelector<HTMLInputElement>(".dock-whisper-toggle input");
+    expect(whisperToggle).not.toBeNull();
+    expect(whisperToggle!.checked).toBe(false);
+    act(() => whisperToggle!.click());
+    expect(onToggleWhisperGloss).toHaveBeenCalledWith(true);
+
+    // Abrir sueño cierra ritmo sin dejar dos popovers abiertos
+    act(() => (container.querySelector(".dock-sleep-btn") as HTMLButtonElement).click());
+    expect(container.querySelector(".dock-rhythm-popover")).toBeNull();
+    expect(container.querySelector(".dock-sleep-popover")).not.toBeNull();
   });
 
   it("muestra la cuenta atrás del sleep timer en la luna", () => {

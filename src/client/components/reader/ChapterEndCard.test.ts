@@ -160,6 +160,48 @@ describe("ChapterEndCard", () => {
   it("sin reencuentros no hay línea", () => {
     render(1);
     expect(host.textContent).not.toContain("Leíste sin detenerte");
+    expect(host.textContent).not.toContain("Escuchaste sin detenerte");
+  });
+
+  it("muestra palabras del Herbario reconocidas al oído y evita duplicarlas con los reencuentros leídos", () => {
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 3",
+          summaryParts: "",
+          wordCount: 0,
+          reencounters: ["atisbo", "sesgo"],
+          heardReencounters: ["atisbo", "efímero"],
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+        }),
+      );
+    });
+    expect(host.textContent).toContain(
+      "Leíste sin detenerte 1 palabra de tu Herbario: sesgo.",
+    );
+    expect(host.textContent).toContain(
+      "Escuchaste sin detenerte 2 palabras de tu Herbario: atisbo, efímero.",
+    );
+
+    // Si todas las de reencounters fueron oídas, solo aparece una línea serena.
+    act(() => {
+      root.render(
+        h(ChapterEndCard, {
+          label: "Capítulo 3",
+          summaryParts: "",
+          wordCount: 0,
+          reencounters: ["atisbo"],
+          heardReencounters: ["atisbo"],
+          onFixWords: vi.fn(),
+          onOpenNotebook: vi.fn(),
+        }),
+      );
+    });
+    expect(host.textContent).not.toContain("Leíste sin detenerte");
+    expect(host.textContent).toContain(
+      "Escuchaste sin detenerte 1 palabra de tu Herbario: atisbo.",
+    );
   });
 
   it("en el último capítulo ofrece el colofón", () => {

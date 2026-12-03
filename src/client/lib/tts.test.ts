@@ -24,12 +24,18 @@ import {
 import {
   breathPauseMs,
   createTtsController,
+  effectiveSentenceRate,
+  extractHerbarioWordsFromSentence,
+  isAdaptiveHardSentence,
+  isHerbarioWordChallenging,
   NEURAL_SLOW_NOTICE,
   playSentencesLoop,
   resetNeuralSlowDemotion,
   sentenceStillValid,
   stopAllTtsPlayback,
   TtsAudioController,
+  WHISPER_PAUSE_MS,
+  WHISPER_RESUME_PAUSE_MS,
   type TtsControllerDeps,
 } from "./ttsController";
 import {
@@ -669,6 +675,7 @@ describe("ttsGuards", () => {
 
 type FakeSpeaker = {
   spoken: string[];
+  rates: number[];
   ended(): void;
   stalled(kind: "start" | "mid" | "resume"): void;
   pauseCount: number;
@@ -703,6 +710,7 @@ const makeDeps = (roots: HTMLElement[]) => {
     makeSpeaker: (ev) => {
       const fake: FakeSpeaker = {
         spoken: [],
+        rates: [],
         pauseCount: 0,
         resumeCount: 0,
         cancelCount: 0,
@@ -710,7 +718,10 @@ const makeDeps = (roots: HTMLElement[]) => {
         stalled: (k) => ev.onStalled(k),
       };
       const speaker = {
-        speak: (t: string) => void fake.spoken.push(t),
+        speak: (t: string, r: number) => {
+          fake.spoken.push(t);
+          fake.rates.push(r);
+        },
         pause: () => void fake.pauseCount++,
         resume: () => void fake.resumeCount++,
         cancel: () => void fake.cancelCount++,
@@ -1037,14 +1048,256 @@ describe("ttsController", () => {
     });
   });
 
-  it("cicla velocidades del reproductor hasta 2× y vuelve", async () => {
+  it("cicla velocidades del reproductor desde 0.8× hasta 2× y vuelve", async () => {
     consent();
+    expect(TTS_PLAYER_RATES[0]).toBe(0.8);
     const { deps } = makeDeps([section("<p>Frase.</p>")]);
     const ctl = createTtsController(deps);
     const seen: number[] = [];
     for (let i = 0; i < TTS_PLAYER_RATES.length; i += 1) seen.push(ctl.cycleRate(TTS_PLAYER_RATES));
+    expect(seen).toContain(0.8);
     expect(seen).toContain(2);
     expect(ctl.cycleRate(TTS_PLAYER_RATES)).toBe(seen[0]);
+  });
+
+  it("parse de ajustes conserva rhythm guided y whisperGloss opt-in", () => {
+    expect(loadTtsSettings().whisperGloss).toBe(false);
+    saveTtsSettings({ rhythm: "guided", whisperGloss: true });
+    expect(loadTtsSettings().rhythm).toBe("guided");
+    expect(loadTtsSettings().whisperGloss).toBe(true);
+  });
+
+  describe("lectura bimodal adaptativa al Herbario, glosa susurrada y re-escucha", () => {
+    it("isAdaptiveHardSentence distingue palabras activas/vencidas de palabras dominadas y usa el umbral real", () => {
+      const now = Date.UTC(2026, 11, 3, 12, 0, 0);
+      const mastered = {
+        form: "efímero",
+        lemma: "efímero",
+        card: { state: 2, stability: 45, due: new Date(now + 20 * 86_400_000) },
+      };
+      const learning = {
+        form: "lánguida",
+        lemma: "lánguido",
+        card: { state: 1, stability: 2, due: new Date(now + 86_400_000) },
+      };
+      const dueToday = {
+        form: "atisbo",
+        lemma: "atisbo",
+        card: { state: 2, stability: 30, due: new Date(now - 1_000) },
+      };
+      expect(isHerbarioWordChallenging(mastered, now)).toBe(false);
+      expect(isHerbarioWordChallenging(learning, now)).toBe(true);
+      expect(isHerbarioWordChallenging(dueToday, now)).toBe(true);
+
+      const zipfFor = (form: string) =>
+        ({ efímero: 2.1, lánguida: 2.4, atisbo: 2.5, proceloso: 2.8, casa: 5.5 })[form] ?? null;
+
+      // Dominada hace meses: no frena ni siquiera si su Zipf es bajo.
+      expect(
+        isAdaptiveHardSentence("Un brillo efímero sobre la casa.", {
+          savedWords: [mastered],
+          threshold: 3.2,
+          zipfFor,
+          nowMs: now,
+        }),
+      ).toBe(false);
+
+      // En aprendizaje o vencida hoy: sí dispara el acompañamiento.
+      expect(
+        isAdaptiveHardSentence("Una tarde lánguida.", {
+          savedWords: [learning],
+          threshold: 2.0,
+          zipfFor,
+          nowMs: now,
+        }),
+      ).toBe(true);
+      expect(
+        isAdaptiveHardSentence("Un atisbo de luz.", {
+          savedWords: [dueToday],
+          threshold: 2.0,
+          zipfFor,
+          nowMs: now,
+        }),
+      ).toBe(true);
+
+      // Palabra rara bajo el umbral real del lector (3.2), pero no bajo 2.5.
+      expect(
+        isAdaptiveHardSentence("El mar proceloso.", {
+          savedWords: [],
+          threshold: 3.2,
+          zipfFor,
+          nowMs: now,
+        }),
+      ).toBe(true);
+      expect(
+        isAdaptiveHardSentence("El mar proceloso.", {
+          savedWords: [],
+          threshold: 2.5,
+          zipfFor,
+          nowMs: now,
+        }),
+      ).toBe(false);
+      // Explícitamente conocida: tampoco frena.
+      expect(
+        isAdaptiveHardSentence("El mar proceloso.", {
+          savedWords: [],
+          threshold: 3.2,
+          zipfFor,
+          isKnown: (f) => f === "proceloso",
+          nowMs: now,
+        }),
+      ).toBe(false);
+    });
+
+    it("effectiveSentenceRate baja a ~0.85× acotado en guided y conserva base en el resto", () => {
+      expect(effectiveSentenceRate(1, "guided", true)).toBe(0.85);
+      expect(effectiveSentenceRate(0.8, "guided", true)).toBe(0.68);
+      expect(effectiveSentenceRate(1, "guided", false)).toBe(1);
+      expect(effectiveSentenceRate(1, "continuous", true)).toBe(1);
+    });
+
+    it("ritmo «guided» reduce velocidad suavemente en frases retadoras y recupera en la siguiente", async () => {
+      consent();
+      saveTtsSettings({ rhythm: "guided", rate: 1 });
+      const { deps, speakers } = makeDeps([
+        section("<p>Una palabra lánguida. Otra frase común.</p>"),
+      ]);
+      deps.isHardSentence = (text) => text.includes("lánguida");
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      expect(speakers[0].spoken).toEqual(["Una palabra lánguida."]);
+      expect(speakers[0].rates).toEqual([0.85]);
+      // Sin repeticiones ni cortes bruscos: al terminar avanza y recupera 1×.
+      speakers[0].ended();
+      expect(speakers[0].spoken).toEqual(["Una palabra lánguida.", "Otra frase común."]);
+      expect(speakers[0].rates).toEqual([0.85, 1]);
+    });
+
+    it("ritmo «guided» sintetiza lookahead neural a velocidad adaptativa por oración", async () => {
+      consent();
+      saveTtsSettings({ engine: "kitten-neural", rhythm: "guided", rate: 1 });
+      const synthCalls: Array<{ text: string; speed: number }> = [];
+      const fakeKitten = {
+        isSupported: () => true,
+        isReady: () => true,
+        synthesize: vi.fn(async (text: string, _v: string, speed: number) => {
+          synthCalls.push({ text, speed });
+          return { sampleRate: 24000, length: 100, duration: 0.2 } as AudioBuffer;
+        }),
+        play: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        stop: vi.fn(),
+        setKeepAlive: vi.fn(),
+        isPlaying: () => true,
+        getModelProgress: () => ({ status: "ready" as const, percent: 100 }),
+      };
+      const { deps } = makeDeps([section("<p>Easy first. Hard second. Easy third.</p>")]);
+      deps.language = () => "en";
+      deps.isHardSentence = (t) => t.includes("Hard");
+      deps.kittenEngine = fakeKitten as unknown as KittenTtsEngine;
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      expect(synthCalls).toEqual([
+        { text: "Easy first.", speed: 1 },
+        { text: "Hard second.", speed: 0.85 },
+        { text: "Easy third.", speed: 1 },
+      ]);
+    });
+
+    it("whisperGloss: pausa breve, pronuncia la glosa corta a 0.85× y retoma sin cerrar sesión", async () => {
+      consent();
+      saveTtsSettings({ whisperGloss: true, rate: 1 });
+      const { deps, speakers } = makeDeps([section("<p>Un verde perenne. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      expect(speakers[0].spoken).toEqual(["Un verde perenne."]);
+
+      ctl.whisperGloss?.("Que dura mucho tiempo", { word: "perenne" });
+      expect(speakers[0].cancelCount).toBe(1);
+      expect(ctl.snapshot().status).toBe("speaking");
+
+      vi.advanceTimersByTime(WHISPER_PAUSE_MS);
+      const whisper = speakers[1];
+      expect(whisper?.spoken).toEqual(["perenne: Que dura mucho tiempo"]);
+      expect(whisper?.rates).toEqual([0.85]);
+
+      whisper.ended();
+      vi.advanceTimersByTime(WHISPER_RESUME_PAUSE_MS);
+      expect(speakers[2]?.spoken).toEqual(["Un verde perenne."]);
+      expect(speakers[2]?.rates).toEqual([1]);
+      expect(ctl.snapshot().status).toBe("speaking");
+    });
+
+    it("whisperGloss sin glosa local repite la oración actual a 0.85× y recupera base después", async () => {
+      consent();
+      saveTtsSettings({ whisperGloss: true, rate: 1 });
+      const { deps, speakers } = makeDeps([section("<p>Un verde perenne. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+
+      ctl.whisperGloss?.(null, { word: "perenne" });
+      vi.advanceTimersByTime(WHISPER_PAUSE_MS);
+      const slowSpeaker = speakers.at(-1)!;
+      expect(slowSpeaker.spoken).toEqual(["Un verde perenne."]);
+      expect(slowSpeaker.rates).toEqual([0.85]);
+
+      slowSpeaker.ended();
+      expect(slowSpeaker.spoken).toEqual(["Un verde perenne.", "Otra frase."]);
+      expect(slowSpeaker.rates).toEqual([0.85, 1]);
+    });
+
+    it("replayCurrentSentence reanuda desde el inicio de la oración tras pausa por word_lookup", async () => {
+      consent();
+      const { deps, speakers, events } = makeDeps([
+        section("<p>Primera frase. Segunda frase.</p>"),
+      ]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+      ctl.pause("word_lookup");
+      expect(ctl.snapshot().status).toBe("paused");
+      expect(ctl.snapshot().pauseReason).toBe("word_lookup");
+
+      ctl.replayCurrentSentence?.();
+      expect(ctl.snapshot().status).toBe("speaking");
+      expect(ctl.snapshot().pauseReason).toBeNull();
+      expect(speakers.at(-1)?.spoken).toEqual(["Primera frase."]);
+      expect(events.some((e) => e.kind === "tts_resumed")).toBe(true);
+    });
+
+    it("onSentenceFinished solo reporta oraciones escuchadas sin consulta ni captura", async () => {
+      consent();
+      const finished: string[] = [];
+      const { deps, speakers } = makeDeps([
+        section("<p>Un atisbo leve. Un brillo efímero. Sin pausa alguna.</p>"),
+      ]);
+      deps.onSentenceFinished = (text) => finished.push(text);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+
+      // Oración 0: escuchada de corrido.
+      speakers[0].ended();
+      // Oración 1: consultada / pausada por word_lookup → no cuenta como oída sin detenerse.
+      ctl.pause("word_lookup");
+      ctl.resume();
+      speakers[0].ended();
+      // Oración 2: escuchada de corrido.
+      speakers[0].ended();
+
+      expect(finished).toEqual(["Un atisbo leve.", "Sin pausa alguna."]);
+      expect(
+        extractHerbarioWordsFromSentence("Un atisbo leve.", [
+          { form: "atisbo", lemma: "atisbo" },
+          { form: "otro", lemma: "otro", deleted: true },
+        ]),
+      ).toEqual([{ lemma: "atisbo", form: "atisbo" }]);
+    });
   });
 
   it("parse de ajustes conserva 2× y autoAdvanceChapter", () => {

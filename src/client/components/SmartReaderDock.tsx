@@ -123,9 +123,12 @@ export interface SmartReaderDockProps {
   onToggleAutoAdvance?: (value: boolean) => void;
   backgroundAudio?: boolean;
   onToggleBackgroundAudio?: (value: boolean) => void;
-  /** Ritmo de escucha; sin `onSetRhythm` (libro en tu lengua) no se muestra. */
+  /** Ritmo de escucha (disponible en L1 y L2). */
   rhythm?: TtsRhythm;
   onSetRhythm?: (value: TtsRhythm) => void;
+  /** Susurrar significado breve offline al capturar «Joya». */
+  whisperGloss?: boolean;
+  onToggleWhisperGloss?: (value: boolean) => void;
   onOpenVoiceSelector?: () => void;
   onCaptureWord?: () => void;
   onStopAudio: () => void;
@@ -187,6 +190,8 @@ export default function SmartReaderDock({
   onToggleBackgroundAudio,
   rhythm = "continuous",
   onSetRhythm,
+  whisperGloss = false,
+  onToggleWhisperGloss,
   onOpenVoiceSelector,
   onCaptureWord,
   onStopAudio,
@@ -205,6 +210,7 @@ export default function SmartReaderDock({
 }: SmartReaderDockProps) {
   const [isModeSheetOpen, setIsModeSheetOpen] = useState(false);
   const [isSleepMenuOpen, setIsSleepMenuOpen] = useState(false);
+  const [isRhythmMenuOpen, setIsRhythmMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [chapterNotice, setChapterNotice] = useState<string | null>(null);
   const [wordCapturedToast, setWordCapturedToast] = useState(false);
@@ -326,7 +332,7 @@ export default function SmartReaderDock({
 
   // Cierra el popover si se presiona la tecla Escape
   useEffect(() => {
-    if (!isModeSheetOpen && !isSleepMenuOpen) return;
+    if (!isModeSheetOpen && !isSleepMenuOpen && !isRhythmMenuOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsModeSheetOpen(false);
@@ -334,17 +340,21 @@ export default function SmartReaderDock({
         modeOverlayRef.current = null;
         handle?.release();
         setIsSleepMenuOpen(false);
+        setIsRhythmMenuOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isModeSheetOpen, isSleepMenuOpen]);
+  }, [isModeSheetOpen, isSleepMenuOpen, isRhythmMenuOpen]);
 
-  // El popover del sueño solo existe en modo audio.
+  // Los popovers de audio solo existen en modo audio.
   const [prevAudioMode, setPrevAudioMode] = useState(isAudioMode);
   if (prevAudioMode !== isAudioMode) {
     setPrevAudioMode(isAudioMode);
-    if (!isAudioMode) setIsSleepMenuOpen(false);
+    if (!isAudioMode) {
+      setIsSleepMenuOpen(false);
+      setIsRhythmMenuOpen(false);
+    }
   }
 
   // Cuenta atrás visible solo mientras hay un plazo por tiempo.
@@ -540,6 +550,37 @@ export default function SmartReaderDock({
               />
               <span>Escuchar en segundo plano</span>
             </label>
+            <small className="setting-hint">
+              {IS_IOS
+                ? "En iPhone la voz se detiene al bloquear la pantalla; mantén la pantalla encendida o usa la voz neural."
+                : "Solo con la voz neural en Android. Con la voz del sistema la lectura se pausa al bloquear la pantalla."}
+            </small>
+          </div>
+        )}
+
+        {isRhythmMenuOpen && isAudioMode && (
+          <div
+            className="dock-mode-popover-backdrop"
+            data-testid="dock-rhythm-backdrop"
+            aria-hidden="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              setIsRhythmMenuOpen(false);
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+              setIsRhythmMenuOpen(false);
+            }}
+          />
+        )}
+
+        {isRhythmMenuOpen && isAudioMode && (
+          <div
+            className="dock-mode-popover dock-rhythm-popover"
+            role="dialog"
+            aria-label="Ritmo de escucha"
+          >
             {onSetRhythm ? (
               <>
                 <span className="dock-rhythm-label" id="dock-rhythm-label">
@@ -553,6 +594,7 @@ export default function SmartReaderDock({
                   {(
                     [
                       ["continuous", "Continuo"],
+                      ["guided", "Acompañado"],
                       ["breath", "Con respiro"],
                       ["double", "Doble en frases difíciles"],
                     ] as const
@@ -568,13 +610,32 @@ export default function SmartReaderDock({
                     </button>
                   ))}
                 </div>
+                <small className="setting-hint">
+                  {rhythm === "guided"
+                    ? "Baja un poco el paso en frases con palabras nuevas o de tu Herbario."
+                    : rhythm === "breath"
+                      ? "Deja una pausa breve tras cada frase para repetirla o asimilarla."
+                      : rhythm === "double"
+                        ? "Repite una vez las frases con palabras nuevas o de tu Herbario."
+                        : "Velocidad constante de principio a fin."}
+                </small>
               </>
             ) : null}
-            <small className="setting-hint">
-              {IS_IOS
-                ? "En iPhone la voz se detiene al bloquear la pantalla; mantén la pantalla encendida o usa la voz neural."
-                : "Solo con la voz neural en Android. Con la voz del sistema la lectura se pausa al bloquear la pantalla."}
-            </small>
+            {onToggleWhisperGloss ? (
+              <>
+                <label className="dock-sleep-toggle dock-whisper-toggle">
+                  <input
+                    type="checkbox"
+                    checked={whisperGloss}
+                    onChange={(e) => onToggleWhisperGloss(e.target.checked)}
+                  />
+                  <span>Susurrar significado al guardar</span>
+                </label>
+                <small className="setting-hint">
+                  Al tocar Joya, oirás una glosa breve sin detener tu lectura.
+                </small>
+              </>
+            ) : null}
           </div>
         )}
 
@@ -1079,12 +1140,41 @@ export default function SmartReaderDock({
                 {`${ttsSnap.rate}×`}
               </button>
 
+              {/* Ritmo de escucha y glosa susurrada */}
+              {onSetRhythm || onToggleWhisperGloss ? (
+                <button
+                  type="button"
+                  className={`dock-audio-pill-btn dock-pill-btn dock-rhythm-btn ${rhythm !== "continuous" || whisperGloss ? "is-rhythm-active" : ""}`}
+                  onClick={() => {
+                    setIsSleepMenuOpen(false);
+                    setIsRhythmMenuOpen((v) => !v);
+                  }}
+                  aria-label="Ritmo de escucha"
+                  aria-expanded={isRhythmMenuOpen}
+                  title="Ritmo de escucha"
+                >
+                  <Icon name="wave" size={16} />
+                  <span className="dock-action-label-collapsible">
+                    {rhythm === "guided"
+                      ? " Acompañado"
+                      : rhythm === "breath"
+                        ? " Respiro"
+                        : rhythm === "double"
+                          ? " Doble"
+                          : " Ritmo"}
+                  </span>
+                </button>
+              ) : null}
+
               {/* Temporizador de sueño */}
               {onSetSleepTimer ? (
                 <button
                   type="button"
                   className="dock-audio-pill-btn dock-pill-btn dock-sleep-btn"
-                  onClick={() => setIsSleepMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setIsRhythmMenuOpen(false);
+                    setIsSleepMenuOpen((v) => !v);
+                  }}
                   aria-label="Temporizador de sueño"
                   aria-expanded={isSleepMenuOpen}
                   title="Temporizador de sueño"

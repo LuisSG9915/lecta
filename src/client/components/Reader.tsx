@@ -14,9 +14,6 @@ import type { EpubBook } from "../lib/epub";
 import type { SpoilerBoundary } from "../lib/character-helper";
 const CharacterCastSheet = lazy(() => import("./reader/CharacterCastSheet"));
 const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
-// Ritmo «Doble en frases difíciles»: una palabra por debajo de esta
-// frecuencia (zipf) hace difícil la oración.
-const HARD_SENTENCE_ZIPF = 3;
 import { bookDisplayName } from "../lib/cover";
 import type { WordHit } from "../lib/words";
 import { extractWordAtPoint, offsetInBlock, sentenceRangeForHit, textBlockOf } from "../lib/words";
@@ -200,8 +197,10 @@ import { ReaderSearchAndTocSheet } from "./reader/ReaderSearchAndTocSheet";
 import { useReaderPersistence } from "../hooks/useReaderPersistence";
 import { useReaderAnnotationsAndSearch } from "../hooks/useReaderAnnotationsAndSearch";
 import { useReaderTts } from "../hooks/useReaderTts";
+import { isAdaptiveHardSentence } from "../lib/ttsController";
 import { useTtsLandingMarker } from "../hooks/useTtsLandingMarker";
 import { useTtsCaptureWord } from "../hooks/useTtsCaptureWord";
+import Icon from "./Icon";
 import { ensureEnglishLexicon, isLikelyProperNoun } from "../lib/character-helper";
 import { useAmbientSoundscape } from "../hooks/useAmbientSoundscape";
 import { useFocusAidEvaluation } from "../hooks/useFocusAidEvaluation";
@@ -1881,18 +1880,27 @@ export default function Reader({
     setBackgroundAudio,
     rhythm: ttsRhythm,
     setRhythm: setTtsRhythm,
+    whisperGloss: ttsWhisperGloss,
+    setWhisperGloss: setTtsWhisperGloss,
+    wordLookupResumePrompt,
+    dismissWordLookupResumePrompt,
+    replayCurrentSentence,
+    getHeardHerbarioWords,
+    heardVersion,
     setAutoAdvanceChapter,
     stopTts,
     handleStartAudio5Min,
   } = useReaderTts({
     currentChapterLabel: currentChapterTarget?.label ?? null,
     isHardSentence: (text) =>
-      (text.match(/[\p{L}\p{M}'-]+/gu) ?? []).some((token) => {
-        const lower = token.toLowerCase();
-        if (savedForms.current.has(lower)) return true;
-        const zipf = lower.length >= 4 ? zipfForForm(lower) : null;
-        return zipf != null && zipf < HARD_SENTENCE_ZIPF;
+      isAdaptiveHardSentence(text, {
+        savedWords: savedWordsRef.current,
+        threshold: profileRef.current?.threshold ?? baseThresholdRef.current,
+        zipfFor: zipfForForm,
+        isKnown: (form) => knowledgeMapRef.current.get(form)?.known === true,
       }),
+    glossLanguage: loadNativeLanguage(),
+    savedWordsRef,
     bookHash,
     bookTitle: bookDisplayName({ title, name: fileName }),
     state,
@@ -2621,6 +2629,16 @@ export default function Reader({
     setTtsCapturedToast, onWordCaptured: (f) => setTtsSessionCaptures((prev) => (prev.includes(f) ? prev : [...prev, f])),
     onCaptureUndone: (f) => setTtsSessionCaptures((prev) => prev.filter((item) => item !== f)),
     zipfFor: zipfForForm,
+    resolveLocalEntries: (form, lemma) => {
+      const entries = analysisFor(sectionIndexRef.current)?.entries;
+      if (!entries) return undefined;
+      return (
+        entries[form] ??
+        entries[form.toLowerCase()] ??
+        (lemma ? (entries[lemma] ?? entries[lemma.toLowerCase()]) : undefined)
+      );
+    },
+    glossLanguage: loadNativeLanguage(),
     exclude: (form, sentence) => {
       const lower = form.toLowerCase();
       return (
@@ -3208,6 +3226,7 @@ export default function Reader({
   // con el resumen: la tarjeta de cierre las nombra y permite confirmarlas en 1 toque.
   const [endReencounters, setEndReencounters] = useState<string[]>([]);
   const [endReencounterItems, setEndReencounterItems] = useState<EpisodicWordItem[]>([]);
+  const [endExcludedHeard, setEndExcludedHeard] = useState<string[]>([]);
   // Ex-libris del libro con sus palabras y su tiempo de lectura (lo abren el
   // resumen profundo y el colofón).
   const openBookExlibris = useCallback(() => {
@@ -3236,11 +3255,13 @@ export default function Reader({
         setEndWordQueue([]);
         setEndReencounters([]);
         setEndReencounterItems([]);
+        setEndExcludedHeard([]);
         return;
       }
       const lookedUpLemmas = new Set(
         currentChapterLookups.current.map((item) => (item.lemma || item.surfaceForm).toLowerCase()),
       );
+      setEndExcludedHeard(Array.from(lookedUpLemmas));
       const cleanReencounters: EpisodicWordItem[] = [];
       const seenReencounters = new Set<string>();
       for (const item of currentChapterPrimedWordsRef.current) {
@@ -3331,6 +3352,16 @@ export default function Reader({
     [endReencounterItems, bookHash, recordWordSaved],
   );
 
+  const endHeardReencounters = useMemo(() => {
+    if (!endSummary) return [];
+    void heardVersion;
+    const excluded = new Set(endExcludedHeard);
+    for (const captured of ttsSessionCaptures) {
+      excluded.add(captured.toLowerCase());
+    }
+    return getHeardHerbarioWords(endSummary.targetId, excluded);
+  }, [endSummary, endExcludedHeard, ttsSessionCaptures, heardVersion, getHeardHerbarioWords]);
+
   // Una vez calculado el resumen queda fijo aunque el scroll baje del
   // umbral (la propia tarjeta empuja el contenido al aparecer). Solo
   // se muestra en la última sección del tramo — no en las anteriores.
@@ -3345,6 +3376,7 @@ export default function Reader({
         summaryParts={summaryParts}
         wordCount={endWordQueue.length}
         reencounters={endReencounters}
+        heardReencounters={endHeardReencounters}
         bookId={bookHash}
         chapterId={endTarget.id}
         onConfirmReencounter={handleConfirmReencounter}
@@ -3773,11 +3805,9 @@ export default function Reader({
           backgroundAudio={backgroundAudio}
           setBackgroundAudio={setBackgroundAudio}
           rhythm={ttsRhythm}
-          setRhythm={
-            language.slice(0, 2).toLowerCase() !== loadNativeLanguage().slice(0, 2).toLowerCase()
-              ? setTtsRhythm
-              : undefined
-          }
+          setRhythm={setTtsRhythm}
+          whisperGloss={ttsWhisperGloss}
+          setWhisperGloss={setTtsWhisperGloss}
           stopTts={stopTts}
           handleTtsCaptureWord={handleTtsCaptureWord}
           handleRecapClick={handleRecapClick}
@@ -3994,6 +4024,34 @@ export default function Reader({
           onReturnFromFootnote={handleReturnFromFootnote}
           onDismissFootnoteReturn={() => setReturnPositions([])}
         />
+
+        {wordLookupResumePrompt && ttsSnap.status === "paused" && !ttsCapturedToast ? (
+          <div
+            className="reader-hint-toast reader-hint-toast--interactive reader-tts-replay-toast"
+            role="status"
+            aria-live="polite"
+          >
+            <Icon name="headphones" size={14} />
+            <button
+              type="button"
+              className="btn--quiet reader-tts-replay-btn"
+              onClick={() => {
+                dismissWordLookupResumePrompt();
+                replayCurrentSentence();
+              }}
+            >
+              Volver a oír la frase
+            </button>
+            <button
+              type="button"
+              className="btn--quiet"
+              onClick={dismissWordLookupResumePrompt}
+              aria-label="Cerrar aviso"
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        ) : null}
 
         <ReaderFloatingBars
           ttsCapturedToast={ttsCapturedToast} ttsCaptureAlternatives={ttsCaptureAlternatives} ttsSessionCaptures={ttsSessionCaptures} ttsActive={ttsSnap.status !== "idle"} onOpenNotebook={onOpenNotebook} onDismissAudioSummary={() => setTtsSessionCaptures([])}

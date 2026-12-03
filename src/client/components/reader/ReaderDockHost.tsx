@@ -56,8 +56,10 @@ export interface ReaderDockHostProps {
   backgroundAudio: boolean;
   setBackgroundAudio: (value: boolean) => void;
   rhythm?: TtsRhythm;
-  /** Solo en libros en otra lengua: sin él no se ofrece el ritmo. */
+  /** Ritmo de escucha (disponible en L1 y L2). */
   setRhythm?: (value: TtsRhythm) => void;
+  whisperGloss?: boolean;
+  setWhisperGloss?: (value: boolean) => void;
   stopTts: (reason?: "user" | "navigation" | "visibility") => void;
   handleTtsCaptureWord: () => Promise<void>;
   handleRecapClick: () => Promise<void>;
@@ -147,6 +149,8 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
   setBackgroundAudio,
   rhythm,
   setRhythm,
+  whisperGloss,
+  setWhisperGloss,
   stopTts,
   handleTtsCaptureWord,
   handleRecapClick,
@@ -331,6 +335,8 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
       onToggleBackgroundAudio={setBackgroundAudio}
       rhythm={rhythm}
       onSetRhythm={setRhythm}
+      whisperGloss={whisperGloss}
+      onToggleWhisperGloss={setWhisperGloss}
       onOpenVoiceSelector={openVoiceSelector}
       onCaptureWord={handleTtsCaptureWord}
       onStopAudio={() => stopTts("user")}

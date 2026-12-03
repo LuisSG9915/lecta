@@ -9,10 +9,13 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 import {
   captureDbScope,
+  getCachedLexicon,
   removeSavedWord,
   saveWordWithKnowledge,
+  type DbScope,
   type SavedWord,
 } from "../lib/idb";
+import { lookupWordInMemory, type LexiconEntry } from "../lib/lexicon";
 import { rankKeyWordsFromSentence, type KeyWordCandidate } from "../lib/section-words";
 import { triggerHaptic } from "../lib/haptics";
 import { award, localDayKey } from "../lib/game";
@@ -21,6 +24,11 @@ import { pushWordsToServer } from "../lib/vocab";
 
 type TtsController = {
   getCurrentSentence: () => string | null;
+  whisperGloss?: (
+    gloss: string | null,
+    opts?: { word?: string; glossLanguage?: string },
+  ) => void;
+  noteSavedWord?: () => void;
 };
 
 type Deps = {
@@ -37,6 +45,10 @@ type Deps = {
   zipfFor?: (form: string) => number | null;
   /** Descarta nombres propios y palabras ya guardadas o conocidas. */
   exclude?: (form: string, sentence: string) => boolean;
+  /** Entradas ya analizadas del capítulo (offline, 0 IA). */
+  resolveLocalEntries?: (form: string, lemma?: string) => LexiconEntry[] | undefined;
+  /** Idioma para susurrar la glosa (por defecto el del libro). */
+  glossLanguage?: string;
 };
 
 export type TtsCaptureAlternatives = {
@@ -48,6 +60,81 @@ export type TtsCaptureAlternatives = {
 const TOAST_MS = 2500;
 const TOAST_WITH_ALTERNATIVES_MS = 6000;
 const MAX_ALTERNATIVES = 2;
+const SHORT_GLOSS_MAX_CHARS = 64;
+
+/** Recorta una definición de diccionario a una glosa breve apta para toast y oído. */
+export function formatShortGloss(definition: string, maxChars = SHORT_GLOSS_MAX_CHARS): string {
+  const clean = definition.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  // Primera cláusula clara antes de punto o punto y coma.
+  const firstClause = clean.split(/(?:;\s*|\.\s+|\n)/)[0]?.trim() ?? clean;
+  const trimmed = firstClause.replace(/[.,;:]+$/, "").trim();
+  if (!trimmed) return "";
+  if (trimmed.length <= maxChars) return trimmed;
+  const slice = trimmed.slice(0, maxChars);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxChars * 0.5) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[.,;:]+$/, "").trim()}…`;
+}
+
+function pickLocalDefinition(
+  entries: readonly LexiconEntry[] | undefined | null,
+  lemma?: string,
+): string | null {
+  if (!entries?.length) return null;
+  const target = lemma?.toLowerCase();
+  const preferred = target
+    ? entries.find(
+        (entry) =>
+          entry.lemma.toLowerCase() === target &&
+          entry.senses.some((sense) => sense.definition?.trim()),
+      )
+    : undefined;
+  const ordered = preferred ? [preferred, ...entries.filter((e) => e !== preferred)] : entries;
+  for (const entry of ordered) {
+    for (const sense of entry.senses) {
+      const def = sense.definition?.trim();
+      if (def) return def;
+    }
+  }
+  return null;
+}
+
+async function resolveOfflineGloss(
+  keyWord: KeyWordCandidate,
+  language: string,
+  scope: DbScope,
+  resolveLocalEntries?: (form: string, lemma?: string) => LexiconEntry[] | undefined,
+): Promise<{ fullMeaning: string; shortGloss: string } | null> {
+  const fromAnalysis = pickLocalDefinition(
+    resolveLocalEntries?.(keyWord.form, keyWord.lemma),
+    keyWord.lemma ?? keyWord.form,
+  );
+  if (fromAnalysis) {
+    const shortGloss = formatShortGloss(fromAnalysis);
+    return shortGloss ? { fullMeaning: fromAnalysis, shortGloss } : null;
+  }
+
+  const fromMemory = lookupWordInMemory(keyWord.form, language);
+  if (fromMemory?.ok && fromMemory.found) {
+    const def = pickLocalDefinition(fromMemory.entries, keyWord.lemma ?? keyWord.form);
+    if (def) {
+      const shortGloss = formatShortGloss(def);
+      return shortGloss ? { fullMeaning: def, shortGloss } : null;
+    }
+  }
+
+  if (typeof getCachedLexicon === "function") {
+    const cached = await getCachedLexicon(language, keyWord.form, scope).catch(() => null);
+    const def = pickLocalDefinition(cached, keyWord.lemma ?? keyWord.form);
+    if (def) {
+      const shortGloss = formatShortGloss(def);
+      return shortGloss ? { fullMeaning: def, shortGloss } : null;
+    }
+  }
+
+  return null;
+}
 
 export function useTtsCaptureWord(deps: Deps): {
   capture: () => Promise<void>;
@@ -64,6 +151,8 @@ export function useTtsCaptureWord(deps: Deps): {
     onCaptureUndone,
     zipfFor,
     exclude,
+    resolveLocalEntries,
+    glossLanguage,
   } = deps;
   const [pending, setPending] = useState<{
     saved: SavedWord;
@@ -73,10 +162,10 @@ export function useTtsCaptureWord(deps: Deps): {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const showToast = useCallback(
-    (form: string | null, ms: number) => {
+    (label: string | null, ms: number) => {
       clearTimeout(toastTimer.current);
-      setTtsCapturedToast(form);
-      if (form) {
+      setTtsCapturedToast(label);
+      if (label) {
         toastTimer.current = setTimeout(() => {
           setTtsCapturedToast(null);
           setPending(null);
@@ -90,12 +179,19 @@ export function useTtsCaptureWord(deps: Deps): {
     async (keyWord: KeyWordCandidate, sentence: string) => {
       const scope = captureDbScope();
       const lemma = (keyWord.lemma || keyWord.form).toLowerCase();
+      const localGloss = await resolveOfflineGloss(
+        keyWord,
+        language,
+        scope,
+        resolveLocalEntries,
+      );
       const { word: savedWord } = await saveWordWithKnowledge(
         {
           word: {
             form: keyWord.form,
             lemma,
             pos: keyWord.pos,
+            meaning: localGloss?.fullMeaning,
             language,
             context: sentence,
             bookHash,
@@ -111,6 +207,7 @@ export function useTtsCaptureWord(deps: Deps): {
         scope,
       );
       onWordSaved(savedWord);
+      ttsRef.current?.noteSavedWord?.();
       // Crédito del juego: la Joya cuenta como palabra guardada (y rara si toca).
       const awardedAt = Date.now();
       void award(
@@ -123,15 +220,17 @@ export function useTtsCaptureWord(deps: Deps): {
         },
       ).catch(() => undefined);
       onWordCaptured?.(keyWord.form);
-      // Significado por detrás (catálogo, sin IA): la tarjeta no queda vacía.
-      void backfillWordMeanings([savedWord], {}, scope)
-        .then(([filled]) => {
-          if (filled && filled !== savedWord) onWordSaved(filled);
-        })
-        .catch(() => undefined);
-      return savedWord;
+      // Significado por detrás (catálogo, sin IA) solo si no se resolvió localmente.
+      if (!savedWord.meaning?.trim()) {
+        void backfillWordMeanings([savedWord], {}, scope)
+          .then(([filled]) => {
+            if (filled && filled !== savedWord) onWordSaved(filled);
+          })
+          .catch(() => undefined);
+      }
+      return { savedWord, shortGloss: localGloss?.shortGloss ?? null };
     },
-    [language, bookHash, onWordSaved, onWordCaptured, zipfFor],
+    [language, bookHash, onWordSaved, onWordCaptured, zipfFor, resolveLocalEntries, ttsRef],
   );
 
   const capture = useCallback(async () => {
@@ -149,14 +248,16 @@ export function useTtsCaptureWord(deps: Deps): {
 
     triggerHaptic("selection");
     try {
-      const saved = await saveCandidate(keyWord, sentence);
+      const { savedWord, shortGloss } = await saveCandidate(keyWord, sentence);
       const forms = ranked.slice(1, 1 + MAX_ALTERNATIVES);
-      setPending(forms.length ? { saved, sentence, forms } : null);
-      showToast(keyWord.form, forms.length ? TOAST_WITH_ALTERNATIVES_MS : TOAST_MS);
+      setPending(forms.length ? { saved: savedWord, sentence, forms } : null);
+      const toastLabel = shortGloss ? `${keyWord.form} — ${shortGloss}` : keyWord.form;
+      showToast(toastLabel, forms.length ? TOAST_WITH_ALTERNATIVES_MS : TOAST_MS);
+      ctl.whisperGloss?.(shortGloss, { word: keyWord.form, glossLanguage });
     } catch {
       // fallback silencioso
     }
-  }, [ttsRef, language, zipfFor, exclude, saveCandidate, showToast]);
+  }, [ttsRef, language, zipfFor, exclude, saveCandidate, showToast, glossLanguage]);
 
   const choose = useCallback(
     (form: string) => {
@@ -174,14 +275,16 @@ export function useTtsCaptureWord(deps: Deps): {
             onWordRemoved?.(tombstone);
             void pushWordsToServer([tombstone], scope).catch(() => undefined);
           }
-          await saveCandidate(next, pending.sentence);
-          showToast(next.form, TOAST_MS);
+          const { shortGloss } = await saveCandidate(next, pending.sentence);
+          const toastLabel = shortGloss ? `${next.form} — ${shortGloss}` : next.form;
+          showToast(toastLabel, TOAST_MS);
+          ttsRef.current?.whisperGloss?.(shortGloss, { word: next.form, glossLanguage });
         } catch {
           // fallback silencioso
         }
       })();
     },
-    [pending, onWordRemoved, onCaptureUndone, saveCandidate, showToast],
+    [pending, onWordRemoved, onCaptureUndone, saveCandidate, showToast, ttsRef, glossLanguage],
   );
 
   return {

@@ -5,7 +5,7 @@
 
 export type TtsRate = 0.8 | 0.9 | 1 | 1.15 | 1.2 | 1.3 | 1.5 | 1.75 | 2;
 export const TTS_RATES: TtsRate[] = [0.8, 1, 1.2];
-export const TTS_PLAYER_RATES: TtsRate[] = [0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
+export const TTS_PLAYER_RATES: TtsRate[] = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
 export const TTS_ALL_RATES: TtsRate[] = [0.8, 0.9, 1, 1.15, 1.2, 1.3, 1.5, 1.75, 2];
 
 // Resaltado del MVP: oración. `line_focus` queda como fase opcional

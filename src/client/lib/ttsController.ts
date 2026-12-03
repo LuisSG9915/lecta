@@ -62,10 +62,160 @@ export function breathPauseMs(text: string): number {
   return Math.min(3000, 1500 + words * 75);
 }
 
+// Ritmo «guided» (Acompañado): baja ~15 % en oraciones retadoras, acotado al
+// rango natural del motor neural y del navegador.
+export const GUIDED_RATE_FACTOR = 0.85;
+export const GUIDED_RATE_MIN = 0.65;
+export const GUIDED_RATE_MAX = 2.0;
+
+// Pausas serenas alrededor de la glosa susurrada al capturar «Joya».
+export const WHISPER_PAUSE_MS = 280;
+export const WHISPER_RESUME_PAUSE_MS = 220;
+
+// Estabilidad mínima (en días) a partir de la cual una palabra del Herbario
+// no vencida se considera asentada y ya no frena el ritmo bimodal.
+export const MASTERED_STABILITY_DAYS = 14;
+
+export type HerbarioWordState = {
+  form: string;
+  lemma?: string;
+  deleted?: boolean;
+  card?: {
+    stability?: number;
+    due?: Date | string | number;
+    state?: number;
+  };
+};
+
+const WORD_TOKEN_RE = /[\p{L}\p{M}'-]+/gu;
+
+export function effectiveSentenceRate(
+  baseRate: number,
+  rhythm: TtsRhythm,
+  isHard: boolean,
+): number {
+  if (rhythm !== "guided" || !isHard) return baseRate;
+  const slowed = Math.round(baseRate * GUIDED_RATE_FACTOR * 100) / 100;
+  return Math.max(GUIDED_RATE_MIN, Math.min(GUIDED_RATE_MAX, slowed));
+}
+
+/**
+ * Una palabra del Herbario sigue siendo retadora si está recién guardada,
+ * en aprendizaje/reaprendizaje, con estabilidad baja (< 14 días) o vencida.
+ */
+export function isHerbarioWordChallenging(
+  word: HerbarioWordState,
+  nowMs = Date.now(),
+): boolean {
+  if (word.deleted) return false;
+  const card = word.card;
+  if (!card) return true;
+  // Estado FSRS: 0 New, 1 Learning, 2 Review, 3 Relearning.
+  if (card.state === 0 || card.state === 1 || card.state === 3) return true;
+  if (typeof card.stability !== "number" || card.stability < MASTERED_STABILITY_DAYS) {
+    return true;
+  }
+  if (card.due != null) {
+    const dueMs = new Date(card.due).getTime();
+    if (!Number.isNaN(dueMs) && dueMs <= nowMs) return true;
+  }
+  return false;
+}
+
+/**
+ * Decide si una oración merece acompañamiento bimodal (ritmo «guided» o
+ * «double») usando el estado real del Herbario y el umbral léxico del lector.
+ */
+export function isAdaptiveHardSentence(
+  text: string,
+  opts: {
+    savedWords: readonly HerbarioWordState[];
+    threshold: number;
+    zipfFor: (form: string) => number | null;
+    isKnown?: (form: string) => boolean;
+    nowMs?: number;
+  },
+): boolean {
+  const tokens = text.match(WORD_TOKEN_RE);
+  if (!tokens?.length) return false;
+  const nowMs = opts.nowMs ?? Date.now();
+
+  let savedByToken: Map<string, HerbarioWordState[]> | null = null;
+  if (opts.savedWords.length > 0) {
+    savedByToken = new Map();
+    for (const word of opts.savedWords) {
+      if (word.deleted) continue;
+      for (const raw of [word.form, word.lemma]) {
+        if (!raw) continue;
+        const key = raw.toLowerCase();
+        const bucket = savedByToken.get(key);
+        if (bucket) bucket.push(word);
+        else savedByToken.set(key, [word]);
+      }
+    }
+  }
+
+  for (const token of tokens) {
+    const lower = token.toLowerCase();
+    const matchedSaved = savedByToken?.get(lower);
+    if (matchedSaved && matchedSaved.length > 0) {
+      if (matchedSaved.some((w) => isHerbarioWordChallenging(w, nowMs))) {
+        return true;
+      }
+      // Palabra del Herbario ya dominada y no vencida: no cuenta como rara.
+      continue;
+    }
+    if (opts.isKnown?.(lower)) continue;
+    if (lower.length >= 4) {
+      const zipf = opts.zipfFor(lower);
+      if (zipf != null && zipf < opts.threshold) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extrae qué palabras activas del Herbario aparecieron en una oración
+ * escuchada de corrido (solo lectura en memoria, sin tocar tarjetas ni IA).
+ */
+export function extractHerbarioWordsFromSentence(
+  text: string,
+  savedWords: readonly HerbarioWordState[],
+): Array<{ lemma: string; form: string }> {
+  if (!savedWords.length) return [];
+  const tokens = text.match(WORD_TOKEN_RE);
+  if (!tokens?.length) return [];
+
+  const lookup = new Map<string, { lemma: string; form: string }>();
+  for (const word of savedWords) {
+    if (word.deleted) continue;
+    const form = word.form.trim();
+    if (!form) continue;
+    const lemma = (word.lemma?.trim() || form).toLowerCase();
+    const entry = { lemma, form };
+    lookup.set(form.toLowerCase(), entry);
+    if (word.lemma?.trim()) lookup.set(lemma, entry);
+  }
+
+  const found: Array<{ lemma: string; form: string }> = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    const hit = lookup.get(token.toLowerCase());
+    if (!hit || seen.has(hit.lemma)) continue;
+    seen.add(hit.lemma);
+    found.push(hit);
+  }
+  return found;
+}
+
 export type TtsControllerDeps = {
   language(): string;
-  // Ritmo «double»: true si la oración lleva una palabra guardada o rara.
+  // Idioma de la glosa susurrada (por defecto el del libro).
+  glossLanguage?(): string;
+  // Ritmos «guided» y «double»: true si la oración lleva una palabra retadora.
   isHardSentence?(text: string): boolean;
+  // Oración completada de corrido sin consulta ni captura (para señales al cierre).
+  onSentenceFinished?(text: string, meta: { sectionIndex: number; targetId: string }): void;
   // Contenedor de la sección visible (null mientras carga).
   root(): HTMLElement | null;
   sectionIndex(): number;
@@ -119,6 +269,12 @@ export type TtsController = {
   setAutoAdvanceChapter?(value: boolean): void;
   setBackgroundAudio?(value: boolean): void;
   setRhythm?(value: TtsRhythm): void;
+  setWhisperGloss?(value: boolean): void;
+  // Al capturar «Joya» con glosa susurrada activa: pausa breve, dice la glosa
+  // corta (o repite la oración más despacio a 0.85× si no hay glosa) y sigue.
+  whisperGloss?(gloss: string | null, opts?: { word?: string; glossLanguage?: string }): void;
+  // Vuelve a oír desde el principio la oración actual (p. ej. tras cerrar WordPanel).
+  replayCurrentSentence?(): void;
   // true si, con el ajuste activo, la sesión puede seguir sonando oculta (solo voz neural).
   canPlayInBackground?(): boolean;
   getSleepTimerRemainingMs?(): number | null;
@@ -181,6 +337,12 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
   let speakGen = 0;
   // Ritmo «double»: la oración que ya se repitió (se repite una sola vez).
   let replayedCursor = -1;
+  // Repetición puntual más despacio (0.85×) cuando se pide glosa susurrada sin glosa local.
+  let slowRepeatCursor = -1;
+  // Marca si la oración actual tuvo pausa por consulta, captura o glosa susurrada.
+  let sentenceHadInterruption = false;
+  let whisperSpeaker: TtsSpeaker | null = null;
+  let whisperTimer = 0;
   let sleepTimerDeadline = 0;
   let sleepFadeTimer = 0;
   let sleepFadeTriggered = false;
@@ -385,6 +547,23 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       sectionAdvances,
     });
 
+  const cancelWhisper = () => {
+    if (whisperTimer) {
+      window.clearTimeout(whisperTimer);
+      whisperTimer = 0;
+    }
+    if (whisperSpeaker) {
+      whisperSpeaker.cancel();
+      whisperSpeaker = null;
+    }
+  };
+
+  const effectiveRateFor = (text: string, isSlowRepeat = false): number => {
+    if (isSlowRepeat) return effectiveSentenceRate(settings.rate, "guided", true);
+    if (settings.rhythm !== "guided") return settings.rate;
+    return effectiveSentenceRate(settings.rate, "guided", Boolean(deps.isHardSentence?.(text)));
+  };
+
   const pruneLookahead = () => {
     for (const idx of lookaheadBuffers.keys()) {
       if (idx < cursor - 1) {
@@ -410,10 +589,11 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       ) {
         lookaheadPending.add(targetIdx);
         const text = items[targetIdx].text;
+        const targetRate = effectiveRateFor(text);
         const synthLookahead =
           typeof engine.synthesizeLookahead === "function"
-            ? engine.synthesizeLookahead(text, voice as KittenVoiceId, settings.rate, kind)
-            : engine.synthesize(text, voice as KittenVoiceId, settings.rate, "low", kind);
+            ? engine.synthesizeLookahead(text, voice as KittenVoiceId, targetRate, kind)
+            : engine.synthesize(text, voice as KittenVoiceId, targetRate, "low", kind);
         void synthLookahead
           .then((buf) => {
             if (destroyed) return;
@@ -498,17 +678,19 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       });
     }
 
+    const isSlowRepeat = slowRepeatCursor === cursor;
+    const sentenceRate = effectiveRateFor(item.text, isSlowRepeat);
     const neuralKind = neuralEngineKind();
     if (neuralKind) {
       const engine = deps.kittenEngine ?? kittenTtsEngine;
       const neuralVoice = neuralVoiceId(neuralKind);
       syncKeepAlive(settings.backgroundAudio);
 
-      const preSynthesized = lookaheadBuffers.get(cursor);
+      const preSynthesized = isSlowRepeat ? undefined : lookaheadBuffers.get(cursor);
       if (preSynthesized) {
         // Transición instantánea (<15ms) entre oraciones con audio ya en RAM
         try {
-          // Usar siempre 1.0 para Web Audio API: el modelo ONNX ya sintetizó a settings.rate
+          // Usar siempre 1.0 para Web Audio API: el modelo ONNX ya sintetizó a sentenceRate
           engine.play(preSynthesized, 1.0, onEnded);
           triggerLookahead();
         } catch (err) {
@@ -519,14 +701,14 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
             deps.onNotice?.("La voz neural no está disponible; usando la voz del sistema.");
           }
           engine.releaseWorkerMemory?.();
-          speaker?.speak(item.text, settings.rate);
+          speaker?.speak(item.text, sentenceRate as TtsRate);
         }
       } else {
         // 1. Encolar primero la oración actual con prioridad high
         const synthPromise = engine.synthesize(
           item.text,
           neuralVoice as KittenVoiceId,
-          settings.rate,
+          sentenceRate,
           "high",
           neuralKind,
         );
@@ -536,7 +718,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
         void synthPromise
           .then((buf) => {
             if (destroyed || currentGen !== speakGen || snap.status !== "speaking") return;
-            lookaheadBuffers.set(cursor, buf);
+            if (!isSlowRepeat) lookaheadBuffers.set(cursor, buf);
             engine.play(buf, 1.0, onEnded);
             checkNeuralSpeed();
           })
@@ -554,11 +736,11 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
               deps.onNotice?.("La voz neural no está disponible; usando la voz del sistema.");
             }
             engine.releaseWorkerMemory?.();
-            speaker?.speak(item.text, settings.rate);
+            speaker?.speak(item.text, sentenceRate as TtsRate);
           });
       }
     } else {
-      speaker?.speak(item.text, settings.rate);
+      speaker?.speak(item.text, sentenceRate as TtsRate);
     }
   };
 
@@ -630,6 +812,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     }
 
     const ended = items[cursor];
+    slowRepeatCursor = -1;
     if (
       settings.rhythm === "double" &&
       ended &&
@@ -641,6 +824,14 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       speakCurrent();
       return;
     }
+
+    if (ended && !sentenceHadInterruption && ctx) {
+      deps.onSentenceFinished?.(ended.text, {
+        sectionIndex: deps.sectionIndex(),
+        targetId: ctx.targetId,
+      });
+    }
+    sentenceHadInterruption = false;
 
     cursor += 1;
     if (cursor >= items.length) {
@@ -707,6 +898,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
   // Deja todo en idle: cancela voz, limpia marcas, emite el cierre y
   // publica el snapshot. Idempotente — stop durante stopping no repite.
   const finish = (reason: TtsEndReason) => {
+    cancelWhisper();
+    slowRepeatCursor = -1;
+    sentenceHadInterruption = false;
     resetSleepFade();
     sleepTimerDeadline = 0;
     sleepAtChapterEnd = false;
@@ -769,6 +963,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       resumedCount = 0;
       sectionAdvances = 0;
       stallRetries = 0;
+      replayedCursor = -1;
+      slowRepeatCursor = -1;
+      sentenceHadInterruption = false;
       sleepAtChapterEnd = false;
       neuralFallbackNotified = false;
       publish({
@@ -819,8 +1016,12 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       // reanudar (el efecto de pausas del Reader reintenta al pasar
       // a «speaking», así que la capa abierta igual la detiene).
       if (snap.status !== "speaking") return;
+      cancelWhisper();
       speakGen += 1;
-      if (reason === "word_lookup") lookupCount += 1;
+      if (reason === "word_lookup") {
+        lookupCount += 1;
+        sentenceHadInterruption = true;
+      }
       syncKeepAlive(false);
       if (shouldUseKitten()) {
         (deps.kittenEngine ?? kittenTtsEngine).pause();
@@ -880,6 +1081,8 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     },
 
     cycleRate(rates?: TtsRate[]) {
+      cancelWhisper();
+      slowRepeatCursor = -1;
       const rateList = rates && rates.length > 0 ? rates : TTS_RATES;
       const at = rateList.indexOf(settings.rate);
       const rate = rateList[(at + 1) % rateList.length] ?? 1;
@@ -912,6 +1115,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     prevSentence() {
       if (snap.status !== "speaking" && snap.status !== "paused") return;
       if (cursor > 0) {
+        cancelWhisper();
+        slowRepeatCursor = -1;
+        sentenceHadInterruption = false;
         cursor -= 1;
         if (shouldUseKitten()) {
           (deps.kittenEngine ?? kittenTtsEngine).stop();
@@ -936,6 +1142,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     nextSentence() {
       if (snap.status !== "speaking" && snap.status !== "paused") return;
       if (cursor < items.length - 1) {
+        cancelWhisper();
+        slowRepeatCursor = -1;
+        sentenceHadInterruption = false;
         cursor += 1;
         sentenceCount += 1;
         if (shouldUseKitten()) {
@@ -1036,6 +1245,9 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       if (snap.status !== "speaking" && snap.status !== "paused") return false;
       const at = sentenceIndexAtBlockOffset(items, blockText, offset);
       if (at < 0) return false;
+      cancelWhisper();
+      slowRepeatCursor = -1;
+      sentenceHadInterruption = false;
       cursor = at;
       if (shouldUseKitten()) {
         (deps.kittenEngine ?? kittenTtsEngine).stop();
@@ -1090,8 +1302,136 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     },
 
     setRhythm(value: TtsRhythm) {
+      const prev = settings.rhythm;
       settings = { ...settings, rhythm: value };
       saveTtsSettings(settings);
+      // Al entrar o salir de «guided», las oraciones futuras pueden cambiar
+      // de velocidad: limpia el colchón anticipado sin cortar la actual.
+      if ((prev === "guided") !== (value === "guided")) {
+        lookaheadBuffers.clear();
+        lookaheadPending.clear();
+        if (snap.status === "speaking") triggerLookahead();
+      }
+    },
+
+    setWhisperGloss(value: boolean) {
+      settings = { ...settings, whisperGloss: value };
+      saveTtsSettings(settings);
+      if (!value) cancelWhisper();
+    },
+
+    whisperGloss(gloss: string | null, opts?: { word?: string; glossLanguage?: string }) {
+      if (destroyed || snap.status !== "speaking" || !settings.whisperGloss) return;
+      if (!items[cursor]) return;
+      sentenceHadInterruption = true;
+      cancelWhisper();
+      speakGen += 1;
+      const gen = speakGen;
+      if (shouldUseKitten()) {
+        (deps.kittenEngine ?? kittenTtsEngine).stop();
+      }
+      speaker?.cancel();
+
+      const trimmed = gloss?.trim() ?? "";
+      whisperTimer = window.setTimeout(() => {
+        whisperTimer = 0;
+        if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+        if (!trimmed) {
+          // Sin glosa breve local: repetir la oración actual más despacio (~0.85×).
+          slowRepeatCursor = cursor;
+          if (!shouldUseKitten()) speaker = makeSpeaker();
+          speakCurrent();
+          return;
+        }
+        const word = opts?.word?.trim();
+        const whisperText =
+          word && !trimmed.toLowerCase().startsWith(word.toLowerCase())
+            ? `${word}: ${trimmed}`
+            : trimmed;
+        const whisperRate = effectiveSentenceRate(settings.rate, "guided", true);
+        const glossLang = opts?.glossLanguage ?? deps.glossLanguage?.() ?? deps.language();
+        const resumeAfterWhisper = () => {
+          if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+          whisperSpeaker = null;
+          whisperTimer = window.setTimeout(() => {
+            whisperTimer = 0;
+            if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+            if (!shouldUseKitten()) speaker = makeSpeaker();
+            speakCurrent();
+          }, WHISPER_RESUME_PAUSE_MS);
+        };
+
+        const speakWhisperWithSystem = () => {
+          whisperSpeaker = deps.makeSpeaker
+            ? deps.makeSpeaker({
+                onEnded: resumeAfterWhisper,
+                onStalled: resumeAfterWhisper,
+              })
+            : createSpeaker(
+                {
+                  onEnded: resumeAfterWhisper,
+                  onStalled: resumeAfterWhisper,
+                },
+                { language: glossLang, voiceURI: null },
+              );
+          whisperSpeaker.speak(whisperText, whisperRate as TtsRate);
+        };
+
+        const neuralKind = neuralEngineKind();
+        const sameLanguage =
+          glossLang.toLowerCase().slice(0, 2) === deps.language().toLowerCase().slice(0, 2);
+        if (neuralKind && sameLanguage) {
+          const engine = deps.kittenEngine ?? kittenTtsEngine;
+          const neuralVoice = neuralVoiceId(neuralKind);
+          void engine
+            .synthesize(
+              whisperText,
+              neuralVoice as KittenVoiceId,
+              whisperRate,
+              "high",
+              neuralKind,
+            )
+            .then((buf) => {
+              if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+              engine.play(buf, 1.0, resumeAfterWhisper);
+            })
+            .catch(() => {
+              if (destroyed || gen !== speakGen || snap.status !== "speaking") return;
+              speakWhisperWithSystem();
+            });
+        } else {
+          speakWhisperWithSystem();
+        }
+      }, WHISPER_PAUSE_MS);
+    },
+
+    replayCurrentSentence() {
+      if (destroyed || (snap.status !== "paused" && snap.status !== "speaking")) return;
+      if (!items[cursor]) return;
+      cancelWhisper();
+      slowRepeatCursor = -1;
+      sentenceHadInterruption = false;
+      (deps.kittenEngine ?? kittenTtsEngine).unlockAudioContext?.();
+      resetSleepFade();
+      if (snap.status === "paused") {
+        resumedCount += 1;
+        publish({ status: "speaking", pauseReason: null });
+        scheduleSleepFade();
+        deps.emit({
+          kind: "tts_resumed",
+          sessionId: snap.sessionId,
+          targetId: ctx?.targetId ?? "",
+          sectionIndex: deps.sectionIndex(),
+          ms: sessionMs(),
+        });
+        armHeartbeat();
+      }
+      if (shouldUseKitten()) {
+        (deps.kittenEngine ?? kittenTtsEngine).stop();
+      }
+      speaker?.cancel();
+      speaker = makeSpeaker();
+      speakCurrent();
     },
 
     setBackgroundAudio(value: boolean) {
@@ -1123,11 +1463,14 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
         return;
       }
       cursor = 0;
+      slowRepeatCursor = -1;
+      sentenceHadInterruption = false;
       if (snap.status === "speaking") speakCurrent();
     },
 
     onDomMutated() {
       if (snap.status !== "speaking" && snap.status !== "paused") return;
+      cancelWhisper();
       speakGen += 1;
       const wasSpeaking = snap.status === "speaking";
       const current = items[cursor];
@@ -1179,6 +1522,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
 
     noteSavedWord() {
       savedWordCount += 1;
+      sentenceHadInterruption = true;
     },
 
     destroy() {

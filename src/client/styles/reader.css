@@ -8289,6 +8289,35 @@ b.lecta-anchor {
   color: var(--ink-soft);
 }
 
+.dock-rhythm-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.dock-rhythm-btn.is-rhythm-active {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+.dock-rhythm-popover .dock-rhythm-label:first-child {
+  margin-block-start: 0;
+  margin-block-end: var(--s-2);
+}
+
+.dock-whisper-toggle {
+  margin-block-start: var(--s-2);
+}
+
+.reader-tts-replay-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.reader-tts-replay-btn {
+  font-weight: 600;
+}
+
 /* Pantalla baja (móvil en horizontal, ~360 px de alto): en páginas el aviso
    de calibración no reserva hueco y el dock se compacta, para que queden
    más que 1–2 renglones de texto. */

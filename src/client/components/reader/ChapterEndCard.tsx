@@ -17,6 +17,11 @@ interface ChapterEndCardProps {
    * quiere, puede marcarlas con 1 toque («La tengo clara»).
    */
   reencounters?: string[];
+  /**
+   * Palabras del Herbario escuchadas en voz alta sin pausar ni consultar
+   * durante el capítulo (solo memoria de sesión, sin alterar repasos ni IA).
+   */
+  heardReencounters?: string[];
   bookId?: string;
   chapterId?: string;
   onConfirmReencounter?: (form: string) => void | Promise<unknown>;
@@ -33,6 +38,7 @@ export function ChapterEndCard({
   summaryParts,
   wordCount,
   reencounters = [],
+  heardReencounters = [],
   bookId,
   chapterId,
   onConfirmReencounter,
@@ -41,8 +47,15 @@ export function ChapterEndCard({
   onArchiveArticle,
   onOpenColophon,
 }: ChapterEndCardProps) {
-  const shown = reencounters.slice(0, 3);
-  const more = reencounters.length - shown.length;
+  const heardLower = new Set(heardReencounters.map((form) => form.toLowerCase()));
+  const readOnlyReencounters = heardReencounters.length
+    ? reencounters.filter((form) => !heardLower.has(form.toLowerCase()))
+    : reencounters;
+  const shown = readOnlyReencounters.slice(0, 3);
+  const more = readOnlyReencounters.length - shown.length;
+  const shownHeard = heardReencounters.slice(0, 3);
+  const moreHeard = heardReencounters.length - shownHeard.length;
+  const confirmableShown = reencounters.slice(0, 3);
   const [confirmedState, setConfirmedState] = useState<{
     chapterKey: string;
     forms: string[];
@@ -77,22 +90,37 @@ export function ChapterEndCard({
       <p className="chapter-summary-text">
         Cerraste «{label}»{summaryParts ? ` — ${summaryParts}` : ""}
       </p>
-      {shown.length > 0 ? (
+      {shown.length > 0 || shownHeard.length > 0 ? (
         <div className="chapter-summary-reencounters-block">
-          <p className="chapter-summary-reencounters">
-            Leíste sin detenerte {reencounters.length}{" "}
-            {reencounters.length === 1 ? "palabra" : "palabras"} de tu Herbario:{" "}
-            {shown.map((form, index) => (
-              <span key={form}>
-                {index > 0 ? ", " : ""}
-                <em>{form}</em>
-              </span>
-            ))}
-            {more > 0 ? ` y ${more} más` : ""}.
-          </p>
-          {onConfirmReencounter ? (
+          {shown.length > 0 ? (
+            <p className="chapter-summary-reencounters">
+              Leíste sin detenerte {readOnlyReencounters.length}{" "}
+              {readOnlyReencounters.length === 1 ? "palabra" : "palabras"} de tu Herbario:{" "}
+              {shown.map((form, index) => (
+                <span key={form}>
+                  {index > 0 ? ", " : ""}
+                  <em>{form}</em>
+                </span>
+              ))}
+              {more > 0 ? ` y ${more} más` : ""}.
+            </p>
+          ) : null}
+          {shownHeard.length > 0 ? (
+            <p className="chapter-summary-reencounters chapter-summary-heard">
+              Escuchaste sin detenerte {heardReencounters.length}{" "}
+              {heardReencounters.length === 1 ? "palabra" : "palabras"} de tu Herbario:{" "}
+              {shownHeard.map((form, index) => (
+                <span key={form}>
+                  {index > 0 ? ", " : ""}
+                  <em>{form}</em>
+                </span>
+              ))}
+              {moreHeard > 0 ? ` y ${moreHeard} más` : ""}.
+            </p>
+          ) : null}
+          {onConfirmReencounter && confirmableShown.length > 0 ? (
             <div className="chapter-summary-reencounter-actions">
-              {shown.map((form) => {
+              {confirmableShown.map((form) => {
                 const confirmed = confirmedForms.includes(form);
                 return (
                   <button
@@ -105,9 +133,9 @@ export function ChapterEndCard({
                     {confirmed ? (
                       <>
                         <Icon name="check" size={12} />{" "}
-                        {shown.length === 1 ? "Anotada" : `${form} · Anotada`}
+                        {confirmableShown.length === 1 ? "Anotada" : `${form} · Anotada`}
                       </>
-                    ) : shown.length === 1 ? (
+                    ) : confirmableShown.length === 1 ? (
                       "La tengo clara"
                     ) : (
                       `${form} · La tengo clara`

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import {
   createTtsController,
+  extractHerbarioWordsFromSentence,
   TtsAudioController,
+  type HerbarioWordState,
   type TtsController,
 } from '../lib/ttsController';
 import {
@@ -105,8 +107,12 @@ export interface UseReaderTtsParams {
   capturePosition?: () => SavedBookPosition | null;
   setFatigueNotice?: (value: boolean) => void;
   setFatigueSuggestion?: (value: FocusSuggestion | null) => void;
-  /** Ritmo «double»: la oración lleva una palabra guardada o rara. */
+  /** Ritmos «guided» y «double»: la oración lleva una palabra retadora. */
   isHardSentence?: (text: string) => boolean;
+  /** Idioma para susurrar glosas locales (por defecto el del libro). */
+  glossLanguage?: string;
+  /** Palabras del Herbario en memoria para registrar escuchas sin detenerse (sin mutar FSRS). */
+  savedWordsRef?: MutableRefObject<readonly HerbarioWordState[]>;
   /** Etiqueta visible del capítulo actual (destino del índice, no la sección). */
   currentChapterLabel?: string | null;
 }
@@ -146,6 +152,8 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     setFatigueNotice = () => undefined,
     setFatigueSuggestion = () => undefined,
     isHardSentence,
+    glossLanguage,
+    savedWordsRef,
     currentChapterLabel = null,
   } = params;
   // Etiqueta al arrancar: la del capítulo donde está el lector, no la
@@ -169,6 +177,43 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
   const [backgroundAudio, setBackgroundAudioState] = useState<boolean>(
     () => loadTtsSettings().backgroundAudio,
   );
+  const [whisperGloss, setWhisperGlossState] = useState<boolean>(
+    () => loadTtsSettings().whisperGloss,
+  );
+  // Aviso ligero 1-toque al cerrar WordPanel tras pausa por consulta léxica.
+  const [wordLookupResumePrompt, setWordLookupResumePrompt] = useState(false);
+  const [prevHasSelection, setPrevHasSelection] = useState(Boolean(selection));
+  const hasSelection = Boolean(selection);
+  if (prevHasSelection !== hasSelection) {
+    setPrevHasSelection(hasSelection);
+    if (
+      prevHasSelection &&
+      !hasSelection &&
+      ttsSnap.status === "paused" &&
+      ttsSnap.pauseReason === "word_lookup"
+    ) {
+      setWordLookupResumePrompt(true);
+    } else if (hasSelection) {
+      setWordLookupResumePrompt(false);
+    }
+  }
+  const showWordLookupResumePrompt =
+    wordLookupResumePrompt &&
+    !hasSelection &&
+    ttsSnap.status === "paused" &&
+    ttsSnap.pauseReason === "word_lookup";
+  useEffect(() => {
+    if (!showWordLookupResumePrompt) return;
+    const id = window.setTimeout(() => setWordLookupResumePrompt(false), 8000);
+    return () => window.clearTimeout(id);
+  }, [showWordLookupResumePrompt]);
+
+  // Palabras del Herbario oídas de corrido por capítulo (solo memoria de sesión).
+  const heardByTargetRef = useRef<Map<string, Map<string, string>>>(new Map());
+  const [heardVersion, setHeardVersion] = useState(0);
+  useEffect(() => {
+    heardByTargetRef.current.clear();
+  }, [bookHash]);
 
   // Controlador simplificado de audio
   const audioControllerRef = useRef<TtsAudioController | null>(null);
@@ -208,9 +253,11 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     onStatus: onShowNotice,
     reducedMotion: companion?.reducedMotion ?? false,
     language,
+    glossLanguage: glossLanguage ?? language,
     closeSheet,
     bookHash,
     isHardSentence,
+    savedWordsRef,
   });
 
   useEffect(() => {
@@ -221,9 +268,11 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
       onStatus: onShowNotice,
       reducedMotion: companion?.reducedMotion ?? false,
       language,
+      glossLanguage: glossLanguage ?? language,
       closeSheet,
       bookHash,
       isHardSentence,
+      savedWordsRef,
     };
   });
 
@@ -232,7 +281,27 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     if (!containerRef) return;
     const ctl = createTtsController({
       language: () => ttsFns.current.language,
+      glossLanguage: () => ttsFns.current.glossLanguage,
       isHardSentence: (text) => ttsFns.current.isHardSentence?.(text) ?? false,
+      onSentenceFinished: (text, { targetId }) => {
+        const saved = ttsFns.current.savedWordsRef?.current;
+        if (!saved?.length) return;
+        const hits = extractHerbarioWordsFromSentence(text, saved);
+        if (!hits.length) return;
+        let byLemma = heardByTargetRef.current.get(targetId);
+        if (!byLemma) {
+          byLemma = new Map();
+          heardByTargetRef.current.set(targetId, byLemma);
+        }
+        let added = false;
+        for (const hit of hits) {
+          if (!byLemma.has(hit.lemma)) {
+            byLemma.set(hit.lemma, hit.form);
+            added = true;
+          }
+        }
+        if (added) setHeardVersion((v) => v + 1);
+      },
       root: () => containerRef.current,
       sectionIndex: () => sectionIndexRef?.current ?? 0,
       sectionReady: () => (stateRef ? stateRef.current === "ready" : state === "ready"),
@@ -504,6 +573,31 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     ttsRef.current?.setBackgroundAudio?.(value);
     if (!ttsRef.current) saveTtsSettings({ backgroundAudio: value });
   }, []);
+  const setWhisperGloss = useCallback((value: boolean) => {
+    setWhisperGlossState(value);
+    ttsRef.current?.setWhisperGloss?.(value);
+    if (!ttsRef.current) saveTtsSettings({ whisperGloss: value });
+  }, []);
+  const dismissWordLookupResumePrompt = useCallback(() => {
+    setWordLookupResumePrompt(false);
+  }, []);
+  const replayCurrentSentence = useCallback(() => {
+    setWordLookupResumePrompt(false);
+    ttsRef.current?.replayCurrentSentence?.();
+  }, []);
+  const getHeardHerbarioWords = useCallback(
+    (targetId: string, excludeLower?: ReadonlySet<string>): string[] => {
+      const byLemma = heardByTargetRef.current.get(targetId);
+      if (!byLemma || byLemma.size === 0) return [];
+      const out: string[] = [];
+      for (const [lemma, form] of byLemma.entries()) {
+        if (excludeLower?.has(lemma) || excludeLower?.has(form.toLowerCase())) continue;
+        out.push(form);
+      }
+      return out;
+    },
+    [],
+  );
 
   const openVoiceSelector = useCallback(() => setVoiceSelectorOpen(true), []);
   const closeVoiceSelector = useCallback(() => setVoiceSelectorOpen(false), []);
@@ -769,6 +863,13 @@ return {
     setBackgroundAudio,
     rhythm,
     setRhythm,
+    whisperGloss,
+    setWhisperGloss,
+    wordLookupResumePrompt: showWordLookupResumePrompt,
+    dismissWordLookupResumePrompt,
+    replayCurrentSentence,
+    getHeardHerbarioWords,
+    heardVersion,
 
     // Standalone hooks.test.ts integration
     ttsStatus: audioStatus,
