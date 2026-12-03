@@ -1251,6 +1251,52 @@ describe("ttsController", () => {
       expect(slowSpeaker.rates).toEqual([0.85, 1]);
     });
 
+    it("apagar whisperGloss en mitad de la glosa o pausa cancela el susurro y retoma la oración sin colgarse", async () => {
+      consent();
+      saveTtsSettings({ whisperGloss: true, rate: 1 });
+      const { deps, speakers } = makeDeps([section("<p>Un verde perenne. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+
+      // 1) Apagar durante WHISPER_PAUSE_MS: retoma de inmediato sin hablar la glosa.
+      ctl.whisperGloss?.("Que dura mucho tiempo", { word: "perenne" });
+      ctl.setWhisperGloss?.(false);
+      expect(ctl.snapshot().status).toBe("speaking");
+      expect(speakers.at(-1)?.spoken).toEqual(["Un verde perenne."]);
+      vi.advanceTimersByTime(WHISPER_PAUSE_MS + WHISPER_RESUME_PAUSE_MS);
+      expect(speakers.flatMap((s) => s.spoken).some((t) => t.includes("Que dura"))).toBe(false);
+
+      // 2) Apagar mientras whisperSpeaker está hablando: lo cancela y retoma la oración.
+      ctl.setWhisperGloss?.(true);
+      ctl.whisperGloss?.("Que dura mucho tiempo", { word: "perenne" });
+      vi.advanceTimersByTime(WHISPER_PAUSE_MS);
+      const whisper = speakers.at(-1)!;
+      expect(whisper.spoken).toEqual(["perenne: Que dura mucho tiempo"]);
+      ctl.setWhisperGloss?.(false);
+      expect(whisper.cancelCount).toBe(1);
+      expect(speakers.at(-1)?.spoken).toEqual(["Un verde perenne."]);
+      expect(ctl.snapshot().status).toBe("speaking");
+    });
+
+    it("cambiar de voz/motor durante una glosa cancela whisperSpeaker antes de reiniciar la oración", async () => {
+      consent();
+      saveTtsSettings({ whisperGloss: true, rate: 1 });
+      const { deps, speakers } = makeDeps([section("<p>Un verde perenne. Otra frase.</p>")]);
+      const ctl = createTtsController(deps);
+      ctl.start(CTX, 0);
+      await flush();
+
+      ctl.whisperGloss?.("Que dura mucho tiempo", { word: "perenne" });
+      vi.advanceTimersByTime(WHISPER_PAUSE_MS);
+      const whisper = speakers.at(-1)!;
+      expect(whisper.spoken).toEqual(["perenne: Que dura mucho tiempo"]);
+
+      ctl.setSystemVoice?.("voice-alt");
+      expect(whisper.cancelCount).toBe(1);
+      expect(speakers.at(-1)?.spoken).toEqual(["Un verde perenne."]);
+    });
+
     it("replayCurrentSentence reanuda desde el inicio de la oración tras pausa por word_lookup", async () => {
       consent();
       const { deps, speakers, events } = makeDeps([

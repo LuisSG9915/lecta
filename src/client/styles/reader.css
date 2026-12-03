@@ -5745,12 +5745,23 @@ b.lecta-anchor {
   .reader-smart-dock.is-audio-mode {
     padding: 5px 8px;
   }
-  /* El cierre sube a la franja de estado: así los 7 controles caben en una fila a 360 px */
+  /* El cierre y el ritmo suben a las esquinas de la franja de estado (padding 0 48px):
+     así los 7 controles de transporte caben en una fila a 360 px sin desbordar */
   .is-audio-mode .dock-audio-status {
     min-height: 44px;
     align-items: center;
     padding: 0 48px;
     box-sizing: border-box;
+  }
+  .is-audio-mode .dock-rhythm-btn {
+    position: absolute;
+    top: 5px;
+    left: 8px;
+    width: 44px;
+    padding: 0;
+  }
+  .is-audio-mode .dock-rhythm-btn .dock-action-label-collapsible {
+    display: none;
   }
   .is-audio-mode .dock-audio-close-btn {
     position: absolute;
@@ -5759,6 +5770,8 @@ b.lecta-anchor {
   }
   .is-audio-mode .dock-audio-group {
     gap: 2px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   .is-audio-mode .dock-audio-pill-btn,
   .is-audio-mode .dock-audio-step-btn,
@@ -8294,8 +8307,9 @@ b.lecta-anchor {
   min-width: 44px;
 }
 
-.dock-rhythm-btn.is-rhythm-active {
-  border-color: var(--ink);
+.dock-audio-pill-btn.dock-rhythm-btn.is-rhythm-active {
+  background: color-mix(in srgb, var(--vermilion) 20%, transparent);
+  color: var(--vermilion);
   font-weight: 600;
 }
 

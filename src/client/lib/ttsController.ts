@@ -341,6 +341,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
   let slowRepeatCursor = -1;
   // Marca si la oración actual tuvo pausa por consulta, captura o glosa susurrada.
   let sentenceHadInterruption = false;
+  let whisperActive = false;
   let whisperSpeaker: TtsSpeaker | null = null;
   let whisperTimer = 0;
   let sleepTimerDeadline = 0;
@@ -548,6 +549,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     });
 
   const cancelWhisper = () => {
+    whisperActive = false;
     if (whisperTimer) {
       window.clearTimeout(whisperTimer);
       whisperTimer = 0;
@@ -639,6 +641,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
   };
 
   const speakCurrent = () => {
+    whisperActive = false;
     speakGen += 1;
     const currentGen = speakGen;
     const item = items[cursor];
@@ -1170,6 +1173,8 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     },
 
     setKittenVoice(voiceId: KittenVoiceId) {
+      cancelWhisper();
+      slowRepeatCursor = -1;
       // Elección explícita de voz HD: se respeta (no se vuelve a medir hasta recargar).
       neuralSlowDemoted = false;
       neuralSpeedCheckOff = true;
@@ -1186,6 +1191,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       if (snap.status === "speaking" && items[cursor]) {
         speakCurrent();
       } else if (snap.status === "paused") {
+        speakGen += 1;
         // Cambio de motor en pausa: soltar el audio anterior para que
         // resume() re-sintetice con el nuevo motor (ver resume()).
         (deps.kittenEngine ?? kittenTtsEngine).stop();
@@ -1195,6 +1201,8 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     },
 
     setEngine(engine: TtsEngineMode) {
+      cancelWhisper();
+      slowRepeatCursor = -1;
       if (engine === "kitten-neural") {
         neuralSlowDemoted = false;
         neuralSpeedCheckOff = true;
@@ -1211,6 +1219,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
         lookaheadPending.clear();
         speakCurrent();
       } else if (snap.status === "paused") {
+        speakGen += 1;
         (deps.kittenEngine ?? kittenTtsEngine).stop();
         lookaheadBuffers.clear();
         lookaheadPending.clear();
@@ -1220,6 +1229,8 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     // Voz del sistema elegida (null = automática). Fuerza el motor del
     // navegador; si está hablando, reinicia la oración con la voz nueva.
     setSystemVoice(voiceURI: string | null) {
+      cancelWhisper();
+      slowRepeatCursor = -1;
       settings = { ...settings, voiceURI, engine: voiceURI ? "browser" : "auto" };
       saveTtsSettings(settings);
       publish({});
@@ -1231,6 +1242,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
         lookaheadPending.clear();
         speakCurrent();
       } else if (snap.status === "paused") {
+        speakGen += 1;
         (deps.kittenEngine ?? kittenTtsEngine).stop();
         lookaheadBuffers.clear();
         lookaheadPending.clear();
@@ -1317,7 +1329,22 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     setWhisperGloss(value: boolean) {
       settings = { ...settings, whisperGloss: value };
       saveTtsSettings(settings);
-      if (!value) cancelWhisper();
+      if (!value) {
+        const wasWhispering = whisperActive;
+        cancelWhisper();
+        if (wasWhispering) {
+          speakGen += 1;
+          slowRepeatCursor = -1;
+          if (shouldUseKitten()) {
+            (deps.kittenEngine ?? kittenTtsEngine).stop();
+          }
+          if (snap.status === "speaking" && items[cursor]) {
+            speaker?.cancel();
+            speaker = makeSpeaker();
+            speakCurrent();
+          }
+        }
+      }
     },
 
     whisperGloss(gloss: string | null, opts?: { word?: string; glossLanguage?: string }) {
@@ -1325,6 +1352,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
       if (!items[cursor]) return;
       sentenceHadInterruption = true;
       cancelWhisper();
+      whisperActive = true;
       speakGen += 1;
       const gen = speakGen;
       if (shouldUseKitten()) {
