@@ -58,6 +58,9 @@ export interface CompanionStageProps {
   onClearTryOn: () => void;
   inCloset?: boolean;
   bookTitle?: string | null;
+  /** Ritmo semanal opcional para mostrar saludo sereno sin presión de racha. */
+  weeklyReadDays?: number;
+  weeklyTarget?: number;
 }
 
 export function CompanionStage({
@@ -79,6 +82,8 @@ export function CompanionStage({
   onClearTryOn,
   inCloset = false,
   bookTitle,
+  weeklyReadDays,
+  weeklyTarget,
 }: CompanionStageProps) {
   // Posición normalizada en la pista [0, 1]. Solo estado local en memoria.
   const [catX, setCatX] = useState(0.5);
@@ -484,40 +489,29 @@ export function CompanionStage({
         </div>
       </div>
 
-      {/* Suelo: regla fina con tazón o estado de lectura */}
+      {/* Suelo: regla fina con saludo sereno orientado al ritmo de la semana */}
       <div className="companion-stage-floor">
         <div className="companion-stage-line" aria-hidden="true" />
         <div className="companion-stage-status">
           {hasReadToday ? (
             <p className="companion-goal-badge" role="status">
               <span className="companion-goal-icon" aria-hidden="true">
-                <Icon name="bowl" size={15} />
+                <Icon name="book" size={15} />
               </span>
-              Plato lleno hoy · Racha de {streakDays}{" "}
-              {streakDays === 1 ? "día" : "días"}
-              {streakDays >= 3 ? (
-                <span
-                  className="companion-shield-hint"
-                  title="Marcapáginas protector activo: si un día no lees, tu gato cuidará tu racha"
-                >
-                  {" "}· <Icon name="bookmark" size={13} /> Activo
-                </span>
-              ) : null}
+              {weeklyReadDays !== undefined && weeklyTarget !== undefined && weeklyTarget > 0
+                ? `Ya leíste hoy · ${weeklyReadDays} de ${weeklyTarget} ${weeklyTarget === 1 ? "día" : "días"} esta semana`
+                : streakDays >= 2
+                  ? `Buen rato de lectura hoy · ${streakDays} días a tu ritmo`
+                  : "Buen rato de lectura hoy"}
             </p>
           ) : (
-            <p className="companion-goal-badge companion-goal-badge--pending">
+            <p className="companion-goal-badge companion-goal-badge--calm">
               <span className="companion-goal-icon" aria-hidden="true">
                 <Icon name="book" size={15} />
               </span>
-              Lectura pendiente hoy
-              {streakDays >= 3 ? (
-                <span
-                  className="companion-shield-hint"
-                  title="Marcapáginas protector activo: si un día no lees, tu gato cuidará tu racha"
-                >
-                  {" "}· <Icon name="bookmark" size={13} /> Activo
-                </span>
-              ) : null}
+              {weeklyReadDays !== undefined && weeklyTarget !== undefined && weeklyTarget > 0
+                ? `${weeklyReadDays} de ${weeklyTarget} ${weeklyTarget === 1 ? "día" : "días"} esta semana · a tu ritmo`
+                : "Cuando te apetezca, un par de páginas bastan"}
             </p>
           )}
         </div>

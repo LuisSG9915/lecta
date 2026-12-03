@@ -5,6 +5,7 @@
 // más alto con su evolución si coincide.
 import { describe, expect, it } from "vitest";
 import {
+  buildRealCompanionLetters,
   generateDeterministicCompanionLetter,
   parseCompanionLetters,
   pendingCelebrations,
@@ -220,5 +221,74 @@ describe("Cartas y Notas del Buzón del Gato (Lecta v2.0)", () => {
       { id: "l1", note: "Hola", title: "Nota", signOff: "Gato", read: false, fromCat: true, date: 100 },
     ];
     expect(parseCompanionLetters(JSON.stringify(sample))).toHaveLength(1);
+  });
+
+  it("buildRealCompanionLetters genera cartas vivas por libro cerrado, palabra asentada y capítulos seguidos", () => {
+    const letters = buildRealCompanionLetters({
+      catName: "Michi",
+      storedLetters: [],
+      finishedBooks: [{ hash: "b1", title: "Pedro Páramo", finishedAt: 3_000 }],
+      masteredWords: [{ key: "es:bruma", word: "bruma", bookTitle: "Pedro Páramo", masteredAt: 2_000 }],
+      chapterFollows: { answered: 3, atEase: 2 },
+      fallbackDate: 1_000,
+    });
+
+    expect(letters.map((l) => l.id)).toEqual([
+      "fact:book:b1",
+      "fact:word:es:bruma",
+      "fact:follow:first",
+    ]);
+    expect(letters[0].title).toContain("Pedro Páramo");
+    expect(letters[1].title).toContain("bruma");
+    expect(letters[2].title).toContain("Seguiste el hilo");
+    expect(letters.some((l) => l.id === "letter-welcome")).toBe(false);
+  });
+
+  it("buildRealCompanionLetters conserva el estado leído y descarta cartas obsoletas de rango inicial", () => {
+    const letters = buildRealCompanionLetters({
+      catName: "Michi",
+      storedLetters: [
+        {
+          id: "fact:book:b1",
+          date: 3_000,
+          title: "Cerraste «Pedro Páramo»",
+          note: "Nota previa",
+          signOff: "Con cariño, Michi",
+          read: true,
+          fromCat: true,
+        },
+        {
+          id: "legacy-rank",
+          date: 100,
+          title: "¡Nuevo rango: Caminante de Papel!",
+          note: "Relleno viejo",
+          signOff: "Con cariño, Michi",
+          read: true,
+          fromCat: true,
+          rankName: "Caminante de Papel",
+        },
+      ],
+      finishedBooks: [{ hash: "b1", title: "Pedro Páramo", finishedAt: 3_000 }],
+      masteredWords: [],
+    });
+
+    expect(letters).toHaveLength(1);
+    expect(letters[0].id).toBe("fact:book:b1");
+    expect(letters[0].read).toBe(true);
+  });
+
+  it("buildRealCompanionLetters recurre a la carta inicial serena solo cuando aún no hay hechos reales", () => {
+    const letters = buildRealCompanionLetters({
+      catName: "Michi",
+      storedLetters: [],
+      finishedBooks: [],
+      masteredWords: [],
+      chapterFollows: { answered: 0, atEase: 0 },
+      fallbackDate: 5_000,
+    });
+
+    expect(letters).toHaveLength(1);
+    expect(letters[0].id).toBe("letter-welcome");
+    expect(letters[0].note).not.toContain("Sendero de tinta");
   });
 });

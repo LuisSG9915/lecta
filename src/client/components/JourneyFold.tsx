@@ -1,37 +1,36 @@
 import { useState, type ReactNode } from "react";
 import Icon from "./Icon";
-import { useMediaQuery } from "../hooks/useMediaQuery";
 
 type JourneyFoldProps = {
   title: string;
   // Contenido extra junto al título (p. ej. «2 idiomas»): visible también
   // cuando la sección está plegada.
   headExtra?: ReactNode;
+  // Respeta el estado inicial en móvil y escritorio (por defecto plegado).
+  defaultOpen?: boolean;
   children: ReactNode;
 };
 
-// Sección plegable de «Tu recorrido»: en móvil arranca cerrada (reduce
-// el scroll de ~8 pantallas); en escritorio (≥64rem) va siempre abierta
-// y el resumen no se puede plegar — el Bento la necesita expandida.
-export default function JourneyFold({ title, headExtra, children }: JourneyFoldProps) {
-  const isDesktop = useMediaQuery("(min-width: 64rem)");
-  const [open, setOpen] = useState(false);
-  const expanded = isDesktop || open;
+// Sección plegable de «Camino»: respeta `defaultOpen` tanto en móvil como en
+// escritorio para mantener la vista serena y dejar las estadísticas
+// secundarias bajo demanda.
+export default function JourneyFold({
+  title,
+  headExtra,
+  defaultOpen = false,
+  children,
+}: JourneyFoldProps) {
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
     <details
       className="journey-fold"
-      open={expanded}
+      open={open}
       onToggle={(e) => {
-        if (!isDesktop) setOpen(e.currentTarget.open);
+        setOpen(e.currentTarget.open);
       }}
     >
-      <summary
-        className="journey-fold-summary"
-        onClick={(e) => {
-          if (isDesktop) e.preventDefault();
-        }}
-      >
+      <summary className="journey-fold-summary">
         <h2 className="journey-section-title">{title}</h2>
         {headExtra}
         <span className="journey-fold-chevron" aria-hidden="true">

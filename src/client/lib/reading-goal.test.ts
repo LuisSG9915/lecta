@@ -182,41 +182,34 @@ describe("parseReadingGoal / serializeReadingGoal", () => {
     expect(parseReadingGoal(raw)?.updatedAt).toBe(1_700_000_000_000);
   });
 
-  it("parsea y serializa streakShields correctamente y respeta MAX_STREAK_SHIELDS", () => {
-    expect(MAX_STREAK_SHIELDS).toBe(2);
+  it("parsea y serializa streakShields correctamente y respeta MAX_STREAK_SHIELDS (1)", () => {
+    expect(MAX_STREAK_SHIELDS).toBe(1);
     const raw = serializeReadingGoal(3, 1000, 2, "2026-03-09");
     const parsed = parseReadingGoal(raw);
-    expect(parsed?.streakShields).toBe(2);
+    expect(parsed?.streakShields).toBe(1);
     expect(parsed?.lastShieldUsedDay).toBe("2026-03-09");
   });
 });
 
-describe("Escudo de Ronroneo (Streak Shields)", () => {
-  it("grantStreakShield añade escudos hasta el máximo de 2", () => {
+describe("Escudo de Ronroneo (protector único de pausa de 1 día)", () => {
+  it("grantStreakShield añade escudo hasta el máximo de 1", () => {
     const goal = parseReadingGoal(serializeReadingGoal(3));
     const withOne = grantStreakShield(goal, 1);
     expect(withOne.streakShields).toBe(1);
 
+    // No debe superar MAX_STREAK_SHIELDS (1)
     const withTwo = grantStreakShield(withOne, 1);
-    expect(withTwo.streakShields).toBe(2);
-
-    // No debe superar MAX_STREAK_SHIELDS (2)
-    const withThree = grantStreakShield(withTwo, 1);
-    expect(withThree.streakShields).toBe(2);
+    expect(withTwo.streakShields).toBe(1);
   });
 
-  it("consumeStreakShield reduce los escudos y marca el día protegido", () => {
-    const goal = grantStreakShield(null, 2);
-    const { goal: afterUse, consumed } = consumeStreakShield(goal, "2026-03-09");
+  it("consumeStreakShield reduce el escudo único y marca el día protegido", () => {
+    const goal = grantStreakShield(null, 1);
+    const { goal: afterEmpty, consumed } = consumeStreakShield(goal, "2026-03-09");
     expect(consumed).toBe(true);
-    expect(afterUse.streakShields).toBe(1);
-    expect(afterUse.lastShieldUsedDay).toBe("2026-03-09");
-
-    const { goal: afterEmpty, consumed: secondConsumed } = consumeStreakShield(afterUse, "2026-03-10");
-    expect(secondConsumed).toBe(true);
     expect(afterEmpty.streakShields).toBe(0);
+    expect(afterEmpty.lastShieldUsedDay).toBe("2026-03-09");
 
-    const { consumed: failConsumed } = consumeStreakShield(afterEmpty, "2026-03-11");
+    const { consumed: failConsumed } = consumeStreakShield(afterEmpty, "2026-03-10");
     expect(failConsumed).toBe(false);
   });
 
@@ -235,26 +228,24 @@ describe("Escudo de Ronroneo (Streak Shields)", () => {
     expect(secondEval.updatedGoal?.streakShields).toBe(0);
   });
 
-  it("grantShieldForStreak recarga un escudo al completar 3 días seguidos, una vez por tramo", () => {
+  it("grantShieldForStreak recarga el escudo único al completar 3 días seguidos, una vez por tramo", () => {
     const goal = parseReadingGoal(serializeReadingGoal(3))!;
     const three = new Set(["2026-03-07", "2026-03-08", "2026-03-09"]);
     const first = grantShieldForStreak(goal, three, "2026-03-09");
     expect(first.streakShields).toBe(1);
     expect(first.lastShieldGrantedDay).toBe("2026-03-09");
-    // Recargar la página el mismo día no suma otro.
+    // Recargar la página el mismo día no supera el máximo (1).
     expect(grantShieldForStreak(first, three, "2026-03-09").streakShields).toBe(1);
-    // Al día siguiente el tramo se solapa con el ya premiado: nada.
-    const four = new Set([...three, "2026-03-10"]);
-    expect(grantShieldForStreak(first, four, "2026-03-10").streakShields).toBe(1);
-    // Tres días nuevos tras el premio: otro escudo.
-    const six = new Set([...four, "2026-03-11", "2026-03-12"]);
-    expect(grantShieldForStreak(first, six, "2026-03-12").streakShields).toBe(2);
+    // Tras usarlo, tres días nuevos recargan el escudo de nuevo.
+    const used = consumeStreakShield(first, "2026-03-10").goal;
+    const six = new Set([...three, "2026-03-11", "2026-03-12", "2026-03-13"]);
+    expect(grantShieldForStreak(used, six, "2026-03-13").streakShields).toBe(1);
     // Sin tres días seguidos, nada.
     expect(grantShieldForStreak(goal, new Set(["2026-03-07", "2026-03-09"]), "2026-03-09").streakShields).toBe(0);
   });
 
-  it("serializeGoal conserva escudos, meta diaria y día de recarga", () => {
-    const goal = { ...parseReadingGoal(serializeReadingGoal(3))!, streakShields: 2, dailyGoalMs: 600_000, lastShieldGrantedDay: "2026-03-09" };
+  it("serializeGoal conserva escudo, meta diaria y día de recarga", () => {
+    const goal = { ...parseReadingGoal(serializeReadingGoal(3))!, streakShields: 1, dailyGoalMs: 600_000, lastShieldGrantedDay: "2026-03-09" };
     expect(parseReadingGoal(serializeGoal(goal))).toEqual(goal);
   });
 

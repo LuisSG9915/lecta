@@ -8,6 +8,21 @@ import {
   dayKeyOf,
   type TimeInterval,
 } from "./reading-activity";
+import {
+  MAX_STREAK_SHIELDS,
+  SHIELD_RECHARGE_DAYS,
+  purrShieldSummary,
+  type PurrShieldStatus,
+  type PurrShieldSummary,
+} from "../../shared/gamification";
+
+export {
+  MAX_STREAK_SHIELDS,
+  SHIELD_RECHARGE_DAYS,
+  purrShieldSummary,
+  type PurrShieldStatus,
+  type PurrShieldSummary,
+};
 
 export const READING_GOAL_KEY = "readingGoal:v1";
 
@@ -37,14 +52,12 @@ export function getEffectiveDailyGoalMs(goal?: ReadingGoal | null | number): num
   return DAY_GOAL_MS;
 }
 
-export const MAX_STREAK_SHIELDS = 2;
-
 export type ReadingGoal = {
   version: 1;
   /** Días con lectura por semana (1–7); null = meta desactivada. */
   daysPerWeek: number | null;
   updatedAt: number;
-  /** Escudos de ronroneo disponibles para proteger la racha (máximo 2). */
+  /** Escudo de Ronroneo disponible para proteger una pausa amable de 1 día (0 o 1). */
   streakShields?: number;
   /** Clave del último día protegido por un escudo (ej. «2026-03-10»). */
   lastShieldUsedDay?: string | null;
@@ -158,7 +171,7 @@ export function grantShieldForStreak(
   for (const day of closedDays) {
     streak = prevDay && shiftDayKey(prevDay, 1) === day ? streak + 1 : 1;
     prevDay = day;
-    if (streak >= 3) {
+    if (streak >= SHIELD_RECHARGE_DAYS) {
       nextGoal = { ...grantStreakShield(nextGoal, 1, now), lastShieldGrantedDay: day };
       streak = 0;
       if ((nextGoal.streakShields ?? 0) >= MAX_STREAK_SHIELDS) break;
@@ -202,7 +215,7 @@ export function reconcileReadingGoal(
 }
 
 /**
- * Añade escudos de ronroneo (máximo MAX_STREAK_SHIELDS = 2).
+ * Añade el escudo de ronroneo (protector de pausa amable de 1 día, máximo MAX_STREAK_SHIELDS = 1).
  */
 export function grantStreakShield(
   goal: ReadingGoal | null,

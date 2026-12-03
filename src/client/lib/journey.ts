@@ -2,7 +2,8 @@
 // etapas FSRS de vocabulario, récords personales e historial de lectura
 // a partir de datos reales del dispositivo (sin tablas nuevas).
 
-import type { KnownWord, SavedReview, SavedWord } from "./idb";
+import type { KnownWord, ReadingEvent, SavedReview, SavedWord } from "./idb";
+import { displayTitle } from "./cover";
 import { markLevel } from "./word-level";
 import { isRecallHit } from "../../shared/admin-insights";
 import {
@@ -443,7 +444,10 @@ export interface LanguageLexicalGrowth {
   activeQueriedCount: number;   // Palabras aprendidas por consulta activa / toque
   totalMasteredCount: number;
   passiveRatioPercent: number;  // 0..100 (% de fluidez sin fricción)
-  curvePoints: LanguageLexicalCurvePoint[]; // Mínimo 2 puntos (o estado inicial suave) para dibujar el sparkline SVG
+  settledWordsCount: number;    // Palabras guardadas ya asentadas o dominadas en este idioma
+  reencounteredWordsCount: number; // Palabras guardadas reencontradas sin detenerse en este idioma
+  hasRealHistory: boolean;      // True solo cuando hay evidencia real registrada en el idioma
+  curvePoints: LanguageLexicalCurvePoint[]; // Vacío sin serie temporal real (ya no se fabrican rectas desde un prior)
 }
 
 /**
@@ -505,6 +509,7 @@ export interface LanguageLexicalGrowthParams {
   profile?: Partial<UserLanguageProfile> | null;
   knownWords?: Array<Partial<KnownWord>> | null;
   savedWords?: Array<Partial<SavedWord>> | null;
+  reviews?: Array<Partial<SavedReview>> | null;
   activeLanguages?: string[] | null;
   books?: Array<{ language?: string }> | null;
   /** Nivel por idioma del umbral de la evidencia (θ = 4 − umbral). Manda
@@ -525,6 +530,7 @@ export function computeLanguageLexicalGrowth(
   let profile: Partial<UserLanguageProfile> | null = null;
   let knownWords: Array<Partial<KnownWord>> = [];
   let savedWords: Array<Partial<SavedWord>> = [];
+  let reviews: Array<Partial<SavedReview>> = [];
   let activeLanguages: string[] = [];
   let books: Array<{ language?: string }> = [];
   let levelThetaByLang: Partial<Record<string, number>> = {};
@@ -548,6 +554,7 @@ export function computeLanguageLexicalGrowth(
     profile = paramsOrKnown.profile ?? null;
     knownWords = paramsOrKnown.knownWords ?? [];
     savedWords = paramsOrKnown.savedWords ?? [];
+    reviews = paramsOrKnown.reviews ?? [];
     activeLanguages = paramsOrKnown.activeLanguages ?? [];
     books = paramsOrKnown.books ?? [];
     levelThetaByLang = paramsOrKnown.levelThetaByLang ?? {};
@@ -636,6 +643,17 @@ export function computeLanguageLexicalGrowth(
       }
     }
 
+    const settledLemmas = new Set<string>();
+    const reencounterForms = new Set<string>();
+    for (const r of reviews) {
+      if (r.kind !== "reencounter") continue;
+      const rLang = (r.language || "es").slice(0, 2).toLowerCase();
+      if (rLang !== lang) continue;
+      const form = (r.form || "").trim().toLowerCase();
+      if (form) reencounterForms.add(form);
+    }
+
+    const reencounteredLemmas = new Set<string>();
     for (const sw of savedWords) {
       if (sw.deleted) continue;
       const swLang = (sw.language || "es").slice(0, 2).toLowerCase();
@@ -645,6 +663,18 @@ export function computeLanguageLexicalGrowth(
 
       activeLemmas.add(lemma);
       passiveLemmas.delete(lemma);
+
+      const lvl = markLevel(sw.card);
+      if (lvl === "settled" || lvl === null) {
+        settledLemmas.add(lemma);
+      }
+      const formLower = (sw.form || "").trim().toLowerCase();
+      if (
+        (formLower && reencounterForms.has(formLower)) ||
+        reencounterForms.has(lemma)
+      ) {
+        reencounteredLemmas.add(lemma);
+      }
     }
 
     const passiveMasteredCount = passiveLemmas.size;
@@ -654,51 +684,12 @@ export function computeLanguageLexicalGrowth(
       totalMasteredCount > 0
         ? Math.round((passiveMasteredCount / totalMasteredCount) * 100)
         : 0;
-
-    const initialPrior = usesUnifiedScale
-      ? lang === "es"
-        ? 2.0
-        : 1.0
-      : lang === "es"
-        ? 0.0
-        : -0.6;
-    const curvePoints: LanguageLexicalCurvePoint[] = [];
-
-    if (Math.abs(currentTheta - initialPrior) > 0.05) {
-      curvePoints.push({
-        index: 0,
-        theta: initialPrior,
-        normalizedScore: scoreOf(initialPrior),
-      });
-
-      if (Math.abs(currentTheta - initialPrior) > 0.4) {
-        const midTheta = Number(((initialPrior + currentTheta) / 2).toFixed(2));
-        curvePoints.push({
-          index: 1,
-          theta: midTheta,
-          normalizedScore: scoreOf(midTheta),
-        });
-      }
-
-      curvePoints.push({
-        index: curvePoints.length,
-        theta: currentTheta,
-        normalizedScore: normalizedLevel,
-      });
-    } else {
-      curvePoints.push(
-        {
-          index: 0,
-          theta: currentTheta,
-          normalizedScore: normalizedLevel,
-        },
-        {
-          index: 1,
-          theta: currentTheta,
-          normalizedScore: normalizedLevel,
-        },
-      );
-    }
+    const settledWordsCount = settledLemmas.size;
+    const reencounteredWordsCount = reencounteredLemmas.size;
+    const hasRealHistory =
+      totalMasteredCount > 0 ||
+      settledWordsCount > 0 ||
+      reencounteredWordsCount > 0;
 
     return {
       lang,
@@ -711,12 +702,292 @@ export function computeLanguageLexicalGrowth(
       activeQueriedCount,
       totalMasteredCount,
       passiveRatioPercent,
-      curvePoints,
+      settledWordsCount,
+      reencounteredWordsCount,
+      hasRealHistory,
+      // Sin curva sintética desde un prior fijo: solo evidencia real.
+      curvePoints: [],
     };
   });
 }
 
 export const languageLexicalGrowth = computeLanguageLexicalGrowth;
+
+// ---------- Evidencia real de lectura y dominio («Antes te detuvo, hoy fluye») ----------
+
+export interface FlowingWordEvidence {
+  key: string;
+  word: string;
+  language: string;
+  bookHash: string | null;
+  bookTitle: string | null;
+  context: string | null;
+  signal: "reencounter" | "mastered" | "settled";
+  reencounterCount: number;
+  savedAt: number;
+  consolidatedAt: number;
+}
+
+const cleanEvidenceContext = (raw?: string | null): string | null => {
+  if (!raw) return null;
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  if (!trimmed) return null;
+  return trimmed.length > 120 ? `${trimmed.slice(0, 117).trimEnd()}…` : trimmed;
+};
+
+const normLemmaOrForm = (raw?: string | null): string => {
+  if (!raw) return "";
+  const trimmed = raw.trim().toLowerCase();
+  const idx = trimmed.indexOf(":");
+  return idx !== -1 ? trimmed.slice(idx + 1) : trimmed;
+};
+
+const lastReviewMsOf = (card?: SavedWord["card"]): number => {
+  if (!card?.last_review) return 0;
+  if (typeof card.last_review === "number") return card.last_review;
+  const parsed = new Date(card.last_review).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+/**
+ * Selecciona 3–5 palabras reales que el lector consultó/guardó y ya asentó,
+ * dominó o volvió a leer sin detenerse, junto con su libro y contexto si existe.
+ */
+export function extractFlowingWords(input: {
+  words: readonly SavedWord[];
+  reviews?: readonly SavedReview[];
+  books?: ReadonlyArray<{ hash: string; name?: string; title?: string }>;
+  limit?: number;
+}): FlowingWordEvidence[] {
+  const limit = input.limit ?? 5;
+  if (limit <= 0) return [];
+
+  const booksByHash = new Map((input.books ?? []).map((b) => [b.hash, b]));
+  const reencounters = new Map<string, { count: number; latestAt: number }>();
+
+  for (const r of input.reviews ?? []) {
+    if (r.kind !== "reencounter") continue;
+    const lang = (r.language || "es").slice(0, 2).toLowerCase();
+    const form = normLemmaOrForm(r.form);
+    if (!form) continue;
+    const key = `${lang}:${form}`;
+    const prev = reencounters.get(key);
+    reencounters.set(key, {
+      count: (prev?.count ?? 0) + 1,
+      latestAt: Math.max(prev?.latestAt ?? 0, r.createdAt ?? 0),
+    });
+  }
+
+  const byKey = new Map<string, FlowingWordEvidence>();
+
+  for (const w of input.words) {
+    if (w.deleted) continue;
+    const lang = (w.language || "es").slice(0, 2).toLowerCase();
+    const displayWord = (w.form || w.lemma || "").trim();
+    const normKey = normLemmaOrForm(w.lemma || w.form || w.key);
+    if (!displayWord || !normKey) continue;
+
+    const formLookupKey = `${lang}:${normLemmaOrForm(w.form)}`;
+    const lemmaLookupKey = `${lang}:${normKey}`;
+    const reenc = reencounters.get(formLookupKey) ?? reencounters.get(lemmaLookupKey);
+    const reencounterCount = reenc?.count ?? 0;
+
+    const lvl = markLevel(w.card);
+    const reps = w.card?.reps ?? 0;
+    const stability = w.card?.stability ?? 0;
+    const isMastered = lvl === null;
+    const isSettled = lvl === "settled" || (reps >= 2 && stability >= 7);
+
+    if (reencounterCount === 0 && !isMastered && !isSettled) continue;
+
+    const signal: FlowingWordEvidence["signal"] =
+      reencounterCount > 0 ? "reencounter" : isMastered ? "mastered" : "settled";
+
+    const book = w.bookHash ? booksByHash.get(w.bookHash) : undefined;
+    const bookTitle = book
+      ? displayTitle(book.name ?? "", book.title)
+      : w.bookTitle?.trim()
+        ? displayTitle("", w.bookTitle.trim())
+        : null;
+
+    const consolidatedAt = Math.max(
+      reenc?.latestAt ?? 0,
+      lastReviewMsOf(w.card),
+      w.updatedAt ?? 0,
+      w.savedAt ?? 0,
+    );
+
+    const candidate: FlowingWordEvidence = {
+      key: `${lang}:${normKey}`,
+      word: displayWord,
+      language: lang,
+      bookHash: w.bookHash ?? null,
+      bookTitle,
+      context: cleanEvidenceContext(w.contextSnippet ?? w.context),
+      signal,
+      reencounterCount,
+      savedAt: w.savedAt ?? 0,
+      consolidatedAt,
+    };
+
+    const existing = byKey.get(candidate.key);
+    if (!existing || candidate.consolidatedAt > existing.consolidatedAt) {
+      byKey.set(candidate.key, candidate);
+    }
+  }
+
+  const priority: Record<FlowingWordEvidence["signal"], number> = {
+    reencounter: 3,
+    mastered: 2,
+    settled: 1,
+  };
+
+  return [...byKey.values()]
+    .sort(
+      (a, b) =>
+        priority[b.signal] - priority[a.signal] ||
+        b.reencounterCount - a.reencounterCount ||
+        b.consolidatedAt - a.consolidatedAt,
+    )
+    .slice(0, limit);
+}
+
+export interface LookupTrendSample {
+  hasEnoughHistory: boolean;
+  earlierRatePer1k: number | null;
+  recentRatePer1k: number | null;
+  direction: "fewer" | "steady" | "more" | "insufficient";
+  summary: string;
+}
+
+export interface RealReadingTrend {
+  settledWordsCount: number;
+  masteredWordsCount: number;
+  reencounteredWordsCount: number;
+  chaptersFollowedAnswered: number;
+  chaptersFollowedAtEase: number;
+  chaptersFollowedPct: number | null;
+  lookupTrend: LookupTrendSample;
+}
+
+/**
+ * Calcula una tendencia honesta a partir de datos reales del lector:
+ * palabras asentadas/dominadas, reencuentros sin pausa, capítulos con
+ * «Seguí el hilo» y tasa real de consultas por cada 1,000 palabras leídas
+ * (solo cuando hay sesiones suficientes; si no, lo dice con honestidad).
+ */
+export function computeRealReadingTrend(input: {
+  words: readonly SavedWord[];
+  reviews?: readonly SavedReview[];
+  readingEvents?: readonly ReadingEvent[];
+  chapterFollows?: { answered: number; atEase: number };
+  timeZone?: string;
+}): RealReadingTrend {
+  const timeZone =
+    input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const stages = wordStages([...input.words]);
+  const reencounteredKeys = new Set<string>();
+  for (const r of input.reviews ?? []) {
+    if (r.kind !== "reencounter") continue;
+    const form = normLemmaOrForm(r.form);
+    if (form) {
+      reencounteredKeys.add(`${(r.language || "es").slice(0, 2).toLowerCase()}:${form}`);
+    }
+  }
+
+  const answered = input.chapterFollows?.answered ?? 0;
+  const atEase = input.chapterFollows?.atEase ?? 0;
+  const chaptersFollowedPct =
+    answered > 0 ? Math.round((atEase / answered) * 100) : null;
+
+  // Tendencia real de consultas por 1,000 palabras leídas (por día activo).
+  const byDay = new Map<string, { words: number; lookups: number }>();
+  for (const ev of input.readingEvents ?? []) {
+    if (ev.kind === "section_dwell") {
+      const wordsRead = typeof ev.words === "number" && ev.words > 0 ? ev.words : 0;
+      if (wordsRead <= 0) continue;
+      const key = dayKeyOf(ev.createdAt, timeZone);
+      const cur = byDay.get(key) ?? { words: 0, lookups: 0 };
+      cur.words += wordsRead;
+      byDay.set(key, cur);
+    } else if (ev.kind === "word_consulted") {
+      const key = dayKeyOf(ev.createdAt, timeZone);
+      const cur = byDay.get(key) ?? { words: 0, lookups: 0 };
+      cur.lookups += 1;
+      byDay.set(key, cur);
+    }
+  }
+
+  const qualifiedDays = [...byDay.entries()]
+    .filter(([, stats]) => stats.words >= 200)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const totalWordsRead = qualifiedDays.reduce((sum, [, s]) => sum + s.words, 0);
+
+  let lookupTrend: LookupTrendSample;
+  if (qualifiedDays.length < 4 || totalWordsRead < 1_000) {
+    lookupTrend = {
+      hasEnoughHistory: false,
+      earlierRatePer1k: null,
+      recentRatePer1k: null,
+      direction: "insufficient",
+      summary:
+        "Aún reunimos sesiones suficientes para medir la evolución de tus consultas sin inventar una curva.",
+    };
+  } else {
+    const mid = Math.floor(qualifiedDays.length / 2);
+    const earlier = qualifiedDays.slice(0, mid);
+    const recent = qualifiedDays.slice(mid);
+    const earlierWords = earlier.reduce((s, [, d]) => s + d.words, 0);
+    const earlierLookups = earlier.reduce((s, [, d]) => s + d.lookups, 0);
+    const recentWords = recent.reduce((s, [, d]) => s + d.words, 0);
+    const recentLookups = recent.reduce((s, [, d]) => s + d.lookups, 0);
+
+    const earlierRatePer1k =
+      earlierWords > 0
+        ? Math.round((earlierLookups / earlierWords) * 1000 * 10) / 10
+        : 0;
+    const recentRatePer1k =
+      recentWords > 0
+        ? Math.round((recentLookups / recentWords) * 1000 * 10) / 10
+        : 0;
+
+    if (recentRatePer1k <= earlierRatePer1k - 0.5) {
+      lookupTrend = {
+        hasEnoughHistory: true,
+        earlierRatePer1k,
+        recentRatePer1k,
+        direction: "fewer",
+        summary: `Ahora consultas menos palabras al leer (${recentRatePer1k} frente a ${earlierRatePer1k} por cada 1,000 palabras).`,
+      };
+    } else if (recentRatePer1k >= earlierRatePer1k + 0.5) {
+      lookupTrend = {
+        hasEnoughHistory: true,
+        earlierRatePer1k,
+        recentRatePer1k,
+        direction: "more",
+        summary: `Estás explorando lecturas con vocabulario nuevo (${recentRatePer1k} consultas por cada 1,000 palabras).`,
+      };
+    } else {
+      lookupTrend = {
+        hasEnoughHistory: true,
+        earlierRatePer1k,
+        recentRatePer1k,
+        direction: "steady",
+        summary: `Ritmo estable de consultas (${recentRatePer1k} por cada 1,000 palabras leídas).`,
+      };
+    }
+  }
+
+  return {
+    settledWordsCount: stages.settledCount + stages.masteredCount,
+    masteredWordsCount: stages.masteredCount,
+    reencounteredWordsCount: reencounteredKeys.size,
+    chaptersFollowedAnswered: answered,
+    chaptersFollowedAtEase: atEase,
+    chaptersFollowedPct,
+    lookupTrend,
+  };
+}
 
 
 // ---------- Selectores de Anti-Abandono y Micro-Metas (Fase 1) ----------

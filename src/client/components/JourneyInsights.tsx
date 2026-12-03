@@ -30,6 +30,9 @@ type JourneyInsightsProps = {
   // Gráfica «Últimas 8 semanas» del recorrido: se pinta como primer
   // bloque para emparejarla con «Cuándo lees» en la cuadrícula.
   weeksChart?: ReactNode;
+  // Cuando ya vive dentro del bloque plegable «Ver estadísticas detalladas»,
+  // evita anidar un segundo <details> cerrado.
+  embedded?: boolean;
 };
 
 const BAR_COLS = "journey-weeks-chart";
@@ -41,6 +44,7 @@ export default function JourneyInsights({
   words,
   books,
   weeksChart,
+  embedded = false,
 }: JourneyInsightsProps) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -80,17 +84,12 @@ export default function JourneyInsights({
           .join(", ")
       : null;
 
-  return (
-    <section
-      className="journey-section journey-insights"
-      aria-label="Tu análisis"
-      data-testid="journey-insights"
-    >
-      <JourneyFold title="Tu análisis">
-        <p className="meta">
-          Cifras medidas en este dispositivo y en tu cuenta. Lo estimado
-          va marcado como estimado.
-        </p>
+  const body = (
+    <>
+      <p className="meta">
+        Cifras medidas en este dispositivo y en tu cuenta. Lo estimado
+        va marcado como estimado.
+      </p>
 
       {weeksChart ? (
         <div className="journey-insight-block">
@@ -239,11 +238,13 @@ export default function JourneyInsights({
             })}
           </div>
           <p className="meta">
-            {upcoming.dueNow > 0
-              ? `Hoy te esperan ${upcoming.dueNow} repasos.`
-              : "Hoy no te espera ningún repaso."}
+            {upcoming.dueNow > 5
+              ? "Dosis amable de hoy: 5 palabras (~2 min). El resto se reparte con calma."
+              : upcoming.dueNow > 0
+                ? `Dosis amable de hoy: ${upcoming.dueNow} ${upcoming.dueNow === 1 ? "palabra" : "palabras"} (~2 min).`
+                : "Hoy no tienes palabras pendientes."}
             {upcoming.totalAhead > 0
-              ? ` En los próximos 13 días vencen ${upcoming.totalAhead} más.`
+              ? ` En los próximos 13 días se programan ${upcoming.totalAhead} más.`
               : ""}
           </p>
         </div>
@@ -302,7 +303,20 @@ export default function JourneyInsights({
           lectura registrada.
         </p>
       ) : null}
-      </JourneyFold>
+    </>
+  );
+
+  return (
+    <section
+      className="journey-section journey-insights"
+      aria-label="Tu análisis"
+      data-testid="journey-insights"
+    >
+      {embedded ? (
+        <div className="journey-fold-body">{body}</div>
+      ) : (
+        <JourneyFold title="Tu análisis">{body}</JourneyFold>
+      )}
     </section>
   );
 }

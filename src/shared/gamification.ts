@@ -514,7 +514,61 @@ export interface AwardResult {
   newChests: GameChest[];
 }
 
+// Conservado solo para reproducir eventos históricos del diario en
+// companion-data.ts; los eventos nuevos ya no aplican multiplicador por racha
+// para no castigar los días de descanso.
 export const STREAK_XP_BONUS = 1.1;
+
+// Fuente única del Escudo de Ronroneo: protector de pausa amable de 1 día.
+// Se recarga tras 3 días seguidos de lectura y cubre 1 día de descanso con
+// estado claro en toda la app (sin contradicción entre 0/2 y escudo infinito).
+export const MAX_STREAK_SHIELDS = 1;
+export const SHIELD_RECHARGE_DAYS = 3;
+
+export type PurrShieldStatus = "ready" | "used_yesterday" | "recharging";
+
+export interface PurrShieldSummary {
+  status: PurrShieldStatus;
+  available: number;
+  max: number;
+  label: string;
+  description: string;
+}
+
+export function purrShieldSummary(input: {
+  shields: number;
+  protectedYesterday?: boolean;
+}): PurrShieldSummary {
+  const available = Math.min(
+    MAX_STREAK_SHIELDS,
+    Math.max(0, Math.floor(input.shields)),
+  );
+  if (input.protectedYesterday) {
+    return {
+      status: "used_yesterday",
+      available,
+      max: MAX_STREAK_SHIELDS,
+      label: "Escudo de Ronroneo · usado ayer",
+      description: "Tu compañero cuidó tu ritmo ayer mientras descansabas.",
+    };
+  }
+  if (available > 0) {
+    return {
+      status: "ready",
+      available,
+      max: MAX_STREAK_SHIELDS,
+      label: "Escudo de Ronroneo · listo",
+      description: "Protege una pausa de 1 día cuando necesites descansar.",
+    };
+  }
+  return {
+    status: "recharging",
+    available: 0,
+    max: MAX_STREAK_SHIELDS,
+    label: "Escudo de Ronroneo · recargando",
+    description: `Con ${SHIELD_RECHARGE_DAYS} días seguidos de lectura queda listo para tu próxima pausa.`,
+  };
+}
 
 // Los contadores y sellos de «palabras guardadas» y «raras» salen de las
 // palabras vivas del Herbario (no borradas), no solo de eventos: una
@@ -562,6 +616,7 @@ export function applyGameEvent(
   event: GameEvent,
   now: number,
   idFor: () => string,
+  options?: { shieldProtected?: boolean },
 ): AwardResult {
   const state: GameState = {
     ...prev,
@@ -572,13 +627,13 @@ export function applyGameEvent(
   };
   const stats = state.stats;
 
-  // Racha de días: se evalúa en cada evento para que cualquier
-  // actividad la alimente. Un salto de un solo día con racha previa
-  // ≥ 3 días queda protegido por el marcapáginas del compañero.
+  // Racha de días: se evalúa en cada evento para que cualquier actividad la
+  // alimente. Una pausa de 1 día (gap === 2) solo queda protegida si el
+  // Escudo de Ronroneo único (reading-goal.ts) cubrió el descanso.
   const today = dayKeyOf(now);
   if (stats.lastDayKey !== today) {
     const gap = stats.lastDayKey ? daysBetween(today, stats.lastDayKey) : Infinity;
-    const savedByShield = gap === 2 && stats.streakDays >= 3;
+    const savedByShield = gap === 2 && options?.shieldProtected === true;
     stats.streakDays = gap === 1 || savedByShield ? stats.streakDays + 1 : 1;
     stats.lastDayKey = today;
   }
@@ -615,8 +670,6 @@ export function applyGameEvent(
       gained += 50;
       break;
   }
-
-  if (stats.streakDays > 1) gained = Math.round(gained * STREAK_XP_BONUS * 10) / 10;
 
   const before = levelFor(state.xp);
   state.xp += gained;

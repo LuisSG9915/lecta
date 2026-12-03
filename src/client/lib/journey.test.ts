@@ -21,13 +21,15 @@ import {
   inkPathNodes,
   LITERARY_RANKS,
   computeLanguageLexicalGrowth,
+  computeRealReadingTrend,
+  extractFlowingWords,
   normalizeThetaScore,
   normalizeLevelThetaScore,
   lexicalGrowthStage,
   type ReadingGoal,
 } from "./journey";
 import type { Card } from "./fsrs";
-import type { KnownWord, SavedReview, SavedWord } from "./idb";
+import type { KnownWord, ReadingEvent, SavedReview, SavedWord } from "./idb";
 import type { TimeInterval } from "./reading-activity";
 
 const card = (stability: number, reps = 1): Card => ({
@@ -434,17 +436,12 @@ describe("Evolución Léxica por Idioma (θ_{u,L}) - Espejo de Progreso Cognitiv
     expect(growth.totalMasteredCount).toBe(4);
     expect(growth.passiveRatioPercent).toBe(50);
 
-    // Curva sparkline: mínimo 2 puntos válidos y normalizados
-    expect(growth.curvePoints.length).toBeGreaterThanOrEqual(2);
-    for (const pt of growth.curvePoints) {
-      expect(pt.normalizedScore).toBeGreaterThanOrEqual(5);
-      expect(pt.normalizedScore).toBeLessThanOrEqual(100);
-      expect(typeof pt.index).toBe("number");
-      expect(typeof pt.theta).toBe("number");
-    }
+    // Sin curva sintética fabricada desde un prior fijo
+    expect(growth.curvePoints).toEqual([]);
+    expect(growth.hasRealHistory).toBe(true);
   });
 
-  it("ofrece un estado inicial seguro y tolerante ante datos vacíos", () => {
+  it("ofrece un estado inicial seguro y honesto ante datos vacíos (sin curva sintética)", () => {
     const growth = computeLanguageLexicalGrowth({});
     expect(growth).toHaveLength(1);
     expect(growth[0].lang).toBe("es");
@@ -453,12 +450,15 @@ describe("Evolución Léxica por Idioma (θ_{u,L}) - Espejo de Progreso Cognitiv
     expect(growth[0].activeQueriedCount).toBe(0);
     expect(growth[0].totalMasteredCount).toBe(0);
     expect(growth[0].passiveRatioPercent).toBe(0);
+    expect(growth[0].settledWordsCount).toBe(0);
+    expect(growth[0].reencounteredWordsCount).toBe(0);
+    expect(growth[0].hasRealHistory).toBe(false);
+    expect(growth[0].curvePoints).toEqual([]);
     expect(Number.isNaN(growth[0].passiveRatioPercent)).toBe(false);
     expect(Number.isFinite(growth[0].passiveRatioPercent)).toBe(true);
     expect(growth[0].normalizedLevel).toBeGreaterThanOrEqual(5);
     expect(Number.isNaN(growth[0].normalizedLevel)).toBe(false);
     expect(Number.isFinite(growth[0].normalizedLevel)).toBe(true);
-    expect(growth[0].curvePoints.length).toBeGreaterThanOrEqual(2);
     expect(growth[0].stageTitle).toBe("Lectura fluida"); // default theta 0.0 -> score 50
   });
 
@@ -473,6 +473,118 @@ describe("Evolución Léxica por Idioma (θ_{u,L}) - Espejo de Progreso Cognitiv
     expect(normalizeThetaScore(undefined)).toBe(50);
     // @ts-expect-error probando entrada no numérica
     expect(normalizeThetaScore(null)).toBe(50);
+  });
+});
+
+describe("Evidencia real: extractFlowingWords y computeRealReadingTrend", () => {
+  it("extractFlowingWords prioriza reencuentros sin pausa, dominadas y asentadas con su libro", () => {
+    const words: SavedWord[] = [
+      word("en:bleak", {
+        form: "bleak",
+        lemma: "bleak",
+        language: "en",
+        bookHash: "b1",
+        contextSnippet: "The bleak winter wind rattled the pane.",
+        card: card(12, 2),
+        savedAt: 1_000,
+      }),
+      word("es:sosiego", {
+        form: "sosiego",
+        lemma: "sosiego",
+        language: "es",
+        bookHash: "b2",
+        card: card(120, 5),
+        savedAt: 2_000,
+      }),
+      word("es:alborada", {
+        form: "alborada",
+        lemma: "alborada",
+        language: "es",
+        bookHash: "b2",
+        card: card(30, 3),
+        savedAt: 3_000,
+      }),
+      word("es:nueva", {
+        form: "nueva",
+        lemma: "nueva",
+        language: "es",
+        bookHash: "b2",
+        card: card(0, 0),
+        savedAt: 4_000,
+      }),
+    ];
+    const reviews: SavedReview[] = [
+      { id: "r1", language: "en", form: "bleak", kind: "reencounter", rating: "good", hints: 0, createdAt: 5_000 },
+    ];
+    const books = [
+      { hash: "b1", name: "carol.epub", title: "A Christmas Carol" },
+      { hash: "b2", name: "quijote.epub", title: "Don Quijote" },
+    ];
+
+    const list = extractFlowingWords({ words, reviews, books, limit: 5 });
+    expect(list.map((i) => i.word)).toEqual(["bleak", "sosiego", "alborada"]);
+    expect(list[0]).toMatchObject({
+      signal: "reencounter",
+      reencounterCount: 1,
+      bookTitle: "A Christmas Carol",
+      context: "The bleak winter wind rattled the pane.",
+    });
+    expect(list[1].signal).toBe("mastered");
+    expect(list[2].signal).toBe("settled");
+  });
+
+  it("computeRealReadingTrend reconoce con honestidad cuando aún no hay historial suficiente", () => {
+    const trend = computeRealReadingTrend({
+      words: [],
+      reviews: [],
+      readingEvents: [],
+      chapterFollows: { answered: 2, atEase: 1 },
+      timeZone: "UTC",
+    });
+
+    expect(trend.lookupTrend.hasEnoughHistory).toBe(false);
+    expect(trend.lookupTrend.direction).toBe("insufficient");
+    expect(trend.chaptersFollowedPct).toBe(50);
+  });
+
+  it("computeRealReadingTrend detecta tendencia real cuando hay sesiones suficientes", () => {
+    const day = 86_400_000;
+    const base = Date.UTC(2026, 9, 1, 12, 0, 0);
+    const events: ReadingEvent[] = [
+      // Primeros 2 días: 1000 palabras, 10 consultas → 10 / 1k
+      { id: "d1", version: 1, visitId: "v1", bookHash: "b1", createdAt: base, kind: "section_dwell", sectionIndex: 0, ms: 60_000, words: 500 },
+      { id: "d2", version: 1, visitId: "v2", bookHash: "b1", createdAt: base + day, kind: "section_dwell", sectionIndex: 1, ms: 60_000, words: 500 },
+      ...Array.from({ length: 10 }, (_, i): ReadingEvent => ({
+        id: `c-early-${i}`,
+        version: 1,
+        visitId: "v1",
+        bookHash: "b1",
+        createdAt: base + i * 1000,
+        kind: "word_consulted",
+        sectionIndex: 0,
+        form: `w${i}`,
+        origin: "text",
+      })),
+      // Últimos 2 días: 1000 palabras, 2 consultas → 2 / 1k
+      { id: "d3", version: 1, visitId: "v3", bookHash: "b1", createdAt: base + 2 * day, kind: "section_dwell", sectionIndex: 2, ms: 60_000, words: 500 },
+      { id: "d4", version: 1, visitId: "v4", bookHash: "b1", createdAt: base + 3 * day, kind: "section_dwell", sectionIndex: 3, ms: 60_000, words: 500 },
+      { id: "c-late-1", version: 1, visitId: "v3", bookHash: "b1", createdAt: base + 2 * day + 1000, kind: "word_consulted", sectionIndex: 2, form: "x", origin: "text" },
+      { id: "c-late-2", version: 1, visitId: "v4", bookHash: "b1", createdAt: base + 3 * day + 1000, kind: "word_consulted", sectionIndex: 3, form: "y", origin: "text" },
+    ];
+
+    const trend = computeRealReadingTrend({
+      words: [],
+      reviews: [],
+      readingEvents: events,
+      chapterFollows: { answered: 4, atEase: 3 },
+      timeZone: "UTC",
+    });
+
+    expect(trend.lookupTrend.hasEnoughHistory).toBe(true);
+    expect(trend.lookupTrend.direction).toBe("fewer");
+    expect(trend.lookupTrend.earlierRatePer1k).toBe(10);
+    expect(trend.lookupTrend.recentRatePer1k).toBe(2);
+    expect(trend.chaptersFollowedPct).toBe(75);
   });
 });
 

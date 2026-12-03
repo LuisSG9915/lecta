@@ -100,17 +100,18 @@ describe("ReadingActivity · meta de la semana", () => {
     expect(host.textContent).toContain("cumplida");
   });
 
-  it("muestra el Escudo de Ronroneo y mensaje de protección si ayer no hubo lectura", async () => {
+  it("muestra el Escudo de Ronroneo único y mensaje de protección si ayer no hubo lectura", async () => {
     // Sin intervalos leídos (ayer no hubo lectura)
     intervalsMock.mockResolvedValue([]);
-    // Meta con 1 escudo disponible
+    // Meta con el escudo único disponible
     loadMock.mockImplementation(async (key) =>
       key === "readingGoal:v1" ? serializeReadingGoal(3, 1000, 1) : null,
     );
     await render();
 
-    expect(host.textContent).toContain("Escudo de Ronroneo");
-    // Al no haber leído ayer, el escudo protegió la racha automáticamente
+    expect(host.textContent).toContain("Escudo de Ronroneo · usado ayer");
+    expect(host.textContent).not.toContain("/2");
+    // Al no haber leído ayer, el escudo protegió la pausa automáticamente
     expect(host.textContent).toContain("¡Cuidé tu racha ayer mientras descansabas!");
     expect(saveMock).toHaveBeenCalled();
   });

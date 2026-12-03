@@ -3260,8 +3260,15 @@
   max-width: 100%;
 }
 
-.exlibris-action-btn {
+.exlibris-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
   margin-top: var(--s-2);
+}
+
+.exlibris-action-btn {
   padding: var(--s-1) var(--s-2);
   border: 1px solid var(--rule);
   border-radius: var(--r-1);
@@ -3514,9 +3521,8 @@
   margin: 0;
 }
 
-/* Secciones plegables del recorrido (JourneyFold): en móvil arrancan
-   cerradas para acortar el scroll; en escritorio van siempre abiertas
-   y el resumen deja de comportarse como botón. */
+/* Secciones plegables del recorrido (JourneyFold): arrancan cerradas
+   también en escritorio para mantener Camino sereno y bajo demanda. */
 .journey-fold {
   display: flex;
   flex-direction: column;
@@ -3560,20 +3566,65 @@
 .journey-fold-body {
   display: flex;
   flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* Evidencia real: «Antes te detuvo, hoy fluye» */
+.journey-flowing-list {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
   gap: var(--s-2);
 }
 
-@media (min-width: 64rem) {
-  .journey-fold-summary {
-    cursor: default;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-  }
+.journey-flowing-item {
+  padding: var(--s-3);
+  border-radius: var(--r-2);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
 
-  .journey-fold-chevron {
-    display: none;
-  }
+.journey-flowing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.journey-flowing-word {
+  font-family: var(--font-book);
+  font-size: var(--fs-md);
+  color: var(--ink);
+}
+
+.journey-flowing-book,
+.journey-flowing-context {
+  margin: 0;
+}
+
+.journey-flowing-context {
+  font-style: italic;
+}
+
+.journey-evidence-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
+.journey-evidence-list strong {
+  color: var(--ink);
 }
 
 /* 3. Récords personales en tarjeta unificada */

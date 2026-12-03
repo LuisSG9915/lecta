@@ -30,9 +30,9 @@ import {
   type DayFocus,
 } from "../lib/focus-telemetry";
 import {
+  purrShieldSummary,
   reconcileReadingGoal,
   serializeGoal,
-  MAX_STREAK_SHIELDS,
   parseReadingGoal,
   READING_GOAL_KEY,
   weeklyGoalProgress,
@@ -221,29 +221,29 @@ export default function ReadingActivity({
 
   return (
     <section aria-label="Actividad" className="act">
-      {goal ? (
-        <section className="act-streak-shield" aria-label="Escudo de Ronroneo">
-          <div className="act-shield-badge">
-            <span className="act-shield-icon" aria-hidden="true">
-              <Icon name="shield" size={15} /> <Icon name="paw" size={15} />
-            </span>
-            <div className="act-shield-details">
-              <strong className="act-shield-title">
-                Escudo de Ronroneo: {goal.streakShields ?? 0}/{MAX_STREAK_SHIELDS}
-              </strong>
-              {shieldMsg ? (
-                <p className="act-shield-quote" role="status">{shieldMsg}</p>
-              ) : (
-                <p className="meta">
-                  {(goal.streakShields ?? 0) > 0
-                    ? "Tu racha está protegida si un día no puedes leer."
-                    : "Completa 3 días seguidos de lectura para recargar un escudo."}
-                </p>
-              )}
+      {goal ? (() => {
+        const shield = purrShieldSummary({
+          shields: goal.streakShields ?? 0,
+          protectedYesterday: Boolean(shieldMsg),
+        });
+        return (
+          <section className="act-streak-shield" aria-label="Escudo de Ronroneo" data-shield-status={shield.status}>
+            <div className="act-shield-badge">
+              <span className="act-shield-icon" aria-hidden="true">
+                <Icon name="shield" size={15} /> <Icon name="paw" size={15} />
+              </span>
+              <div className="act-shield-details">
+                <strong className="act-shield-title">{shield.label}</strong>
+                {shieldMsg ? (
+                  <p className="act-shield-quote" role="status">{shieldMsg}</p>
+                ) : (
+                  <p className="meta">{shield.description}</p>
+                )}
+              </div>
             </div>
-          </div>
-        </section>
-      ) : null}
+          </section>
+        );
+      })() : null}
 
       {goalProgress ? (
         <section aria-label="Meta de la semana">

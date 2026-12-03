@@ -98,12 +98,12 @@ describe("xp por evento", () => {
 describe("racha de días", () => {
   const DAY = 86_400_000;
 
-  it("día consecutivo sube la racha y aplica bonus", () => {
+  it("día consecutivo sube la racha sin multiplicador de XP (no castiga descansos)", () => {
     const s = play(emptyGameState(), [{ kind: "consulted" }]);
     expect(s.stats.streakDays).toBe(1);
     const r = applyGameEvent(s, { kind: "consulted" }, NOW + DAY, idFor);
     expect(r.state.stats.streakDays).toBe(2);
-    expect(r.gained).toBeCloseTo(2.2); // 2 × 1.1
+    expect(r.gained).toBe(2);
   });
 
   it("un hueco mayor a un día reinicia", () => {
@@ -112,19 +112,35 @@ describe("racha de días", () => {
     expect(r.state.stats.streakDays).toBe(1);
   });
 
-  it("marcapáginas protector salva un día saltado cuando racha >= 3", () => {
+  it("la pausa de 1 día solo se protege con el Escudo de Ronroneo único (sin escudo infinito implícito)", () => {
     const s0 = play(emptyGameState(), [{ kind: "consulted" }]);
     const s1 = applyGameEvent(s0, { kind: "consulted" }, NOW + DAY, idFor).state;
     const s2 = applyGameEvent(s1, { kind: "consulted" }, NOW + 2 * DAY, idFor).state;
     expect(s2.stats.streakDays).toBe(3);
 
-    // Salto de 1 día (gap 2): el protector sostiene la racha
-    const rProtected = applyGameEvent(s2, { kind: "consulted" }, NOW + 4 * DAY, idFor);
+    // Sin escudo explícito de reading-goal.ts: ya no hay escudo infinito implícito
+    const rWithoutShield = applyGameEvent(s2, { kind: "consulted" }, NOW + 4 * DAY, idFor);
+    expect(rWithoutShield.state.stats.streakDays).toBe(1);
+
+    // Con escudo activo (pausa amable de 1 día): mantiene la continuidad
+    const rProtected = applyGameEvent(s2, { kind: "consulted" }, NOW + 4 * DAY, idFor, {
+      shieldProtected: true,
+    });
     expect(rProtected.state.stats.streakDays).toBe(4);
 
-    // Salto mayor (gap 3): reinicia a 1
-    const rLost = applyGameEvent(s2, { kind: "consulted" }, NOW + 5 * DAY, idFor);
+    // Salto mayor (gap 3): reinicia incluso con flag
+    const rLost = applyGameEvent(s2, { kind: "consulted" }, NOW + 5 * DAY, idFor, {
+      shieldProtected: true,
+    });
     expect(rLost.state.stats.streakDays).toBe(1);
+  });
+
+  it("purrShieldSummary expone un único estado claro del escudo de 1 día", async () => {
+    const { MAX_STREAK_SHIELDS, purrShieldSummary } = await import("../../shared/gamification");
+    expect(MAX_STREAK_SHIELDS).toBe(1);
+    expect(purrShieldSummary({ shields: 1 }).status).toBe("ready");
+    expect(purrShieldSummary({ shields: 0 }).status).toBe("recharging");
+    expect(purrShieldSummary({ shields: 0, protectedYesterday: true }).status).toBe("used_yesterday");
   });
 });
 

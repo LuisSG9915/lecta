@@ -232,15 +232,15 @@ describe("CompanionCelebration (componente)", () => {
     expect(onSeen).toHaveBeenCalledWith(achItem(["Primera palabra"]));
   });
 
-  it("racha de 7 días en free suma la línea del pelaje de Lecta+; en Lecta+ no", async () => {
+  it("los festejos de racha en plan free NO muestran upsell de Lecta+", async () => {
     await idb.setDbUser("u-streak");
-    const render = (plan: "free" | "lecta_plus") => {
+    const render = (plan: "free" | "lecta_plus", id: string, title: string) => {
       planStore.set("u-streak", { plan, starterCoat: null, expiresAt: null });
       act(() =>
         root.render(
           h(CompanionCelebration, {
             ...props,
-            items: [{ kind: "achievements", ids: ["racha_7"], titles: ["Semana lectora"] }],
+            items: [{ kind: "achievements", ids: [id], titles: [title] }],
             blocked: false,
             onSeen: vi.fn(),
           }),
@@ -248,13 +248,14 @@ describe("CompanionCelebration (componente)", () => {
       );
     };
     try {
-      render("free");
-      expect(toastText()).toContain("Semana lectora");
-      expect(toastText()).toContain("Con Lecta+");
+      render("free", "racha_7", "Semana lectora");
+      expect(toastText()).toBe("Semana lectora");
+      expect(toastText()).not.toContain("Lecta+");
       act(() => root.unmount());
       root = createRoot(host);
-      render("lecta_plus");
-      expect(toastText()).toBe("Semana lectora");
+      render("free", "racha_30", "Mes de tinta");
+      expect(toastText()).toBe("Mes de tinta");
+      expect(toastText()).not.toContain("Lecta+");
     } finally {
       resetPlanStoreForTests();
     }

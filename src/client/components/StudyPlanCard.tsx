@@ -55,27 +55,37 @@ export default function StudyPlanCard({
   );
 }
 
+const DAILY_DOSE_LIMIT = 5;
+
 function PlanBody({ plan, books }: { plan: StudyPlan; books: { hash: string; name?: string; title?: string }[] }) {
   const now = new Date();
   const book = plan.next ? books.find((b) => b.hash === plan.next?.bookHash) : undefined;
   const bookName = book ? bookDisplayName({ name: book.name ?? "", title: book.title }) : "";
   const today = plan.days[0]?.reviews ?? 0;
   const upcoming = plan.days.filter((d) => d.offset >= 1 && d.reviews > 0);
+  const reviewPhrase =
+    today > DAILY_DOSE_LIMIT
+      ? ` y dosis amable de ${DAILY_DOSE_LIMIT} palabras · ~2 min`
+      : today > 0
+        ? ` y ${today} ${today === 1 ? "repaso" : "repasos"} (~2 min)`
+        : "";
   return (
     <>
       <p>
         Hoy: unos {plan.minutesToday} min ({plan.readingMinutes} de lectura
-        {today > 0 ? ` y ${today} ${today === 1 ? "repaso" : "repasos"}` : ""}).
+        {reviewPhrase}).
       </p>
       {plan.next && bookName ? (
         <p className="meta">Para seguir: «{bookName}».</p>
       ) : null}
       {upcoming.length > 0 ? (
         <p className="meta" aria-label="Repasos de los próximos días">
-          Próximos repasos: {upcoming.map((d) => `${dayLabel(d.offset, now)} ${d.reviews}`).join(" · ")}.
+          Próximos días: {upcoming.map((d) => `${dayLabel(d.offset, now)} ${Math.min(d.reviews, DAILY_DOSE_LIMIT)}`).join(" · ")}.
         </p>
       ) : null}
-      {plan.backlog > 0 ? <p className="meta">{plan.backlog} repasos más esperan después de esta semana.</p> : null}
+      {plan.backlog > 0 || today > DAILY_DOSE_LIMIT ? (
+        <p className="meta">El resto se reparte con calma más adelante, sin prisa.</p>
+      ) : null}
     </>
   );
 }
