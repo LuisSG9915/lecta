@@ -8,12 +8,14 @@ export type AudioReviewScope = "dose" | "book" | "all";
 
 export const AUDIO_REVIEW_DAILY_DOSE = 5;
 
+export type AudioReviewContextLike = string | { text: string };
+
 export type AudioReviewWord = Pick<
   SavedWord,
   "key" | "form" | "lemma" | "meaning" | "language" | "context"
 > &
   Partial<Pick<SavedWord, "card" | "presentedAt" | "bookHash" | "bookTitle">> & {
-    contexts?: string[];
+    contexts?: ReadonlyArray<AudioReviewContextLike>;
   };
 
 export interface AudioReviewSnapshot {
@@ -105,7 +107,8 @@ function trimSentence(sentence?: string): string {
 function pickWordContext(item: AudioReviewWord): string {
   if (Array.isArray(item.contexts)) {
     for (const ctx of item.contexts) {
-      const trimmed = trimSentence(ctx);
+      const raw = typeof ctx === "string" ? ctx : ctx?.text;
+      const trimmed = trimSentence(raw);
       if (trimmed) return trimmed;
     }
   }

@@ -387,11 +387,13 @@ export async function evaluateSentenceWithAi(
 
 // ---------- Micro-lectura de 60 s en el idioma del libro ----------
 
+export type MicroStoryContextLike = string | { text: string };
+
 export interface MicroStoryWordInput {
   word: string;
   meaning?: string;
   context?: string;
-  contexts?: string[];
+  contexts?: ReadonlyArray<MicroStoryContextLike>;
   bookTitle?: string;
   language?: string;
 }
@@ -454,7 +456,9 @@ function markWordInQuote(quote: string, word: string): string {
 
 function pickRealQuote(word: MicroStoryWordInput): string | null {
   const candidates = [
-    ...(Array.isArray(word.contexts) ? word.contexts : []),
+    ...(Array.isArray(word.contexts)
+      ? word.contexts.map((q) => (typeof q === "string" ? q : q?.text))
+      : []),
     ...(word.context ? [word.context] : []),
   ]
     .map((q) => (typeof q === "string" ? q.replace(/\s+/g, " ").trim() : ""))

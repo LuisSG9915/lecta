@@ -107,7 +107,7 @@ export interface GamePanelProps {
     bookTitle?: string;
     lemma?: string;
     context?: string;
-    contexts?: string[];
+    contexts?: ReadonlyArray<string | { text: string }>;
     language?: string;
     // Clave SavedWord («lang:forma»): permite al taller devolver el
     // reto superado al cuaderno para calificar la tarjeta FSRS.

@@ -187,7 +187,7 @@ describe("generateMicroStoryLocally", () => {
         {
           word: "harbor",
           meaning: "puerto",
-          contexts: ["The ship slipped silently out of the harbor at dawn."],
+          contexts: [{ text: "The ship slipped silently out of the harbor at dawn." }],
         },
       ],
     });
