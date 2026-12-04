@@ -93,11 +93,24 @@ vi.mock("../lib/vocab", () => ({
   pushWordsToServer: vi.fn(async () => true),
   removeWord: vi.fn(async () => true),
 }));
+type MockGamePanelProps = {
+  onChallengeComplete?: (key: string, score: number) => void;
+  words?: Array<{
+    word: string;
+    meaning?: string;
+    bookTitle?: string;
+    lemma?: string;
+    key?: string;
+    context?: string;
+    contexts?: ReadonlyArray<string | { text: string }>;
+    language?: string;
+  }>;
+};
 const gamePanelProps = vi.hoisted(() => ({
-  current: null as { onChallengeComplete?: (key: string, score: number) => void } | null,
+  current: null as MockGamePanelProps | null,
 }));
 vi.mock("./GamePanel", () => ({
-  GamePanel: (props: { onChallengeComplete?: (key: string, score: number) => void }) => {
+  GamePanel: (props: MockGamePanelProps) => {
     gamePanelProps.current = props;
     return null;
   },
@@ -1368,6 +1381,34 @@ describe("Modos libres: tampoco examinan lo nunca presentado", () => {
     // calificar la tarjeta: serían repasos artificiales sin espacio.
     await complete("es:brisa", 92);
     expect(updateWordMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("pasa contexts y language de cada palabra expuesta a GamePanel", async () => {
+    const extraContexts = [
+      { text: "A cool breeze swept across the harbor.", bookTitle: "Harbor", seenAt: 1000 },
+    ];
+    listWordsMock.mockResolvedValue([
+      word({
+        key: "en:breeze",
+        form: "breeze",
+        lemma: "breeze",
+        language: "en",
+        meaning: "viento suave",
+        context: "The evening breeze was calm.",
+        contexts: extraContexts,
+        card: { reps: 2, stability: 5, due: past() } as never,
+      }),
+    ]);
+    await render();
+    expect(gamePanelProps.current?.words).toEqual([
+      expect.objectContaining({
+        key: "en:breeze",
+        word: "breeze",
+        language: "en",
+        context: "The evening breeze was calm.",
+        contexts: extraContexts,
+      }),
+    ]);
   });
 });
 

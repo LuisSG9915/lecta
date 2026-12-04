@@ -991,6 +991,8 @@ export function Vocabulary({
                         lemma: w.lemma,
                         key: w.key,
                         context: w.context,
+                        contexts: w.contexts,
+                        language: w.language,
                       }))}
                     onChallengeComplete={handleWorkshopComplete}
                     showIdentity={false}

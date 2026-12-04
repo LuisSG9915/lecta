@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   detectForeignIdioms,
   recordParagraphScaffoldingOutcome,
@@ -64,13 +64,35 @@ export const BilingueParagraph: React.FC<BilingueParagraphProps> = ({
   }, [inlineGlosses, bookLanguage, isL2, originalText, resolvedNative]);
 
   const currentTranslatedText = translatedText || localTranslatedText;
+  const outcomeByParagraphRef = useRef<Map<string, "step1" | "step2">>(new Map());
+  const paragraphOutcomeKey = bookLanguage ? `${bookLanguage}:${originalText}` : null;
+
+  useEffect(() => {
+    if (
+      !paragraphOutcomeKey ||
+      !bookLanguage ||
+      !isL2 ||
+      activeTier === "off" ||
+      activeTier === 3 ||
+      effectiveGlosses.length === 0
+    ) {
+      return;
+    }
+    if (outcomeByParagraphRef.current.has(paragraphOutcomeKey)) return;
+    outcomeByParagraphRef.current.set(paragraphOutcomeKey, "step1");
+    recordParagraphScaffoldingOutcome(bookLanguage, "step1");
+  }, [paragraphOutcomeKey, bookLanguage, isL2, activeTier, effectiveGlosses.length]);
 
   const handleEscalateToTier = (nextTier: 2 | 3) => {
     setActiveTier(nextTier);
-    if (nextTier === 3 && bookLanguage && isL2) {
-      recordParagraphScaffoldingOutcome(bookLanguage, "step2", {
-        fromStep1: effectiveGlosses.length > 0,
-      });
+    if (nextTier === 3 && bookLanguage && isL2 && paragraphOutcomeKey) {
+      const prev = outcomeByParagraphRef.current.get(paragraphOutcomeKey);
+      if (prev !== "step2") {
+        outcomeByParagraphRef.current.set(paragraphOutcomeKey, "step2");
+        recordParagraphScaffoldingOutcome(bookLanguage, "step2", {
+          fromStep1: prev === "step1",
+        });
+      }
     }
     onTierEscalated?.();
   };

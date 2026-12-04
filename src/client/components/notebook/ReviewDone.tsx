@@ -44,13 +44,15 @@ export function nextReviewNote(
   const wait = nextDue - finishedAt;
   if (failedCount > 0 && wait < 60_000) return " Una palabra fallada vuelve en un momento.";
   if (failedCount > 0 && wait < HOUR_MS) return ` Una palabra fallada vuelve en ${formatInterval(wait)}.`;
-  if (wait < 60_000) return " La próxima vuelve en un momento.";
+  if (wait < 60_000) return " La próxima vuelve en un momento para afianzarla.";
+  if (wait < HOUR_MS) return ` La próxima vuelve en ${formatInterval(wait)} para afianzarla.`;
   return ` La próxima vuelve en ${formatInterval(wait)}.`;
 }
 
-// «Terminado por hoy.» tras una sesión 100 % acertada sin pendientes, o
-// cuando lo siguiente vence mañana o después. Solo si hubo fallos reales
-// en la sesión que vuelven hoy en minutos se muestra «Repaso terminado.».
+// «Terminado por hoy.» cuando no quedan pendientes ni nada por afianzar en
+// menos de una hora (o lo siguiente vence mañana si hubo fallos). Si no hubo
+// fallos pero una palabra vuelve en < 1 h (p. ej. acertada con pista → Hard),
+// «Buen repaso.» evita contradecir el intervalo corto.
 export function reviewDoneTitle(
   pendingCount: number,
   nextDue: number,
@@ -58,8 +60,10 @@ export function reviewDoneTitle(
   failedCount = 0,
 ): string {
   if (pendingCount > 0) return "Repaso terminado.";
-  if (failedCount === 0) return "Terminado por hoy.";
   if (!Number.isFinite(nextDue) || finishedAt === null) return "Terminado por hoy.";
+  if (failedCount === 0) {
+    return nextDue - finishedAt < HOUR_MS ? "Buen repaso." : "Terminado por hoy.";
+  }
   const endOfDay = new Date(finishedAt);
   endOfDay.setHours(24, 0, 0, 0);
   return nextDue >= endOfDay.getTime() ? "Terminado por hoy." : "Repaso terminado.";

@@ -3,6 +3,10 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BilingueParagraph } from "./BilingueParagraph";
+import {
+  getBilingualAutonomySummary,
+  resetBilingualAutonomyStore,
+} from "../lib/phrases";
 
 // @ts-expect-error test act environment
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,6 +16,7 @@ describe("BilingueParagraph", () => {
   let root: Root;
 
   beforeEach(() => {
+    resetBilingualAutonomyStore();
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -20,6 +25,7 @@ describe("BilingueParagraph", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    resetBilingualAutonomyStore();
   });
 
   it("despliega la traducción al hacer doble toque en un libro en inglés", async () => {
@@ -276,6 +282,126 @@ describe("BilingueParagraph", () => {
       expect(host.querySelector(".lecta-bilingue__translation")?.textContent).toContain(
         "Por más que lo intentaba, seguía adelante.",
       );
+    });
+
+    it("registra step1 una única vez por párrafo con glosas y mantiene resolvedStep1/escalatedStep2 consistentes al escalar", async () => {
+      // Párrafo 1: se queda en Paso 1 con glosas locales
+      await act(async () => {
+        root.render(
+          h(BilingueParagraph, {
+            originalText: "Il avait beau essayer, il continuait.",
+            bookLanguage: "fr",
+            nativeLanguage: "es",
+            translatedText: "Por más que lo intentaba, seguía adelante.",
+          }),
+        );
+      });
+
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 0,
+        totalAssisted: 1,
+        step1ResolutionRate: 1,
+      });
+
+      // Re-renderizar el mismo párrafo (p. ej. abriendo opciones) no duplica step1
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>(".lecta-bilingue__prefs-trigger")?.click();
+      });
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 0,
+        totalAssisted: 1,
+      });
+
+      // Párrafo 2 con glosas (instancia nueva): registra step1 y luego escala a step2
+      await act(async () => {
+        root.render(
+          h(BilingueParagraph, {
+            key: "p2",
+            originalText: "Il a mis au point un nouveau plan.",
+            bookLanguage: "fr",
+            nativeLanguage: "es",
+            inlineGlosses: [{ surface: "mis au point", gloss: "perfeccionado" }],
+            translatedText: "Perfeccionó un nuevo plan.",
+          }),
+        );
+      });
+
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 2,
+        escalatedStep2: 0,
+        totalAssisted: 2,
+      });
+
+      const escalateBtn = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".lecta-bilingue__step-btn"),
+      ).find((b) => b.textContent === "Ver párrafo traducido");
+      expect(escalateBtn).toBeTruthy();
+      await act(async () => {
+        escalateBtn?.click();
+      });
+
+      // Reclasifica solo el párrafo 2: P1 sigue en resolvedStep1, P2 pasa a escalatedStep2
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 1,
+        totalAssisted: 2,
+        step1ResolutionRate: 0.5,
+      });
+
+      // Ocultar y volver a mostrar la traducción del mismo párrafo no vuelve a contar step1 ni step2
+      const hideBtn = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".lecta-bilingue__step-btn"),
+      ).find((b) => b.textContent === "Ocultar traducción");
+      expect(hideBtn).toBeTruthy();
+      await act(async () => {
+        hideBtn?.click();
+      });
+      const showAgainBtn = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".lecta-bilingue__step-btn"),
+      ).find((b) => b.textContent === "Ver párrafo traducido");
+      expect(showAgainBtn).toBeTruthy();
+      await act(async () => {
+        showAgainBtn?.click();
+      });
+
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 1,
+        totalAssisted: 2,
+        step1ResolutionRate: 0.5,
+      });
+
+      // Párrafo 3 sin glosas (instancia nueva): escalar no resta el resolvedStep1 del párrafo 1
+      await act(async () => {
+        root.render(
+          h(BilingueParagraph, {
+            key: "p3",
+            originalText: "Bonjour le monde.",
+            bookLanguage: "fr",
+            nativeLanguage: "es",
+            translatedText: "Hola mundo.",
+          }),
+        );
+      });
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 1,
+        totalAssisted: 2,
+      });
+      const p3Btn = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".lecta-bilingue__step-btn"),
+      ).find((b) => b.textContent === "Ver párrafo traducido");
+      expect(p3Btn).toBeTruthy();
+      await act(async () => {
+        p3Btn?.click();
+      });
+      expect(getBilingualAutonomySummary("fr")).toMatchObject({
+        resolvedStep1: 1,
+        escalatedStep2: 2,
+        totalAssisted: 3,
+      });
     });
   });
 });
