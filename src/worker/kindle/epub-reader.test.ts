@@ -28,6 +28,7 @@ import {
   resolveZipPath,
   sanitizeKindleHtml,
   selectKindleChapterPrimingWords,
+  splitHtmlIntoBlocks,
   splitLongParagraph,
   stripHtml,
   wrapWordsWithLinks,
@@ -1086,6 +1087,87 @@ describe("epub-reader (Kindle E-ink)", () => {
       expect(applyHighlights("<p>a+b = c</p>", ["a+b = c"])).toBe(
         '<p><mark class="hl">a+b = c</mark></p>',
       );
+    });
+  });
+
+  describe("sanitizeKindleHtml endurecimiento XSS (Ola 1)", () => {
+    it("bloquea bypass con '>' dentro de comillas de atributos", () => {
+      const payload = '<img alt=">" src="x" onerror="alert(1)"><details open title=">" ontoggle="alert(2)">hola</details>';
+      const out = sanitizeKindleHtml(payload);
+      expect(out).not.toMatch(/onerror/i);
+      expect(out).not.toMatch(/ontoggle/i);
+      expect(out).not.toMatch(/<details/i);
+      expect(out).toContain("hola");
+    });
+
+    it("neutraliza <a/href='javascript:...'> sin espacio y elimina atributos style", () => {
+      const payload = '<a/href="javascript:alert(1)" style="position:fixed;inset:0">clic</a>';
+      const out = sanitizeKindleHtml(payload);
+      expect(out).not.toMatch(/javascript:/i);
+      expect(out).not.toMatch(/style=/i);
+      expect(out).toContain('href="#"');
+      expect(out).toContain("clic");
+    });
+
+    it("preserva portadas <svg><image xlink:href='cover.jpg'/></svg> como <img>", () => {
+      const html = '<svg><image xlink:href="images/cover.jpg" width="600" height="800"/></svg>';
+      const res = sanitizeKindleHtml(html, "OEBPS", "h1");
+      expect(res.contentHtml).toContain("<img ");
+      expect(res.contentHtml).toContain("/k/read/h1/resource?path=OEBPS%2Fimages%2Fcover.jpg");
+    });
+  });
+
+  describe("compatibilidad Kindles viejos y motor EPUB (Ola 2)", () => {
+    it("resolveZipPath decodifica rutas percent-encoded (espacios y acentos)", () => {
+      expect(resolveZipPath("OEBPS", "Text/Cap%201.xhtml")).toBe("OEBPS/Text/Cap 1.xhtml");
+      expect(resolveZipPath("OEBPS", "Images/fig%C3%B3.jpg")).toBe("OEBPS/Images/figó.jpg");
+    });
+
+    it("stripHtml decodifica entidades HTML sin partir palabras", () => {
+      expect(stripHtml("<p>El coraz&oacute;n espa&#241;ol&nbsp;late.</p>")).toBe(
+        "El corazón español late.",
+      );
+    });
+
+    it("splitHtmlIntoBlocks conserva bloques anidados sin truncar en el primer </p>", () => {
+      const blocks = splitHtmlIntoBlocks(
+        "<blockquote><p>Primera línea.</p><p>Segunda línea.</p></blockquote><p>Después.</p>",
+      );
+      expect(blocks).toHaveLength(2);
+      expect(blocks[0]).toBe("<blockquote><p>Primera línea.</p><p>Segunda línea.</p></blockquote>");
+      expect(blocks[1]).toBe("<p>Después.</p>");
+    });
+
+    it("kindleViewportScale usa razón lineal de área en pantallas Kindle 4/5 (600x640 -> 0.8)", () => {
+      expect(kindleViewportScale(600, 640)).toBeCloseTo(0.8, 3);
+    });
+
+    it("paginateChapter reduce el presupuesto con lineHeight=loose y fontFamily=opendyslexic", () => {
+      const longChapter = Array.from(
+        { length: 20 },
+        (_, i) => `<p>Párrafo número ${i + 1} con texto suficiente para probar paginación en e-ink.</p>`,
+      ).join("");
+      const normalPages = paginateChapter(longChapter, {
+        size: "md",
+        lineHeight: "normal",
+        fontFamily: "literata",
+      });
+      const dyslexiaPages = paginateChapter(longChapter, {
+        size: "md",
+        lineHeight: "loose",
+        fontFamily: "opendyslexic",
+      });
+      expect(dyslexiaPages.length).toBeGreaterThan(normalPages.length);
+    });
+
+    it("paginateChapter divide listas <ul> largas para no recortar elementos en modo paged", () => {
+      const longList =
+        "<ul>" +
+        Array.from({ length: 30 }, (_, i) => `<li>Elemento largo de lista número ${i + 1} con detalle extra.</li>`).join("") +
+        "</ul>";
+      const pages = paginateChapter(longList, { size: "lg" });
+      expect(pages.length).toBeGreaterThan(1);
+      expect(pages.join("")).toContain("Elemento largo de lista número 30");
     });
   });
 });

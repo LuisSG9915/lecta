@@ -164,6 +164,48 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
     expect(html).toContain("&lt;iframe");
     expect(html).toContain("&lt;svg onload=alert(1)&gt;");
     expect(html).toContain("&lt;script&gt;alert(2)&lt;/script&gt;");
+    // Los hidden inputs del formulario + Repasar también van escapados
+    expect(html).toContain('name="form" value="forma"');
+    expect(html).toContain('name="pos" value="sust."');
+    expect(html).toContain('name="meaning" value="Definición &lt;script&gt;alert(2)&lt;/script&gt;"');
+    expect(html).toContain('name="context" value="Oración de prueba &lt;img src=x onerror=1&gt;"');
+  });
+
+  it("renderKindleChapterPrimingView incluye form, pos, meaning y context en el formulario + Repasar", () => {
+    const html = renderKindleChapterPrimingView({
+      bookId: "book-1",
+      bookTitle: "El túnel",
+      chapterIndex: 2,
+      chapterTitle: "Capítulo III",
+      bookLang: "es",
+      isForeignLang: false,
+      words: [
+        {
+          lemma: "perenne",
+          surfaceForm: "perennes",
+          lang: "es",
+          beta: 1.2,
+          chapterFrequency: 2,
+          shortGloss: "Que dura indefinidamente.",
+          partOfSpeech: "adj.",
+          contextSentence: "Los árboles perennes sombreaban el sendero.",
+          utilityScore: 0.88,
+        },
+      ],
+    });
+
+    const saveFormMatch = html.match(
+      /<form[^>]*>[\s\S]*?<input type="hidden" name="action" value="save" \/>[\s\S]*?<\/form>/,
+    );
+    expect(saveFormMatch).not.toBeNull();
+    const saveForm = saveFormMatch![0];
+    expect(saveForm).toContain('<input type="hidden" name="lemma" value="perenne" />');
+    expect(saveForm).toContain('<input type="hidden" name="form" value="perennes" />');
+    expect(saveForm).toContain('<input type="hidden" name="pos" value="adj." />');
+    expect(saveForm).toContain('<input type="hidden" name="meaning" value="Que dura indefinidamente." />');
+    expect(saveForm).toContain(
+      '<input type="hidden" name="context" value="Los árboles perennes sombreaban el sendero." />',
+    );
   });
 
   describe("Otras Vistas Kindle", () => {
@@ -321,7 +363,28 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
       // Acciones secundarias movidas dentro del menú, fuera de la barra
       expect(conToc).toContain("Aa · Menú");
       expect(conToc).toContain(">Antes de leer</a>");
+      expect(conToc).toContain("priming=1");
       expect(conToc).toContain(">Práctica</a>");
+    });
+
+    it("expone Antes de leer (N) en el menú #readerMenuContent con ?priming=1 y lo oculta si primingUrl es null", () => {
+      const conPriming = renderReaderView({
+        ...baseProps,
+        primingUrl: "/k/read/hash-kindle-1?section=0&page=0&priming=1",
+        primingCount: 4,
+      });
+      const menuMatch = conPriming.match(/id="readerMenuContent"[\s\S]*?<\/header>/);
+      expect(menuMatch).not.toBeNull();
+      expect(menuMatch![0]).toContain("Antes de leer (4)");
+      expect(menuMatch![0]).toContain("priming=1");
+      expect(menuMatch![0]).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+
+      const sinPriming = renderReaderView({
+        ...baseProps,
+        primingUrl: null,
+        primingCount: null,
+      });
+      expect(sinPriming).not.toContain("Antes de leer");
     });
 
     it("incluye el interruptor [ Consultar ] y la barra inferior compacta turn-page-bar", () => {
@@ -504,8 +567,8 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
         totalPages: 3,
         returnUrl: "/k/read/hash-kindle-1?mode=clean",
       });
-      expect(html).toContain("page=0&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;from=link");
-      expect(html).toContain("page=2&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;from=link");
+      expect(html).toContain("page=0&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;invert=0&amp;from=link");
+      expect(html).toContain("page=2&amp;mode=clean&amp;size=md&amp;layout=paged&amp;margin=md&amp;font=literata&amp;invert=0&amp;from=link");
     });
   });
 
@@ -557,5 +620,86 @@ describe("fondo invertido (037)", () => {
     expect(html).toContain('name="theme"');
     expect(html).toContain('<html lang="es" class="inverted">');
     expect(html).toContain('<body class="inverted">');
+  });
+});
+
+describe("compatibilidad Kindle 4/5 y fixes Ola 1", () => {
+  it("renderKindleLinkView usa XMLHttpRequest (sin fetch) y muestra aviso en expired/pending", () => {
+    const html = renderKindleLinkView({ code: "ABCD", expired: true });
+    expect(html).toContain("new XMLHttpRequest()");
+    expect(html).not.toContain("fetch('/api/kindle/status");
+    expect(html).toContain("código anterior expiró");
+
+    const htmlPending = renderKindleLinkView({ code: "ABCD", pending: true });
+    expect(htmlPending).toContain("Todavía no recibimos la vinculación");
+  });
+
+  it("renderReaderView evita <details>, classList y overflow:hidden en .reader-header, y propaga invert en tipografía", () => {
+    const html = renderReaderView({
+      user: { id: "u1", email: "a@b.com" },
+      bookHash: "h1",
+      bookTitle: "Libro",
+      bookAuthor: "Autor",
+      chapterTitle: "Cap 1",
+      sectionIndex: 0,
+      totalSections: 2,
+      pageIndex: 0,
+      totalPages: 2,
+      contentHtml: "<p>Hola mundo</p>",
+      mode: "clean",
+      size: "md",
+      margin: "md",
+      layout: "paged",
+      inverted: true,
+    });
+    expect(html).not.toContain("<details");
+    expect(html).not.toContain(".classList");
+    expect(html).not.toContain("inset: 0");
+    expect(html).toContain('id="readerMenuToggle"');
+    expect(html).toContain('font=literata&amp;invert=1');
+    expect(html).toContain("addEventListener('keydown'");
+    expect(html).toMatch(/\.reader-header\s*\{[^}]*display:\s*table;/);
+    expect(html).toMatch(/\.turn-page-bar\s*\{[^}]*display:\s*table;/);
+    expect(html).toMatch(/\.reader-header\s*\{[^}]*overflow:\s*visible;/);
+    expect(html).toContain('id="hlBar"');
+    expect(html).toContain("isInv ? '#000000' : '#ffffff'");
+  });
+
+  it("renderKindleSettingsView expone los presets rápidos desde kindle-prefs.ts", () => {
+    const html = renderKindleSettingsView({
+      prefs: DEFAULT_KINDLE_PREFS,
+      returnTo: "/k",
+    });
+    expect(html).toContain("Estilos rápidos");
+    expect(html).toContain("Clásico");
+    expect(html).toContain("Alta legibilidad");
+    expect(html).toContain("Dislexia");
+    expect(html).toContain("Ágil");
+  });
+
+  it("renderKindleChapterPrimingView no interpola lemas con apóstrofe en onsubmit", () => {
+    const html = renderKindleChapterPrimingView({
+      bookId: "b1",
+      bookTitle: "Test",
+      chapterIndex: 0,
+      chapterTitle: "Cap 1",
+      bookLang: "en",
+      isForeignLang: true,
+      words: [
+        {
+          lemma: "o'clock",
+          surfaceForm: "o'clock",
+          shortGloss: "en punto",
+          partOfSpeech: "adv",
+          contextSentence: "At five o'clock.",
+          lang: "en",
+          beta: 0.5,
+          chapterFrequency: 2,
+          utilityScore: 0.8,
+        },
+      ],
+    });
+    expect(html).toContain('onsubmit="return window.lectaKindleAction(event, this)"');
+    expect(html).not.toContain("lectaKindleAction(event, this, 'o");
   });
 });

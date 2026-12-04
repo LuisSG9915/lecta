@@ -14,7 +14,10 @@ import {
   KINDLE_THEMES,
   KINDLE_LINE_HEIGHTS,
   KINDLE_MARGINS,
+  KINDLE_PREF_FIELDS,
   KINDLE_PREF_LABELS,
+  KINDLE_PRESETS,
+  matchKindlePreset,
   type KindlePrefs,
 } from "../../shared/kindle-prefs";
 export type { KindleMargin } from "./epub-reader";
@@ -283,18 +286,20 @@ export const KINDLE_CSS = `
     color: #000000;
     letter-spacing: -0.5px;
   }
-  .nav-links a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 6px 12px;
-    border: 1.5px solid #000000;
+  .nav-links a,
+  .nav-logout-btn {
+    display: inline-block;
+    padding: 8px 12px;
+    border: 1px solid #000000;
     text-decoration: none;
     color: #000000;
     font-size: 0.95rem;
+    font-family: inherit;
     margin-left: 4px;
+    margin-bottom: 4px;
     background: #ffffff;
-    min-height: 44px;
+    cursor: pointer;
+    vertical-align: middle;
   }
   .btn {
     display: inline-flex;
@@ -507,23 +512,33 @@ export const KINDLE_CSS = `
     padding: 8px 14px;
   }
   /* Layout paged (1-pantalla Zero-Scroll para Kindle E-ink).
-     dvh va después de vh: los motores que lo soportan descuentan la
-     barra propia del navegador; los viejos se quedan con vh. */
+     height: 100% primero para Kindle 4/5 (WebKit 533 sin vh/dvh);
+     dvh va después de vh para motores modernos. */
+  html {
+    height: 100%;
+  }
   body.layout-paged {
+    height: 100%;
     height: 100vh;
     height: 100dvh;
+    max-height: 100%;
     max-height: 100vh;
     max-height: 100dvh;
     overflow: hidden;
   }
   body.layout-paged .reader-container {
+    height: 100%;
     height: 100vh;
     height: 100dvh;
+    max-height: 100%;
     max-height: 100vh;
     max-height: 100dvh;
     overflow: hidden;
+    display: -webkit-box;
     display: flex;
+    -webkit-box-orient: vertical;
     flex-direction: column;
+    -webkit-box-pack: justify;
     justify-content: space-between;
   }
   .reader-container.margin-sm { padding: 6px 12px; max-width: 720px; }
@@ -531,6 +546,7 @@ export const KINDLE_CSS = `
   .reader-container.margin-lg { padding: 10px 38px; max-width: 550px; }
 
   body.layout-paged .epub-content {
+    -webkit-box-flex: 1;
     flex: 1 1 auto;
     overflow: hidden;
     margin: 4px 0 6px 0;
@@ -586,37 +602,37 @@ export const KINDLE_CSS = `
     list-style: none;
   }
 
-  /* Barra superior compacta (<= 36px) */
+  /* Barra superior compacta con display: table (universal desde Kindle 3/4/5) */
   .reader-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    height: 36px;
-    max-height: 36px;
+    display: table;
+    width: 100%;
+    table-layout: fixed;
     min-height: 36px;
-    padding: 0 0 2px 0;
-    border-bottom: 1px solid #dcdcdc;
+    padding: 2px 0 4px 0;
+    border-bottom: 1px solid #666666;
     margin-bottom: 4px;
     font-size: 0.8rem;
     line-height: 1.2;
-    color: #444444;
-    overflow: hidden;
+    color: #333333;
+    overflow: visible;
+    position: relative;
+    z-index: 50;
   }
   .reader-header-left {
-    display: flex;
-    align-items: center;
-    gap: 4px;
+    display: table-cell;
+    vertical-align: middle;
+    width: 1%;
     white-space: nowrap;
   }
   .reader-back-btn {
     display: inline-block;
-    color: #222222;
+    color: #111111;
     text-decoration: none;
     font-size: 0.8rem;
     white-space: nowrap;
-    min-height: 44px;
-    padding: 8px 4px;
+    padding: 6px 6px 6px 0;
+    margin-right: 4px;
+    vertical-align: middle;
   }
   .reader-back-btn:hover {
     text-decoration: underline;
@@ -627,12 +643,12 @@ export const KINDLE_CSS = `
     border: 1px solid #666666;
     color: #111111;
     font-size: 0.74rem;
-    padding: 6px 10px;
-    min-height: 44px;
+    padding: 6px 8px;
     cursor: pointer;
     line-height: 1.2;
     border-radius: 0;
     font-family: inherit;
+    vertical-align: middle;
   }
   .lookup-btn.is-active {
     background: #000000;
@@ -640,12 +656,13 @@ export const KINDLE_CSS = `
     border-color: #000000;
   }
   .reader-header-info {
-    flex-grow: 1;
+    display: table-cell;
+    vertical-align: middle;
     text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: 0 4px;
+    padding: 0 6px;
     font-size: 0.78rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -656,52 +673,58 @@ export const KINDLE_CSS = `
   }
   .reader-header-sep {
     margin: 0 3px;
-    color: #888888;
+    color: #666666;
   }
   .reader-header-author {
-    color: #555555;
+    color: #444444;
     font-style: normal;
   }
   .reader-header-meta {
+    display: table-cell;
+    vertical-align: middle;
+    width: 1%;
+    text-align: right;
     font-size: 0.78rem;
     white-space: nowrap;
     color: #222222;
-    display: flex;
-    align-items: center;
-    gap: 4px;
   }
   .reader-header-prep {
-    font-size: 0.75rem;
+    display: inline-block;
+    font-size: 0.76rem;
     color: #111111;
     text-decoration: none;
-    border: 1px solid #888888;
-    padding: 2px 5px;
+    border: 1px solid #666666;
+    padding: 6px 7px;
+    margin-right: 4px;
     background: #ffffff;
+    vertical-align: middle;
   }
   .reader-header-menu {
     position: relative;
     display: inline-block;
   }
   .reader-menu-summary {
+    display: inline-block;
     cursor: pointer;
-    font-size: 0.76rem;
-    padding: 6px 10px;
-    min-height: 44px;
-    border: 1px solid #888888;
+    font-size: 0.78rem;
+    padding: 6px 9px;
+    color: #000000;
+    text-decoration: none;
+    border: 1px solid #666666;
     background: #ffffff;
     list-style: none;
-  }
-  .reader-menu-summary::-webkit-details-marker {
-    display: none;
+    white-space: nowrap;
   }
   .reader-menu-content {
     position: absolute;
     right: 0;
-    top: 26px;
+    top: 100%;
+    margin-top: 2px;
     background: #ffffff;
     border: 2px solid #000000;
     padding: 8px 10px;
     z-index: 100;
+    width: 240px;
     max-width: calc(100vw - 16px);
     min-width: 180px;
     box-shadow: none;
@@ -713,7 +736,10 @@ export const KINDLE_CSS = `
   body.layout-paged .inline-lookup-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 90;
     background: transparent;
     text-decoration: none;
@@ -733,6 +759,8 @@ export const KINDLE_CSS = `
     right: 12px;
     bottom: 52px;
     max-width: 636px;
+    max-height: 70%;
+    overflow-y: auto;
     margin: 0 auto;
   }
   /* Tarjetas de diccionario embebidas (sin recarga): ocultas por defecto,
@@ -757,6 +785,8 @@ export const KINDLE_CSS = `
     right: 12px;
     bottom: 52px;
     max-width: 636px;
+    max-height: 70%;
+    overflow-y: auto;
     margin: 0 auto;
   }
   .inline-lookup-header {
@@ -796,7 +826,10 @@ export const KINDLE_CSS = `
   .eink-refresh-overlay {
     display: none;
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 9999;
     pointer-events: none;
     background: #000000;
@@ -826,16 +859,15 @@ export const KINDLE_CSS = `
     align-items: center;
   }
   .mode-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    padding: 6px 12px;
-    border: 1.5px solid #000000;
+    display: inline-block;
+    padding: 8px 12px;
+    border: 1px solid #000000;
     background: #ffffff;
     color: #000000;
     text-decoration: none;
     font-size: 0.88rem;
+    margin: 0 4px 4px 0;
+    vertical-align: middle;
   }
   .mode-tab.is-active {
     background: #000000;
@@ -844,24 +876,22 @@ export const KINDLE_CSS = `
     font-weight: bold;
   }
   .size-selector {
-    display: inline-flex;
-    gap: 4px;
+    display: inline-block;
     margin-left: auto;
-    align-items: center;
   }
   .size-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 4px 8px;
-    border: 1.5px solid #000000;
+    display: inline-block;
+    min-width: 36px;
+    padding: 8px 8px;
+    border: 1px solid #000000;
     background: #ffffff;
     color: #000000;
     text-decoration: none;
     font-size: 0.82rem;
     font-weight: bold;
+    text-align: center;
+    margin: 0 4px 4px 0;
+    vertical-align: middle;
   }
   .size-btn.is-active {
     background: #000000;
@@ -948,30 +978,38 @@ export const KINDLE_CSS = `
     font-weight: bold;
   }
 
-  /* Barra inferior compacta de una sola línea (<= 36px) */
+  /* Barra inferior compacta con display: table (universal desde Kindle 3/4/5) */
   .turn-page-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    display: table;
+    width: 100%;
     height: 36px;
     max-height: 36px;
     min-height: 36px;
     margin: 2px 0 0 0;
     padding: 0 4px;
-    border-top: 1px solid #dcdcdc;
+    border-top: 1px solid #666666;
     font-size: 0.78rem;
     line-height: 36px;
     box-sizing: border-box;
-    width: 100%;
   }
   .turn-page-bar .turn-btn {
+    display: table-cell;
+    vertical-align: middle;
+    width: 30%;
     min-height: 36px;
     line-height: 36px;
   }
+  .turn-page-bar .turn-btn:last-child {
+    text-align: right;
+  }
+  .turn-page-bar .turn-page-indicator {
+    display: table-cell;
+    vertical-align: middle;
+    text-align: center;
+    width: 40%;
+  }
   .turn-btn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    display: inline-block;
     padding: 0 6px;
     text-decoration: none;
     color: #000000;
@@ -1068,13 +1106,6 @@ export const KINDLE_CSS = `
     font-size: 1rem;
     color: #333333;
   }
-  .reader-header-prep {
-    font-size: 0.8rem;
-    color: #000000;
-    text-decoration: underline;
-    margin-left: 8px;
-    font-weight: normal;
-  }
   /* ── Fondo invertido (Kindles sin modo oscuro) ──────────────────────
      Solo hex y selectores simples: el navegador experimental es viejo.
      Va al final para ganar por orden; las variantes activas, después. */
@@ -1085,7 +1116,7 @@ export const KINDLE_CSS = `
   body.inverted .epub-content img {
     filter: invert(1) grayscale(1);
   }
-  body.inverted .brand, body.inverted .nav-links a, body.inverted .btn,
+  body.inverted .brand, body.inverted .nav-links a, body.inverted .nav-logout-btn, body.inverted .btn,
   body.inverted .form-control, body.inverted .prefs-group select,
   body.inverted .toc-item a, body.inverted .toc-empty, body.inverted .lookup-btn,
   body.inverted .reader-header-title, body.inverted .reader-header-prep,
@@ -1108,7 +1139,7 @@ export const KINDLE_CSS = `
   body.inverted .btn.disabled {
     color: #cccccc;
   }
-  body.inverted .nav-links a, body.inverted .btn, body.inverted .card,
+  body.inverted .nav-links a, body.inverted .nav-logout-btn, body.inverted .btn, body.inverted .card,
   body.inverted .form-control, body.inverted .prefs-group select,
   body.inverted .lookup-btn, body.inverted .reader-header-prep,
   body.inverted .reader-menu-summary, body.inverted .reader-menu-content,
@@ -1154,6 +1185,17 @@ export const KINDLE_CSS = `
   body.inverted [style*="solid #000"] { border-color: #ffffff !important; }
 `;
 
+function computeCssVersion(css: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < css.length; i += 1) {
+    h = Math.imul(h ^ css.charCodeAt(i), 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+export const KINDLE_CSS_VERSION = computeCssVersion(KINDLE_CSS);
+export const KINDLE_CSS_PATH = `/k/kindle.css?v=${KINDLE_CSS_VERSION}`;
+
 function renderBaseHtml(options: {
   title: string;
   user: KindleUser | null;
@@ -1182,7 +1224,7 @@ function renderBaseHtml(options: {
         <a href="/k/lookup">Diccionario</a>
         ${
           user
-            ? `<a href="/k/logout">Cerrar sesión (${escapeHtml(user.email.split("@")[0] || "cuenta")})</a>`
+            ? `<form method="POST" action="/k/logout" style="display:inline; margin:0;"><button type="submit" class="nav-logout-btn">Cerrar sesión (${escapeHtml(user.email.split("@")[0] || "cuenta")})</button></form>`
             : `<a href="/k/login">Iniciar sesión</a>`
         }
       </nav>
@@ -1249,7 +1291,7 @@ export function renderHomeView(options: {
         <p style="margin:0 0 14px 0; font-size:0.95rem;"><strong>Progreso:</strong> ${escapeHtml(progressText)}</p>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <a href="${readUrl}" class="btn btn-primary">${readLabel}</a>
-          <a href="/k/read/${encodeURIComponent(b.hash)}?section=${targetSec}&prep=1" class="btn btn-sm">Antes de leer</a>
+          <a href="/k/read/${encodeURIComponent(b.hash)}?section=${targetSec}&priming=1" class="btn btn-sm">Antes de leer</a>
         </div>
       </div>
     `;
@@ -1411,12 +1453,21 @@ export function renderLoginView(options: {
 export function renderKindleLinkView(options: {
   code: string;
   user?: KindleUser | null;
+  expired?: boolean;
+  pending?: boolean;
 }): string {
-  const { code, user = null } = options;
+  const { code, user = null, expired = false, pending = false } = options;
+
+  const noticeHtml = expired
+    ? `<div class="alert alert-error" style="text-align:left;">El código anterior expiró. Ingresa este código nuevo en tu celular o PC.</div>`
+    : pending
+      ? `<div class="alert alert-error" style="text-align:left;">Todavía no recibimos la vinculación. Ingresa el código en tu celular o PC y vuelve a pulsar el botón.</div>`
+      : "";
 
   const bodyHtml = `
     <div class="card" style="max-width: 520px; margin: 2rem auto; text-align: center; padding: 2.5rem 1.5rem;">
       <h1 style="font-size: 1.6rem; margin-top: 0; color: #111;">Vincular tu Kindle</h1>
+      ${noticeHtml}
       <p style="color: #444; font-size: 1rem; line-height: 1.5; margin: 1rem 0;">
         Introduce este código de 4 letras en tu celular o PC (donde tengas abierta tu sesión de Lecta en <strong>Cuenta → Conectar mi Kindle</strong>):
       </p>
@@ -1436,19 +1487,43 @@ export function renderKindleLinkView(options: {
       </p>
     </div>
     <script>
-      (function poll() {
-        fetch('/api/kindle/status?code=${encodeURIComponent(code)}')
-          .then(function(r) { return r.json(); })
-          .then(function(data) {
-            if (data && data.linked) {
-              window.location.href = data.redirectUrl || '/k';
-            } else {
+      (function() {
+        var statusUrl = '/api/kindle/status?code=${encodeURIComponent(code)}';
+        function poll() {
+          try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', statusUrl, true);
+            xhr.onreadystatechange = function() {
+              if (xhr.readyState !== 4) return;
+              if (xhr.status === 404) {
+                window.location.href = '/kindle?error=expired';
+                return;
+              }
+              if (xhr.status === 429) {
+                setTimeout(poll, 10000);
+                return;
+              }
+              if (xhr.status >= 200 && xhr.status < 300) {
+                var data = null;
+                try { data = JSON.parse(xhr.responseText); } catch (e) {}
+                if (data && data.linked) {
+                  window.location.href = data.redirectUrl || '/k';
+                  return;
+                }
+                if (data && data.status === 'expired') {
+                  window.location.href = '/kindle?error=expired';
+                  return;
+                }
+              }
               setTimeout(poll, 4000);
-            }
-          })
-          .catch(function() {
-            setTimeout(poll, 4000);
-          });
+            };
+            xhr.onerror = function() { setTimeout(poll, 5000); };
+            xhr.send(null);
+          } catch (e) {
+            setTimeout(poll, 6000);
+          }
+        }
+        setTimeout(poll, 2000);
       })();
     </script>
     <noscript>
@@ -1476,7 +1551,9 @@ export function renderKindlePlanRequiredView(): string {
         activa Lecta+ desde «Tú» en tu celular o tu compu.
       </p>
       <p><a href="/?carne=1" class="btn btn-primary" style="display: block; text-align: center; padding: 12px; text-decoration: none;">Ver Lecta+</a></p>
-      <p><a href="/k/logout">Cerrar sesión en este Kindle</a></p>
+      <form method="POST" action="/k/logout" style="margin: 1rem 0 0 0;">
+        <button type="submit" class="btn" style="width: 100%; cursor: pointer;">Cerrar sesión en este Kindle</button>
+      </form>
     </div>
   `;
   return renderBaseHtml({ title: "Lecta+", user: null, bodyHtml });
@@ -1503,7 +1580,10 @@ export function renderReaderView(options: {
   fontFamily?: string;
   lineHeight?: string;
   align?: string;
-  primingOff?: boolean;
+  /** URL de la antesala opcional (?priming=1); null la oculta cuando no hay palabras clave. */
+  primingUrl?: string | null;
+  /** Número orientativo de palabras clave del capítulo para el enlace del menú. */
+  primingCount?: number | null;
   inverted?: boolean;
   layout?: "paged" | "scroll";
   language?: string;
@@ -1511,6 +1591,8 @@ export function renderReaderView(options: {
   tocUrl?: string | null;
   /** Llegada desde una nota (from=link): vuelve a la posición guardada. */
   returnUrl?: string | null;
+  /** Hoja de estilos cacheable (/k/kindle.css?v=...) para ahorrar ~26 KB por paso de página. */
+  externalCssUrl?: string | null;
 }): string {
   const {
     user,
@@ -1532,19 +1614,29 @@ export function renderReaderView(options: {
     fontFamily = "literata",
     lineHeight = "normal",
     align = "justify",
-    primingOff = false,
+    primingUrl,
+    primingCount = null,
     inverted = false,
     layout = "paged",
     language = "es",
     tocUrl,
     returnUrl,
+    externalCssUrl,
   } = options;
 
-  // Con `font` (como renderQuerySuffix en routes.ts): sin él, una letra elegida en «Aa»
-  // se perdía al pasar página. Si llegamos desde una nota (returnUrl), propagar
-  // `from=link` para no pisar la posición guardada ni perder «← Volver a la lectura».
-  const querySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(fontFamily)}${returnUrl ? "&from=link" : ""}`;
+  // Con `font` e `invert` (como renderQuerySuffix en routes.ts): sin ellos, una letra o
+  // fondo invertido elegidos en «Aa» se perdían al pasar página. Si llegamos desde una nota
+  // (returnUrl), propagar `from=link` para no pisar la posición guardada.
+  const querySuffix = `&mode=${encodeURIComponent(mode)}&size=${encodeURIComponent(size)}&layout=${layout}&margin=${margin}&font=${encodeURIComponent(fontFamily)}&invert=${inverted ? "1" : "0"}${returnUrl ? "&from=link" : ""}`;
   const cleanPageUrl = `/k/read/${encodeURIComponent(bookHash)}?section=${sectionIndex}&page=${pageIndex}${querySuffix}`;
+  const resolvedPrimingUrl =
+    primingUrl === undefined
+      ? `/k/read/${encodeURIComponent(bookHash)}?section=${sectionIndex}&page=${pageIndex}&priming=1${querySuffix}`
+      : primingUrl;
+  const primingLabel =
+    typeof primingCount === "number" && primingCount > 0
+      ? `Antes de leer (${primingCount})`
+      : "Antes de leer";
 
   const prevUrl =
     pageIndex > 0
@@ -1621,7 +1713,7 @@ export function renderReaderView(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(bookTitle)} (${sectionIndex + 1}/${totalSections} — ${pageIndex + 1}/${totalPages}) — Lecta</title>
-  <style>${KINDLE_CSS}</style>
+  ${externalCssUrl ? `<link rel="stylesheet" href="${escapeHtml(externalCssUrl)}" />` : `<style>${KINDLE_CSS}</style>`}
 </head>
 <body class="reader-body layout-${escapeHtml(layout)}${inverted ? " inverted" : ""}">
   <main class="reader-container margin-${escapeHtml(margin)}">
@@ -1640,9 +1732,9 @@ export function renderReaderView(options: {
       <div class="reader-header-meta">
         <span id="fitIndicator" style="display:none; font-size:0.7rem; color:#888;" title="Letra ajustada a esta página">≈</span>
         ${tocUrl ? `<a href="${escapeHtml(tocUrl)}" class="reader-header-prep" title="Índice del libro">Índice</a>` : ""}
-        <details class="reader-header-menu">
-          <summary class="reader-menu-summary">Aa · Menú</summary>
-          <div class="reader-menu-content">
+        <div class="reader-header-menu">
+          <a href="/k/ajustes?returnTo=${encodeURIComponent(cleanPageUrl)}" id="readerMenuToggle" class="reader-menu-summary" aria-expanded="false">Aa · Menú</a>
+          <div id="readerMenuContent" class="reader-menu-content" style="display:none;">
             <div class="mode-selector">
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Enfoque:</span>
               <div style="display:flex; gap:4px; margin-bottom:8px; flex-wrap:wrap;">
@@ -1660,10 +1752,10 @@ export function renderReaderView(options: {
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Tipografía:</span>
               <div style="display:flex; gap:4px; margin-bottom:8px; flex-wrap:wrap;">
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=literata" class="size-btn ${fontFamily === "literata" ? "is-active" : ""}">Literata</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=source-serif" class="size-btn ${fontFamily === "source-serif" ? "is-active" : ""}">Source</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=atkinson" class="size-btn ${fontFamily === "atkinson" ? "is-active" : ""}">Atkinson</a>
-                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=opendyslexic" class="size-btn ${fontFamily === "opendyslexic" ? "is-active" : ""}">Dyslexic</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=literata&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${fontFamily === "literata" ? "is-active" : ""}">Literata</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=source-serif&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${fontFamily === "source-serif" ? "is-active" : ""}">Source</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=atkinson&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${fontFamily === "atkinson" ? "is-active" : ""}">Atkinson</a>
+                <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=opendyslexic&amp;invert=${inverted ? "1" : "0"}" class="size-btn ${fontFamily === "opendyslexic" ? "is-active" : ""}">Dyslexic</a>
               </div>
               <span style="font-size:0.8rem; font-weight:bold; display:block; margin-bottom:4px;">Margen:</span>
               <div class="margin-selector" style="display:flex; gap:4px; margin-bottom:8px;">
@@ -1691,24 +1783,12 @@ export function renderReaderView(options: {
               </form>
               <div style="border-top:1px solid #000000; margin-top:8px; padding-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
                 <a href="/k/practice?bookHash=${encodeURIComponent(bookHash)}&amp;returnTo=${encodeURIComponent(cleanPageUrl)}" class="mode-tab" title="Practicar vocabulario">Práctica</a>
-                <button type="button" id="hlSaveBtn" class="mode-tab" title="Subrayar la selección actual" style="display:none; cursor:pointer; font-family:inherit; font-size:inherit; background:#f4f4f4;">Subrayar selección</button>
                 <a href="${baseParamUrl}&amp;mode=${mode}&amp;size=${size}&amp;layout=${layout}&amp;margin=${margin}&amp;font=${fontFamily}&amp;invert=${inverted ? "0" : "1"}" class="mode-tab" title="Modo invertido para E-ink">${inverted ? "Modo normal" : "Modo invertido"}</a>
-                <form id="hlForm" method="POST" action="/k/highlight/add" style="display:none;">
-                  <input type="hidden" name="bookHash" value="${escapeHtml(bookHash)}" />
-                  <input type="hidden" name="section" value="${sectionIndex}" />
-                  <input type="hidden" name="text" id="hlText" value="" />
-                  <input type="hidden" name="returnTo" value="${escapeHtml(cleanPageUrl)}" />
-                </form>
-                <a href="/k/read/${encodeURIComponent(bookHash)}?section=${sectionIndex}&amp;prep=1" class="mode-tab" title="Antes de leer: vocabulario del capítulo">Antes de leer</a>
-                ${
-                  primingOff
-                    ? `<form method="POST" action="/kindle/priming/action" style="display:inline; margin:0;"><input type="hidden" name="action" value="enable_all" /><input type="hidden" name="returnUrl" value="${escapeHtml(cleanPageUrl)}" /><button type="submit" class="mode-tab" style="background:#ffffff; border:1px solid #888888; cursor:pointer; font-family:inherit; font-size:inherit;" title="Reactivar la antesala automática">Antesala: apagada</button></form>`
-                    : `<form method="POST" action="/kindle/priming/action" style="display:inline; margin:0;"><input type="hidden" name="action" value="disable_all" /><input type="hidden" name="returnUrl" value="${escapeHtml(cleanPageUrl)}" /><button type="submit" class="mode-tab" style="background:#ffffff; border:1px solid #888888; cursor:pointer; font-family:inherit; font-size:inherit;" title="Silenciar la antesala automática">Antesala: activa</button></form>`
-                }
+                ${resolvedPrimingUrl ? `<a href="${escapeHtml(resolvedPrimingUrl)}" class="mode-tab" title="Antes de leer: vocabulario del capítulo">${escapeHtml(primingLabel)}</a>` : ""}
               </div>
             </div>
           </div>
-        </details>
+        </div>
       </div>
     </header>
 
@@ -1722,6 +1802,16 @@ export function renderReaderView(options: {
 
     <div class="epub-content mode-${escapeHtml(mode)} size-${escapeHtml(size)} font-${escapeHtml(fontFamily)} lh-${escapeHtml(lineHeight)} align-${escapeHtml(align)}">
       ${contentHtml}
+    </div>
+
+    <div id="hlBar" style="display:none; text-align:center; padding:4px 0;">
+      <button type="button" id="hlSaveBtn" class="btn btn-primary" style="padding:6px 14px; font-size:0.86rem; min-height:36px;">Subrayar selección</button>
+      <form id="hlForm" method="POST" action="/k/highlight/add" style="display:none;">
+        <input type="hidden" name="bookHash" value="${escapeHtml(bookHash)}" />
+        <input type="hidden" name="section" value="${sectionIndex}" />
+        <input type="hidden" name="text" id="hlText" value="" />
+        <input type="hidden" name="returnTo" value="${escapeHtml(cleanPageUrl)}" />
+      </form>
     </div>
 
     <nav class="turn-page-bar">
@@ -1745,21 +1835,61 @@ export function renderReaderView(options: {
   <script>
   (function() {
     var lookupBase = ${JSON.stringify(cleanPageUrl)};
-    var hlMode = false;
     var prevUrl = ${JSON.stringify(prevUrl || "")};
     var nextUrl = ${JSON.stringify(nextUrl || "")};
+
+    function hasClass(el, cls) {
+      return !!(el && (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') >= 0);
+    }
+    function addClass(el, cls) {
+      if (el && !hasClass(el, cls)) {
+        el.className = el.className ? el.className + ' ' + cls : cls;
+      }
+    }
+    function removeClass(el, cls) {
+      if (!el) return;
+      el.className = (' ' + (el.className || '') + ' ').replace(' ' + cls + ' ', ' ').replace(/^\\s+|\\s+$/g, '');
+    }
+    function toggleClass(el, cls, force) {
+      var next = typeof force === 'boolean' ? force : !hasClass(el, cls);
+      if (next) addClass(el, cls); else removeClass(el, cls);
+      return next;
+    }
+
+    var menuToggle = document.getElementById('readerMenuToggle');
+    var menuContent = document.getElementById('readerMenuContent');
+    if (menuToggle && menuContent) {
+      menuToggle.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var open = menuContent.style.display === 'block';
+        menuContent.style.display = open ? 'none' : 'block';
+        menuToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
+      }, false);
+      document.addEventListener('click', function(e) {
+        if (menuContent.style.display !== 'block') return;
+        var t = e.target;
+        while (t) {
+          if (t === menuContent || t === menuToggle) return;
+          t = t.parentNode;
+        }
+        menuContent.style.display = 'none';
+        menuToggle.setAttribute('aria-expanded', 'false');
+      }, false);
+    }
 
     var overlay = document.getElementById('einkRefreshOverlay');
     function runEinkWaveformReset() {
       if (!overlay) return;
-      overlay.style.background = '#000000';
+      var isInv = hasClass(document.body, 'inverted');
+      overlay.style.background = isInv ? '#ffffff' : '#000000';
       overlay.style.display = 'block';
       setTimeout(function() {
-        overlay.style.background = '#ffffff';
+        overlay.style.background = isInv ? '#000000' : '#ffffff';
         setTimeout(function() {
           overlay.style.display = 'none';
-        }, 80);
-      }, 80);
+        }, 180);
+      }, 180);
     }
 
     try {
@@ -1791,23 +1921,27 @@ export function renderReaderView(options: {
       try { history.replaceState(null, '', lookupBase); } catch (e) { location.hash = ''; }
     }
 
-    // Cierre de tarjetas embebidas sin recarga.
+    // Cierre de tarjetas embebidas sin recarga (compatible ES3 / Kindle 4/5).
     document.addEventListener('click', function(e) {
       var t = e.target;
-      while (t && t !== document.body && (!t.getAttribute || !t.getAttribute('data-dict-close'))) {
-        // buscar enlace de cierre dentro de .dict-card
-        if (t.classList && t.classList.contains('inline-lookup-close')) {
+      while (t && t !== document.body) {
+        if (t.getAttribute && t.getAttribute('data-dict-close')) {
+          e.preventDefault();
+          closeDictCard();
+          return;
+        }
+        if (hasClass(t, 'inline-lookup-close')) {
           var parent = t;
-          while (parent && parent !== document.body && !(parent.classList && parent.classList.contains('dict-card'))) {
-            parent = parent.parentElement;
+          while (parent && parent !== document.body && !hasClass(parent, 'dict-card')) {
+            parent = parent.parentNode;
           }
-          if (parent && parent.classList && parent.classList.contains('dict-card')) {
+          if (hasClass(parent, 'dict-card')) {
             e.preventDefault();
             closeDictCard();
             return;
           }
         }
-        t = t.parentElement;
+        t = t.parentNode;
       }
     }, false);
 
@@ -1887,12 +2021,11 @@ export function renderReaderView(options: {
       }
     }
 
-    // Reporte del viewport real (K5): una cookie por dispositivo, para que
-    // el servidor escale los presupuestos de página a ESTA pantalla en el
-    // siguiente paso. Sin recarga: la medida viaja con el próximo toque.
+    // Reporte del viewport real (K5): usa visibleH conservador para que el
+    // servidor escale los presupuestos de página a ESTA pantalla real.
     try {
-      var kvw = Math.round(window.innerWidth || 0);
-      var kvh = Math.round(window.innerHeight || 0);
+      var kvw = Math.round(window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0) || 0);
+      var kvh = visibleH > 0 ? visibleH : Math.round(window.innerHeight || 0);
       if (kvw >= 240 && kvh >= 240) {
         var vpVal = kvw + 'x' + kvh;
         var vpCur = (document.cookie.match(/(?:^|; *)lecta_k_vp=([^;]*)/) || [])[1];
@@ -1903,15 +2036,33 @@ export function renderReaderView(options: {
       }
     } catch (e) { /* sin cookie el servidor usa el presupuesto de referencia */ }
 
+    // Navegación por teclado / D-pad / botones físicos (Kindle 4/5, Voyage, Oasis)
+    document.addEventListener('keydown', function(e) {
+      var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (location.hash && location.hash.indexOf('#dict-') === 0) {
+        if (e.keyCode === 27) closeDictCard();
+        return;
+      }
+      var kc = e.keyCode || e.which || 0;
+      if ((kc === 37 || kc === 33) && prevUrl) {
+        e.preventDefault();
+        window.location.href = prevUrl;
+      } else if ((kc === 39 || kc === 34 || kc === 32) && nextUrl) {
+        e.preventDefault();
+        window.location.href = nextUrl;
+      }
+    }, false);
+
     if (toggleBtn && content) {
       toggleBtn.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        var active = content.classList.toggle('lookup-active');
-        toggleBtn.classList.toggle('is-active', active);
+        var active = toggleClass(content, 'lookup-active');
+        toggleClass(toggleBtn, 'is-active', active);
         toggleBtn.textContent = active ? 'Consultando' : 'Consultar';
         toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      });
+      }, false);
     }
 
     var pressTimer = null;
@@ -1979,7 +2130,7 @@ export function renderReaderView(options: {
         }
 
         var sel = window.getSelection ? window.getSelection().toString().trim() : '';
-        if (sel && sel.length >= 2 && sel.length <= 35) {
+        if (sel && sel.length >= 2 && sel.length <= 35 && sel.indexOf(' ') < 0 && sel.indexOf('\\n') < 0) {
           lastGestureAt = Date.now();
           triggerLookup(sel);
         }
@@ -1988,7 +2139,6 @@ export function renderReaderView(options: {
       content.addEventListener('touchcancel', clearTimer, false);
 
       content.addEventListener('click', function(e) {
-        if (hlMode) return;
         if (Date.now() - lastGestureAt < 500) {
           e.preventDefault();
           return;
@@ -1996,7 +2146,7 @@ export function renderReaderView(options: {
         var sel = window.getSelection ? window.getSelection().toString().trim() : '';
         if (sel) return;
 
-        var isLookupMode = content.classList.contains('lookup-active');
+        var isLookupMode = hasClass(content, 'lookup-active');
         if (isLookupMode) {
           var t = e.target;
           while (t && t !== content && (!t.getAttribute || !t.getAttribute('data-w'))) {
@@ -2021,38 +2171,40 @@ export function renderReaderView(options: {
       }, false);
     }
 
-    // --- Subrayado de pasajes: selección -> POST /k/highlight/add ---
+    // --- Subrayado de pasajes: selección (2+ palabras o >=4 chars) -> POST /k/highlight/add ---
+    var hlBar = document.getElementById('hlBar');
     var hlBtn = document.getElementById('hlSaveBtn');
     var hlText = document.getElementById('hlText');
     var hlForm = document.getElementById('hlForm');
+    var lastSelection = '';
     function currentSelection() {
       try { return (window.getSelection ? window.getSelection().toString() : '').trim(); }
       catch (e) { return ''; }
     }
+    function syncSelectionBar() {
+      var sel = currentSelection();
+      if (sel.length >= 4 && sel.length <= 600) {
+        lastSelection = sel;
+        if (hlBar) hlBar.style.display = 'block';
+      } else if (hlBar) {
+        hlBar.style.display = 'none';
+      }
+    }
     if (content) {
-      content.addEventListener('mouseup', function() {
-        var sel = currentSelection();
-        if (sel.length >= 4 && sel.length <= 600 && hlBtn) {
-          hlBtn.style.display = 'inline-flex';
-        } else if (hlBtn) {
-          hlBtn.style.display = 'none';
-        }
-      });
+      content.addEventListener('mouseup', syncSelectionBar, false);
       content.addEventListener('touchend', function() {
-        setTimeout(function() {
-          var sel = currentSelection();
-          if (sel.length >= 4 && sel.length <= 600 && hlBtn) hlBtn.style.display = 'inline-flex';
-          else if (hlBtn) hlBtn.style.display = 'none';
-        }, 50);
-      });
+        setTimeout(syncSelectionBar, 60);
+      }, false);
     }
     if (hlBtn && hlText && hlForm) {
-      hlBtn.addEventListener('click', function() {
-        var sel = currentSelection();
+      hlBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var sel = currentSelection() || lastSelection;
         if (!sel) return;
         hlText.value = sel;
         hlForm.submit();
-      });
+      }, false);
     }
   })();
   </script>
@@ -2342,7 +2494,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
             <strong class="k-priming-card__surface">${escapeHtml(w.surfaceForm)}</strong>${w.partOfSpeech ? `<span class="k-priming-card__pos">(${escapeHtml(w.partOfSpeech)})</span>` : ""}
           </div>
           <div class="k-priming-card__actions">
-            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this, '${escapeHtml(w.lemma)}', 'known')">
+            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this)">
               <input type="hidden" name="action" value="known" />
               <input type="hidden" name="bookId" value="${escapeHtml(bookId)}" />
               <input type="hidden" name="chapter" value="${chapterIndex}" />
@@ -2351,11 +2503,15 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
               <input type="hidden" name="returnUrl" value="${escapeHtml(currentUrl)}" />
               <button type="submit" class="k-btn k-btn--small">Ya la sé</button>
             </form>
-            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this, '${escapeHtml(w.lemma)}', 'save')">
+            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this)">
               <input type="hidden" name="action" value="save" />
               <input type="hidden" name="bookId" value="${escapeHtml(bookId)}" />
               <input type="hidden" name="chapter" value="${chapterIndex}" />
               <input type="hidden" name="lemma" value="${escapeHtml(w.lemma)}" />
+              <input type="hidden" name="form" value="${escapeHtml(w.surfaceForm || w.lemma)}" />
+              <input type="hidden" name="pos" value="${escapeHtml(w.partOfSpeech || "")}" />
+              <input type="hidden" name="meaning" value="${escapeHtml(w.shortGloss || "")}" />
+              <input type="hidden" name="context" value="${escapeHtml(w.contextSentence || "")}" />
               <input type="hidden" name="lang" value="${escapeHtml(bookLang)}" />
               <input type="hidden" name="returnUrl" value="${escapeHtml(currentUrl)}" />
               <button type="submit" class="k-btn k-btn--small k-btn--outline">+ Repasar</button>
@@ -2536,18 +2692,35 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
 
   <script>
     // Mejora progresiva E-Ink: evita recargar toda la página al marcar palabras
-    window.lectaKindleAction = function(ev, formEl, lemma, actionType) {
+    window.lectaKindleAction = function(ev, formEl) {
       if (!window.fetch) return true;
       ev.preventDefault();
-      var card = document.getElementById('k-word-' + lemma);
-      if (card && actionType === 'known') {
-        card.style.display = 'none';
-      } else if (card && actionType === 'save') {
-        var btn = formEl.querySelector('button');
-        if (btn) { btn.textContent = 'Guardada'; btn.disabled = true; }
-      }
+      var lemmaInput = formEl.elements && formEl.elements['lemma'];
+      var actionInput = formEl.elements && formEl.elements['action'];
+      var lemma = lemmaInput ? lemmaInput.value : '';
+      var actionType = actionInput ? actionInput.value : '';
+      var card = lemma ? document.getElementById('k-word-' + lemma) : null;
+      var btn = formEl.querySelector ? formEl.querySelector('button') : null;
+      var prevText = btn ? btn.textContent : '';
+      if (btn) btn.disabled = true;
       var data = new FormData(formEl);
-      fetch(formEl.action, { method: 'POST', body: data });
+      fetch(formEl.action, { method: 'POST', body: data })
+        .then(function(res) {
+          if (res && res.ok && !res.redirected) {
+            if (card && actionType === 'known') {
+              card.style.display = 'none';
+            } else if (btn && actionType === 'save') {
+              btn.textContent = 'Guardada';
+            }
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = prevText; }
+            formEl.submit();
+          }
+        })
+        .catch(function() {
+          if (btn) { btn.disabled = false; btn.textContent = prevText; }
+          formEl.submit();
+        });
       return false;
     };
   </script>
@@ -2676,21 +2849,50 @@ export function renderKindleSettingsView(options: {
     user = null,
   } = options;
 
+  const optionsByField: Record<keyof KindlePrefs, readonly string[]> = {
+    fontFamily: KINDLE_FONT_FAMILIES,
+    fontSize: KINDLE_FONT_SIZES,
+    lineHeight: KINDLE_LINE_HEIGHTS,
+    margin: KINDLE_MARGINS,
+    align: KINDLE_ALIGNS,
+    approach: KINDLE_APPROACHES,
+    layout: KINDLE_LAYOUTS,
+    theme: KINDLE_THEMES,
+  };
+
+  const activePresetId = matchKindlePreset(prefs);
+  const presetsHtml = KINDLE_PRESETS.map((preset) => {
+    const isActive = activePresetId === preset.id;
+    return `<form method="POST" action="/k/ajustes" style="display:inline-block; margin:0 6px 6px 0;">
+      <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}" />
+      <input type="hidden" name="fontFamily" value="${escapeHtml(preset.prefs.fontFamily)}" />
+      <input type="hidden" name="fontSize" value="${escapeHtml(preset.prefs.fontSize)}" />
+      <input type="hidden" name="lineHeight" value="${escapeHtml(preset.prefs.lineHeight)}" />
+      <input type="hidden" name="margin" value="${escapeHtml(preset.prefs.margin)}" />
+      <input type="hidden" name="align" value="${escapeHtml(preset.prefs.align)}" />
+      <input type="hidden" name="approach" value="${escapeHtml(preset.prefs.approach)}" />
+      <input type="hidden" name="layout" value="${escapeHtml(preset.prefs.layout)}" />
+      <input type="hidden" name="theme" value="${escapeHtml(prefs.theme)}" />
+      <button type="submit" class="mode-tab${isActive ? " is-active" : ""}" style="cursor:pointer; font-family:inherit;">${escapeHtml(preset.label)}</button>
+    </form>`;
+  }).join("");
+
+  const fieldsHtml = KINDLE_PREF_FIELDS.map(({ name, legend }) =>
+    prefsSelect(name, legend, optionsByField[name], prefs[name]),
+  ).join("\n      ");
+
   const body = `
     <h1 style="font-size:1.5rem; margin:0 0 14px;">Ajustes de lectura</h1>
     ${saved ? `<div class="alert alert-success">Ajustes guardados. Tu Kindle los usará al abrir cualquier página.</div>` : ""}
     ${error ? `<div class="alert alert-error">${escapeHtml(error)}</div>` : ""}
-    <p style="margin:0 0 16px;">Estos ajustes se guardan en tu cuenta y se aplican en cualquier Kindle vinculado.</p>
+    <p style="margin:0 0 14px;">Estos ajustes se guardan en tu cuenta y se aplican en cualquier Kindle vinculado.</p>
+    <div class="prefs-group" style="margin-bottom:16px;">
+      <div style="font-weight:bold; font-size:0.95rem; margin-bottom:8px;">Estilos rápidos</div>
+      <div>${presetsHtml}</div>
+    </div>
     <form method="POST" action="/k/ajustes">
       <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}" />
-      ${prefsSelect("fontFamily", "Tipografía", KINDLE_FONT_FAMILIES, prefs.fontFamily)}
-      ${prefsSelect("fontSize", "Tamaño de letra", KINDLE_FONT_SIZES, prefs.fontSize)}
-      ${prefsSelect("lineHeight", "Interlineado", KINDLE_LINE_HEIGHTS, prefs.lineHeight)}
-      ${prefsSelect("margin", "Margen", KINDLE_MARGINS, prefs.margin)}
-      ${prefsSelect("align", "Alineación", KINDLE_ALIGNS, prefs.align)}
-      ${prefsSelect("approach", "Enfoque de lectura", KINDLE_APPROACHES, prefs.approach)}
-      ${prefsSelect("layout", "Disposición", KINDLE_LAYOUTS, prefs.layout)}
-      ${prefsSelect("theme", "Fondo", KINDLE_THEMES, prefs.theme)}
+      ${fieldsHtml}
       <button type="submit" class="btn btn-primary" style="width:100%; min-height:52px; font-size:1.1rem;">Guardar en mi Kindle</button>
     </form>
     <p style="margin-top:14px;"><a href="${escapeHtml(returnTo)}">← Volver</a></p>

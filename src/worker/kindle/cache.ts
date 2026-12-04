@@ -19,7 +19,7 @@
 
 import type { R2Bucket } from "@cloudflare/workers-types";
 
-export const KINDLE_CHAPTER_CACHE_V = 5;
+export const KINDLE_CHAPTER_CACHE_V = 8;
 export const KINDLE_RESOURCE_CACHE_PREFIX = "kcache/res/";
 
 
@@ -106,9 +106,10 @@ function chapterKey(hash: string, section: number): string {
 }
 
 function touchChapterMem(key: string, chapter: CachedChapter) {
+  // LRU simple: borrar y reinsertar mueve la clave al final del Map
+  chapterMem.delete(key);
   chapterMem.set(key, { at: Date.now(), chapter });
   if (chapterMem.size > CHAPTER_MEM_MAX) {
-    // FIFO simple: el Map itera en orden de inserción
     const oldest = chapterMem.keys().next().value;
     if (oldest !== undefined) chapterMem.delete(oldest);
   }
@@ -124,6 +125,8 @@ export async function getCachedChapter(
   const key = chapterKey(hash, section);
   const hit = chapterMem.get(key);
   if (hit && Date.now() - hit.at < CHAPTER_MEM_TTL_MS) {
+    chapterMem.delete(key);
+    chapterMem.set(key, hit);
     return hit.chapter;
   }
   try {
@@ -170,7 +173,13 @@ export async function putCachedChapter(
 // ── Recursos (imágenes, css, portadas internas) ────────────────────────────
 
 function normalizeResourcePath(path: string): string | null {
-  const p = decodeURIComponent(path).replace(/\\/g, "/").replace(/^\/+/, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const p = decoded.replace(/\\/g, "/").replace(/^\/+/, "");
   if (!p || p.includes("..") || p.length > 600) return null;
   return p;
 }

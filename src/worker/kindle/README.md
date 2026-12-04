@@ -30,8 +30,8 @@ derived artifacts back in R2.
 | GET, POST | `/ajustes` | `kindleSettingsGet` / `kindleSettingsPost` (module-private) |
 | GET | `/preview`, `/preview/page` | inline handlers (frame + real reader page with overrides) |
 | GET | `/` | shelf / "Seguir leyendo" (redirects to `/kindle` without session) |
-| GET, POST | `/login`; GET `/logout` | inline handlers |
-| GET | `/read/:hash` | reader (`?section`, `?page`, `?mode`, `?size`, `?margin`, `?layout`, `?toc=1`, `?prep=1`) |
+| GET, POST | `/login`; POST `/k/logout` | inline handlers |
+| GET | `/read/:hash` | reader (`?section`, `?page`, `?mode`, `?size`, `?margin`, `?layout`, `?toc=1`, `?priming=1`) |
 | GET | `/read/:hash/resource` | EPUB asset passthrough, restricted to `[routes.ts:SAFE_EPUB_ASSET_MIMES]` |
 | GET | `/lookup` | inline word lookup |
 | POST | `/vocab/add`, `/highlight/add`, `/knowledge/mark` | write actions |
@@ -65,7 +65,7 @@ The main app also wires these exports at top level ([`../app.ts`](../app.ts)):
   `renderKindleLinkView`, `renderReaderView`, `renderLookupView`,
   `renderPracticeView`, `renderKindleChapterPrimingView`, `renderKindleTocView`,
   `renderKindleSettingsView`, `renderKindleCatSvg`.
-- `cache.ts`: `KINDLE_CHAPTER_CACHE_V` (currently 5), `getCachedChapter`,
+- `cache.ts`: `KINDLE_CHAPTER_CACHE_V` (currently 8), `getCachedChapter`,
   `putCachedChapter`, `getCachedResource`, `putCachedResource`,
   `purgeKindleBookCache`, `resetKindleCacheMemory`.
 - `timing.ts`: `createTimer`, `KindleTimer`.

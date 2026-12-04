@@ -78,7 +78,8 @@ describe("caché de capítulos Kindle", () => {
     expect(await getCachedChapter(bucket, "h1", 3)).toEqual({ v: KINDLE_CHAPTER_CACHE_V, ...withGlossary });
   });
 
-  it("una entrada de otra versión de algoritmo lee miss", async () => {
+  it("KINDLE_CHAPTER_CACHE_V es 8 y una entrada de versión previa (v7) lee miss", async () => {
+    expect(KINDLE_CHAPTER_CACHE_V).toBe(8);
     const { bucket } = fakeBucket();
     const old = JSON.stringify({ ...CHAPTER, v: KINDLE_CHAPTER_CACHE_V - 1 });
     await bucket.put("kcache/ch/h1/3.json", new TextEncoder().encode(old));
@@ -106,6 +107,13 @@ describe("caché de recursos Kindle", () => {
     await putCachedResource(bucket, "h1", "../otro/secreto.png", new Uint8Array([1]), "image/png");
     expect(store.size).toBe(0);
     expect(await getCachedResource(bucket, "h1", "../otro/secreto.png")).toBeNull();
+  });
+
+  it("tolera percent-encoding malformado sin lanzar URIError", async () => {
+    const { store, bucket } = fakeBucket();
+    await putCachedResource(bucket, "h1", "img/%ZZmalformado.png", new Uint8Array([1]), "image/png");
+    expect(store.size).toBe(0);
+    expect(await getCachedResource(bucket, "h1", "img/%E0%A4%A.png")).toBeNull();
   });
 });
 

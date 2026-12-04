@@ -103,3 +103,63 @@ describe("planClippingImport", () => {
     expect(again.duplicates).toBe(1);
   });
 });
+
+describe("parseKindleClippings compatibilidad Kindles viejos (Ola 2)", () => {
+  it("reconoce Pos., rangos abreviados (1234-38) y separadores de miles", () => {
+    const raw = [
+      "Ficciones (Jorge Luis Borges)",
+      "- Tu subrayado en la Pos. 1,234-38 | Añadido el lunes",
+      "",
+      "El universo (que otros llaman la Biblioteca).",
+      "==========",
+      "Ficciones (Jorge Luis Borges)",
+      "- Tu nota en la Pos. 1,236 | Añadido el lunes",
+      "",
+      "Cita clave",
+      "==========",
+    ].join("\n");
+    const parsed = parseKindleClippings(raw);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      title: "Ficciones",
+      location: 1234,
+      note: "Cita clave",
+    });
+  });
+
+  it("no pega una nota de otra página (PDF sin location) a un subrayado ajeno", () => {
+    const raw = [
+      "Ensayo PDF",
+      "- Your Highlight on page 12 | Added on Monday",
+      "",
+      "Cita de la página doce.",
+      "==========",
+      "Ensayo PDF",
+      "- Your Note on page 45 | Added on Monday",
+      "",
+      "Nota suelta de la página 45",
+      "==========",
+    ].join("\n");
+    const parsed = parseKindleClippings(raw);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].note).toBeUndefined();
+  });
+
+  it("reemplaza subrayado editado en el mismo rango sin duplicarlo", () => {
+    const raw = [
+      "Pedro Páramo (Juan Rulfo)",
+      "- Tu subrayado en la posición 100-105 | Añadido el lunes",
+      "",
+      "Vine a Comala",
+      "==========",
+      "Pedro Páramo (Juan Rulfo)",
+      "- Tu subrayado en la posición 100-112 | Añadido el lunes",
+      "",
+      "Vine a Comala porque me dijeron que acá vivía mi padre.",
+      "==========",
+    ].join("\n");
+    const parsed = parseKindleClippings(raw);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].text).toBe("Vine a Comala porque me dijeron que acá vivía mi padre.");
+  });
+});

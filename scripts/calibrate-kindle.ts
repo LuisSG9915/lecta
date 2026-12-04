@@ -54,7 +54,7 @@ const withVp = has("--vp");
 // Quita el bucle de encoger letra (medimos el presupuesto del servidor)
 function stripFitGuard(html: string): string {
   return html.replace(
-    /while \(content\.scrollHeight > content\.clientHeight \+ 1 && fitGuard < 12\) \{[\s\S]*?\n {6}\}/,
+    /while \(content\.scrollHeight > content\.clientHeight \+ 1 && fitGuard < \d+\) \{[\s\S]*?\n {6}\}/,
     "",
   );
 }

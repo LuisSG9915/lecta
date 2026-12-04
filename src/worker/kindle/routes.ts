@@ -19,8 +19,11 @@ import { createEmptyCard, fsrs, generatorParameters, Rating, type Card } from "t
 
 // Retención del ritmo «Equilibrado» (RETENTION_BY_HORIZON.standard del cliente).
 const KINDLE_REQUEST_RETENTION = 0.9;
-// Glosario del artefacto kcache: pista de una línea por lema frecuente.
+// Glosario del artefacto kcache: prioriza palabras raras/frontera (zipf < 4.2 o sin zipf)
+// con glosa recortada y tope acotado para preservar el presupuesto de bytes en R2.
 const KINDLE_GLOSS_MAX_CHARS = 90;
+const KINDLE_GLOSS_MAX_ZIPF = 4.2;
+export const KINDLE_GLOSS_MAX_ENTRIES = 250;
 // Lemas del usuario que se miden en el catálogo para estimar θ (antesala).
 const KINDLE_THETA_SAMPLE = 300;
 // Lote de formas por llamada a findEntriesForForms (que corta a 2000 internamente).
@@ -51,6 +54,8 @@ import { ENGLISH_CORE_LEXICON } from "../../shared/english-core-lexicon";
 import { calibrationBankZipf } from "../../shared/calibration-bank";
 import { isHashLikeIdentifier, humanizeFilename } from "../../shared/epub-meta";
 import {
+  KINDLE_CSS,
+  KINDLE_CSS_PATH,
   escapeHtml,
   renderHomeView,
   renderKindleChapterPrimingView,
@@ -81,7 +86,16 @@ import {
   putCachedResource,
   type CachedChapter,
 } from "./cache";
-import { createTimer } from "./timing";
+import { createTimer, type KindleTimer } from "./timing";
+
+/** Reutiliza la sesión ya resuelta por requireKindlePlan / requireLectaPlus
+ * para evitar instanciar pg.Pool + Kysely + Better Auth dos veces por request. */
+async function resolveKindleSession(c: Context<{ Bindings: WorkerEnv }>) {
+  const cached = (c.get as (k: string) => unknown)("session") as
+    | Awaited<ReturnType<typeof getSession>>
+    | undefined;
+  return cached ?? (await getSession(c));
+}
 
 const VALID_KINDLE_FONT_FAMILIES = new Set<string>(KINDLE_FONT_FAMILIES);
 
@@ -278,7 +292,7 @@ async function persistKindlePrefs(
 
 /** API JSON para el panel «Tu Kindle» del celular (K8). */
 export async function handleKindlePrefsApiGet(c: Context<{ Bindings: WorkerEnv }>) {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user?.id) {
     return c.json({ error: "Inicia sesión para ver tus ajustes de Kindle." }, 401);
   }
@@ -287,7 +301,7 @@ export async function handleKindlePrefsApiGet(c: Context<{ Bindings: WorkerEnv }
 }
 
 export async function handleKindlePrefsApiPut(c: Context<{ Bindings: WorkerEnv }>) {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user?.id) {
     return c.json({ error: "Inicia sesión para guardar tus ajustes de Kindle." }, 401);
   }
@@ -308,10 +322,15 @@ export async function handleKindlePrefsApiPut(c: Context<{ Bindings: WorkerEnv }
 /** /k/ajustes — formulario server-rendered, funciona sin JavaScript.
  * Las rutas se registran más abajo, junto al resto del portal. */
 async function kindleSettingsGet(c: Context<{ Bindings: WorkerEnv }>) {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user?.id) {
     return c.redirect("/k/login?returnTo=" + encodeURIComponent("/k/ajustes"));
   }
+  const user: KindleUser = {
+    id: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+  };
   const { prefs, themePersisted } = await loadKindlePrefs(c.env, session.user.id);
   const returnTo = safeKindleReturn(c.req.query("returnTo"), "/k/ajustes");
   const inverted = resolveKindleInverted({
@@ -321,6 +340,7 @@ async function kindleSettingsGet(c: Context<{ Bindings: WorkerEnv }>) {
   });
   return c.html(
     renderKindleSettingsView({
+      user,
       prefs: { ...prefs, theme: inverted ? "inverted" : "normal" },
       inverted,
       returnTo,
@@ -331,7 +351,7 @@ async function kindleSettingsGet(c: Context<{ Bindings: WorkerEnv }>) {
 }
 
 async function kindleSettingsPost(c: Context<{ Bindings: WorkerEnv }>) {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user?.id) {
     return c.redirect("/k/login?returnTo=" + encodeURIComponent("/k/ajustes"), 303);
   }
@@ -399,7 +419,7 @@ export const SAFE_EPUB_ASSET_MIMES = new Set([
 ]);
 
 export const KINDLE_HTML_CSP =
-  "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /** Variante embebible solo desde el mismo origen. El portal /k entero la usa
  * porque la vista previa (/k/preview + panel «Tu Kindle») navega entre sus
@@ -484,6 +504,14 @@ export async function createKindleLinkCode(
     expiresAt: nowSec + CODE_TTL_SECONDS,
   };
 
+  if (memoryCodeStore.size >= 500) {
+    cleanExpiredKindleCodes();
+    while (memoryCodeStore.size >= 500) {
+      const oldest = memoryCodeStore.keys().next().value;
+      if (oldest === undefined) break;
+      memoryCodeStore.delete(oldest);
+    }
+  }
   memoryCodeStore.set(code, record);
 
   if (env && getConnectionString(env)) {
@@ -696,7 +724,7 @@ export async function consumeLinkedKindleCode(
 
 export async function handleKindleLinkPage(c: Context<{ Bindings: WorkerEnv }>) {
   cleanExpiredKindleCodes();
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (session?.user) {
     return c.redirect("/k");
   }
@@ -731,23 +759,52 @@ export async function handleKindleLinkPage(c: Context<{ Bindings: WorkerEnv }>) 
     code = record.code;
   }
 
-  return c.html(renderKindleLinkView({ code, user: null }));
+  return c.html(
+    renderKindleLinkView({
+      code,
+      user: null,
+      expired: c.req.query("error") === "expired",
+      pending: c.req.query("pending") === "1",
+    }),
+  );
 }
 
 export async function handleKindleLinkAction(c: Context<{ Bindings: WorkerEnv }>) {
   cleanExpiredKindleCodes();
+  const ip =
+    c.req.header("cf-connecting-ip") ||
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "local";
+  if (!allowKindleStatus(`link:${ip}`)) {
+    return c.json({ error: "Demasiados intentos. Espera un minuto y vuelve a probar." }, 429);
+  }
   const body = await c.req.json().catch(() => null);
   const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
-  let userSessionToken = typeof body?.userSessionToken === "string" ? body.userSessionToken.trim() : "";
 
-  const session = await getSession(c);
-  if (!userSessionToken && session?.session?.token) {
-    userSessionToken = session.session.token;
+  const session = await resolveKindleSession(c);
+  const userId = session?.user?.id;
+  // Vincular un Kindle es de Lecta+: hace falta la cuenta resuelta (un
+  // userId vacío ya no se acepta) y su plan.
+  if (!userId) {
+    return c.json(
+      { error: "Vuelve a iniciar sesión en este dispositivo y repite el código." },
+      401,
+    );
   }
+  // Nunca aceptar un token arbitrario enviado en el body: usar el token de la sesión autenticada
+  // (con respaldo de la cookie propia de Better Auth si el adapter no devuelve session.token).
+  let userSessionToken = session?.session?.token?.trim() || "";
   if (!userSessionToken) {
     const cookieHeader = c.req.header("cookie") || "";
     const match = cookieHeader.match(/(?:better-auth\.session_token|__Secure-better-auth\.session_token)=([^;]+)/);
-    if (match) userSessionToken = match[1];
+    if (match) {
+      try {
+        const rawCookieVal = decodeURIComponent(match[1]);
+        userSessionToken = rawCookieVal.includes(".") ? rawCookieVal.split(".")[0] : rawCookieVal;
+      } catch {
+        /* cookie con % malformado: cae a 401 */
+      }
+    }
   }
   if (!userSessionToken) {
     return c.json(
@@ -758,15 +815,6 @@ export async function handleKindleLinkAction(c: Context<{ Bindings: WorkerEnv }>
 
   // Redirigir a la página exacta del libro actual si el usuario tiene posición previa
   let redirectUrl = "/k";
-  const userId = session?.user?.id;
-  // Vincular un Kindle es de Lecta+: hace falta la cuenta resuelta (un
-  // userId vacío ya no se acepta) y su plan.
-  if (!userId) {
-    return c.json(
-      { error: "Vuelve a iniciar sesión en este dispositivo y repite el código." },
-      401,
-    );
-  }
   const plan = await loadUserPlan(c.env, userId).catch(() => undefined);
   if (!plan) {
     return c.json({ error: "Servicio temporalmente no disponible" }, 503);
@@ -907,6 +955,9 @@ export async function handleKindleStatus(c: Context<{ Bindings: WorkerEnv }>) {
  * - action = 'disable_all': Desactiva pre-lectura globalmente
  */
 export async function handleKindlePrimingAction(c: Context<{ Bindings: WorkerEnv }>) {
+  if (isCrossSiteForm(c.req.raw)) {
+    return c.text("Solicitud rechazada por origen cruzado.", 403);
+  }
   const formData = (await c.req.parseBody().catch(() => ({}))) as Record<string, unknown>;
   const action = String(formData["action"] || "");
   const bookId = String(formData["bookId"] || "");
@@ -928,7 +979,7 @@ export async function handleKindlePrimingAction(c: Context<{ Bindings: WorkerEnv
     `/k/read/${encodeURIComponent(bookId)}?section=${chapterIndex}`,
   );
 
-  const session = await getSession(c).catch(() => null);
+  const session = await resolveKindleSession(c).catch(() => null);
   const userId = session?.user?.id;
   const now = Date.now();
 
@@ -1023,8 +1074,11 @@ export async function handleKindlePrimingAction(c: Context<{ Bindings: WorkerEnv
 export const kindleRoutes = new Hono<{ Bindings: WorkerEnv }>();
 
 // Middleware registrado antes de las rutas: anti-caché, CSP restrictiva
-// y nosniff en todas las vistas HTML del Kindle.
+// y nosniff en todas las vistas HTML del Kindle, más protección CSRF en POST.
 kindleRoutes.use("*", async (c, next) => {
+  if (c.req.method === "POST" && isCrossSiteForm(c.req.raw)) {
+    return c.text("Solicitud rechazada por origen cruzado.", 403);
+  }
   await next();
   const contentType = c.res.headers.get("content-type");
   if (contentType?.includes("text/html")) {
@@ -1035,6 +1089,15 @@ kindleRoutes.use("*", async (c, next) => {
     c.res.headers.set("X-Content-Type-Options", "nosniff");
     c.res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   }
+});
+
+// Hoja de estilos cacheable inmutable (/k/kindle.css?v=<hash>): ahorra ~26 KB en cada paso de página
+kindleRoutes.get("/kindle.css", (c) => {
+  return c.body(KINDLE_CSS, 200, {
+    "Content-Type": "text/css; charset=utf-8",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  });
 });
 
 // Lecta+ (docs/designs/2026-11-12-planes-y-landing.md): el portal pide plan.
@@ -1061,7 +1124,7 @@ kindleRoutes.post("/ajustes", kindleSettingsPost);
 const KINDLE_PREVIEW_SAMPLE = kindlePreviewSampleHtml();
 
 kindleRoutes.get("/preview", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.redirect("/kindle");
   }
@@ -1093,7 +1156,7 @@ kindleRoutes.get("/preview", async (c) => {
 });
 
 kindleRoutes.get("/preview/page", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.text("Inicia sesión para ver la vista previa.", 401);
   }
@@ -1169,14 +1232,33 @@ kindleRoutes.get("/preview/page", async (c) => {
   // navegación siga dentro de la vista previa (con los mismos overrides), y
   // los enlaces de salida (/k, /k/ajustes) abran la página real en pestaña
   // nueva en vez de cargarse dentro del marco.
+  const previewOverrides: Record<string, string> = {
+    book: bookHash,
+    font: vp.fontFamily,
+    lh: vp.lineHeight,
+    align: vp.align,
+    invert: inverted ? "1" : "0",
+  };
   const previewExtra = `&font=${encodeURIComponent(vp.fontFamily)}&lh=${encodeURIComponent(vp.lineHeight)}&align=${encodeURIComponent(vp.align)}&invert=${inverted ? "1" : "0"}`;
   const hashRe = displayHash.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mergePreviewQs = (rawQs: string, htmlEscape = false): string => {
+    const incoming = new URLSearchParams(rawQs.replace(/&amp;/g, "&"));
+    const merged = new URLSearchParams();
+    merged.set("book", bookHash);
+    for (const [k, v] of incoming.entries()) {
+      if (k !== "book" && !merged.has(k)) merged.set(k, v);
+    }
+    for (const [k, v] of Object.entries(previewOverrides)) {
+      if (k !== "book" && !merged.has(k)) merged.set(k, v);
+    }
+    const qs = merged.toString();
+    return htmlEscape ? qs.replace(/&/g, "&amp;") : qs;
+  };
   const toPreviewLinks = (html: string): string =>
     html
       .replace(
         new RegExp(`href="/k/read/${hashRe}\\?([^"]*)"`, "g"),
-        (_m, qs) =>
-          `href="/k/preview/page?book=${encodeURIComponent(bookHash)}&${qs}${previewExtra}"`,
+        (_m, qs: string) => `href="/k/preview/page?${mergePreviewQs(qs, true)}"`,
       )
       .split(`href="/k/read/${displayHash}"`)
       .join(`href="/k/preview/page?book=${encodeURIComponent(bookHash)}${previewExtra}"`)
@@ -1198,7 +1280,7 @@ kindleRoutes.get("/preview/page", async (c) => {
           toc: chapter?.toc ?? [],
           currentSection: sectionIndex,
           querySuffix: renderQuerySuffix,
-          backUrl: `/k/preview/page?book=${encodeURIComponent(bookHash)}&section=${sectionIndex}&page=0${renderQuerySuffix}${previewExtra}`,
+          backUrl: `/k/preview/page?${mergePreviewQs(`section=${sectionIndex}&page=0${renderQuerySuffix}`)}`,
           language: bookLang,
         }),
       ),
@@ -1209,6 +1291,8 @@ kindleRoutes.get("/preview/page", async (c) => {
   const pages = paginateChapter(contentHtml, {
     size,
     margin,
+    lineHeight: vp.lineHeight,
+    fontFamily: vp.fontFamily,
     layout,
     mode,
     viewport: viewport ?? undefined,
@@ -1245,12 +1329,13 @@ kindleRoutes.get("/preview/page", async (c) => {
         fontFamily: vp.fontFamily,
         lineHeight: vp.lineHeight,
         align: vp.align,
-        primingOff: true,
+        primingUrl: null,
         layout,
         language: bookLang,
+        externalCssUrl: KINDLE_CSS_PATH,
         tocUrl:
           chapter?.toc && chapter.toc.length > 0
-            ? `/k/preview/page?book=${encodeURIComponent(bookHash)}&section=${sectionIndex}&toc=1${renderQuerySuffix}${previewExtra}`
+            ? `/k/preview/page?${mergePreviewQs(`section=${sectionIndex}&toc=1${renderQuerySuffix}`)}`
             : null,
       }),
     ),
@@ -1259,7 +1344,7 @@ kindleRoutes.get("/preview/page", async (c) => {
 
 // 1. Estantería principal
 kindleRoutes.get("/", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   const user: KindleUser | null = session?.user
     ? { id: session.user.id, email: session.user.email, name: session.user.name }
     : null;
@@ -1464,7 +1549,7 @@ kindleRoutes.get("/", async (c) => {
 
 // 2. Iniciar sesión - Formulario
 kindleRoutes.get("/login", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (session?.user) {
     return c.redirect("/k");
   }
@@ -1586,12 +1671,19 @@ kindleRoutes.post("/login", async (c) => {
   return new Response(null, { status: 302, headers });
 });
 
-// 3. Cerrar sesión
-kindleRoutes.get("/logout", async (c) => {
+// 3. Cerrar sesión (POST con verificación CSRF; borra cookies HTTP y __Secure- HTTPS)
+kindleRoutes.post("/logout", async (c) => {
+  if (isCrossSiteForm(c.req.raw)) {
+    return c.text("Solicitud rechazada por origen cruzado.", 403);
+  }
+
   const baseURL = c.env.BETTER_AUTH_URL ?? new URL(c.req.url).origin;
+  const authHeaders = new Headers(c.req.raw.headers);
+  authHeaders.set("origin", new URL(baseURL).origin);
+
   const authReq = new Request(new URL("/api/auth/sign-out", baseURL), {
     method: "POST",
-    headers: c.req.raw.headers,
+    headers: authHeaders,
   });
 
   const { auth: logoutAuth, closePool: closeLogoutPool } = createScopedAuth(c.env, baseURL);
@@ -1612,14 +1704,18 @@ kindleRoutes.get("/logout", async (c) => {
     }
   }
 
-  // Eliminar explícitamente la cookie por seguridad
+  // Eliminar explícitamente ambas variantes de cookie (HTTP local y __Secure- en HTTPS)
   headers.append(
     "Set-Cookie",
     "better-auth.session_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax",
   );
+  headers.append(
+    "Set-Cookie",
+    "__Secure-better-auth.session_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax; Secure",
+  );
   headers.set("Location", "/k");
 
-  return new Response(null, { status: 302, headers });
+  return new Response(null, { status: 303, headers });
 });
 
 // Función de carga de binario EPUB para /k: solo libros del usuario
@@ -1763,6 +1859,7 @@ async function loadKindleChapterForRead(
   userId: string,
   hash: string,
   sectionIndex: number,
+  timer?: KindleTimer,
 ): Promise<{
   chapter: ChapterResult | CachedChapter | null;
   notFound?: boolean;
@@ -1773,7 +1870,10 @@ async function loadKindleChapterForRead(
   }
   const bucket = c.env.BOOKS;
   const cached = await getCachedChapter(bucket, hash, sectionIndex);
-  if (cached) return { chapter: cached };
+  if (cached) {
+    timer?.mark("r2");
+    return { chapter: cached };
+  }
 
   const epubObj = await loadEpubObjectForKindle(c.env, userId, hash);
   if (!epubObj) return { chapter: null, notFound: true };
@@ -1781,29 +1881,30 @@ async function loadKindleChapterForRead(
     return { chapter: null, tooBig: true };
   }
   const data = new Uint8Array(await epubObj.arrayBuffer());
+  timer?.mark("r2");
   const chapter = await getEpubChapter(data, sectionIndex, hash);
+  timer?.mark("parse");
   if (chapter) {
     // Glosario del capítulo: formas candidatas → findEntriesForForms (una
-    // sola llamada batch). Dato de catálogo compartido, cacheable. Se
-    // construye DESPUÉS del ownership (ya verificado arriba).
+    // sola conexión pg para todos los lotes). Dato de catálogo compartido, cacheable.
     const bookLang = chapter.language || "es";
     const candidates = extractChapterPrepCandidates(chapter.contentHtml, bookLang);
     const glossary: Record<string, import("./cache").KindleGlossaryEntry> = {};
     let glossaryDbFailed = false;
     if (candidates.length > 0 && getConnectionString(c.env)) {
-      // Trocear en lotes: findEntriesForForms corta a 2000 formas por llamada,
-      // así que un capítulo denso (>2000 candidatas) perdería las frecuentes
-      // más allá de la posición 2000 si se pasara todo de una vez.
       const entriesMap: Record<string, import("../lexicon").LexiconEntryView[]> = {};
       try {
-        for (let i = 0; i < candidates.length; i += KINDLE_GLOSS_BATCH_SIZE) {
-          const batch = candidates.slice(i, i + KINDLE_GLOSS_BATCH_SIZE);
-          const part = await withClient(c.env, (client) =>
-            findEntriesForForms(client, bookLang, batch),
-            true,
-          );
-          Object.assign(entriesMap, part);
-        }
+        await withClient(
+          c.env,
+          async (client) => {
+            for (let i = 0; i < candidates.length; i += KINDLE_GLOSS_BATCH_SIZE) {
+              const batch = candidates.slice(i, i + KINDLE_GLOSS_BATCH_SIZE);
+              const part = await findEntriesForForms(client, bookLang, batch);
+              Object.assign(entriesMap, part);
+            }
+          },
+          true,
+        );
       } catch {
         // DB caída/timeout: no envenenar la caché con un glosario vacío
         // permanente (el artefacto R2 no tiene TTL). Marcamos el fallo para
@@ -1811,27 +1912,43 @@ async function loadKindleChapterForRead(
         glossaryDbFailed = true;
       }
       if (!glossaryDbFailed) {
+        const glossCandidates: Array<{
+          formKey: string;
+          zipf: number | null;
+          entry: import("./cache").KindleGlossaryEntry;
+        }> = [];
         for (const [form, entries] of Object.entries(entriesMap)) {
           if (!Array.isArray(entries) || entries.length === 0) continue;
-          // Solo lemas frecuentes con glosa recortada: el glosario viaja en el
-          // artefacto del capítulo y sin acotar lo triplicaba (revisión
-          // 2026-11-17: zipf≥3 + glosa≤90 deja el capítulo denso en +36 KB gzip
-          // en vez de +52). Mismo umbral que el pack IPA; las raras caen al
-          // fallback ?lookup=.
-          const entry = entries.find(
-            (e) => e.zipf != null && e.zipf >= 3 && e.senses?.[0]?.definition?.trim(),
-          );
+          // Prioridad a palabras raras/frontera (zipf < 4.2 o sin zipf con definición):
+          // son las que el lector realmente consulta en Kindle. Si la ficha principal
+          // con definición es cotidiana (zipf >= 4.2), se omite del artefacto R2.
+          const entry = entries.find((e) => Boolean(e.senses?.[0]?.definition?.trim()));
           if (!entry) continue;
+          if (entry.zipf != null && entry.zipf >= KINDLE_GLOSS_MAX_ZIPF) continue;
           let gloss = entry.senses[0].definition.trim();
           if (gloss.length > KINDLE_GLOSS_MAX_CHARS) {
             gloss = gloss.slice(0, KINDLE_GLOSS_MAX_CHARS).trimEnd() + "…";
           }
-          glossary[form.toLowerCase()] = {
-            lemma: (entry.lemma || form).toLowerCase(),
-            pos: entry.pos ?? null,
-            gloss,
-            ipa: entry.ipa ?? null,
-          };
+          glossCandidates.push({
+            formKey: form.toLowerCase(),
+            zipf: entry.zipf ?? null,
+            entry: {
+              lemma: (entry.lemma || form).toLowerCase(),
+              pos: entry.pos ?? null,
+              gloss,
+              ipa: entry.ipa ?? null,
+            },
+          });
+        }
+        // Más raras primero (menor zipf ascendente; sin zipf al final del rango raro)
+        // dentro de un tope acotado de entradas para preservar el presupuesto R2.
+        glossCandidates.sort((a, b) => {
+          const za = a.zipf ?? KINDLE_GLOSS_MAX_ZIPF;
+          const zb = b.zipf ?? KINDLE_GLOSS_MAX_ZIPF;
+          return za - zb || a.formKey.localeCompare(b.formKey);
+        });
+        for (const item of glossCandidates.slice(0, KINDLE_GLOSS_MAX_ENTRIES)) {
+          glossary[item.formKey] = item.entry;
         }
       }
     }
@@ -1859,12 +1976,13 @@ kindleRoutes.get("/read/:hash", async (c) => {
     c.header("Server-Timing", timer.header());
     return c.html(body, status);
   };
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   timer.mark("session");
   const hash = c.req.param("hash");
 
   if (!session?.user) {
-    return c.redirect(`/k/login?returnTo=${encodeURIComponent(c.req.url)}`);
+    const reqUrl = new URL(c.req.url);
+    return c.redirect(`/k/login?returnTo=${encodeURIComponent(reqUrl.pathname + reqUrl.search)}`);
   }
 
   if (!c.env.BOOKS) {
@@ -1877,7 +1995,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
   const savedWord = c.req.query("savedWord");
   const markedKnown = c.req.query("markedKnown");
   const lookupWord = c.req.query("lookup")?.trim() || "";
-  const isPrep = c.req.query("prep") === "1";
+  const wantsPriming = c.req.query("priming") === "1" || c.req.query("prep") === "1";
   const rawMode = c.req.query("mode");
   const rawSize = c.req.query("size");
   const rawLayout = c.req.query("layout");
@@ -1951,9 +2069,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
   // Capítulo desde caché R2/memoria (K4); en miss se descarga el EPUB,
   // se parsea y se guarda el artefacto derivado del contenido.
-  const loaded = await loadKindleChapterForRead(c, user.id, hash, sectionIndex);
-  timer.mark("r2");
-  timer.mark("parse");
+  const loaded = await loadKindleChapterForRead(c, user.id, hash, sectionIndex, timer);
   if (loaded.notFound) {
     return html(
       `<h1>Libro no encontrado</h1><p>No se encontró este libro en tu cuenta.</p><p><a href="/k">Volver a la biblioteca</a></p>`,
@@ -1997,37 +2113,66 @@ kindleRoutes.get("/read/:hash", async (c) => {
     );
   }
 
-  // Resaltados sincronizados del usuario para este capítulo/sección:
-  // unifica lecta_user_annotations (Web + Kindle) con filas legacy de lecta_user_highlights.
-  const highlightRows = getConnectionString(c.env)
+  // Resaltados sincronizados + palabras del Cuaderno en una sola conexión pg (Promise.all)
+  const readerDbData = getConnectionString(c.env)
     ? await withClient(c.env, async (client) => {
-        const annRows = await client
-          .query<{ text: string }>(
-            `SELECT text FROM lecta_user_annotations
-             WHERE user_id = $1 AND book_hash = $2 AND section_index = $3
-               AND kind = 'passage' AND deleted = false AND text IS NOT NULL`,
-            [user.id, hash, sectionIndex],
-          )
-          .then((res) => res.rows.map((r) => r.text))
-          .catch(() => [] as string[]);
-        const legacyRows = await client
-          .query<{ text: string }>(
-            `SELECT text FROM lecta_user_highlights
-             WHERE user_id = $1 AND book_hash = $2 AND section_index = $3 AND deleted = false`,
-            [user.id, hash, sectionIndex],
-          )
-          .then((res) => res.rows.map((r) => r.text))
-          .catch(() => [] as string[]);
-        return [...new Set([...annRows, ...legacyRows])];
+        const [annRows, legacyRows, savedRows] = await Promise.all([
+          client
+            .query<{ text: string }>(
+              `SELECT text FROM lecta_user_annotations
+               WHERE user_id = $1 AND book_hash = $2 AND section_index = $3
+                 AND kind = 'passage' AND deleted = false AND text IS NOT NULL`,
+              [user.id, hash, sectionIndex],
+            )
+            .then((res) => res.rows.map((r) => r.text))
+            .catch(() => [] as string[]),
+          client
+            .query<{ text: string }>(
+              `SELECT text FROM lecta_user_highlights
+               WHERE user_id = $1 AND book_hash = $2 AND section_index = $3 AND deleted = false`,
+              [user.id, hash, sectionIndex],
+            )
+            .then((res) => res.rows.map((r) => r.text))
+            .catch(() => [] as string[]),
+          client
+            .query<{
+              form: string;
+              lemma?: string | null;
+              pos?: string | null;
+              meaning?: string | null;
+            }>(
+              `SELECT LOWER(form) AS form, lemma, pos, meaning FROM lecta_user_words
+               WHERE user_id = $1 AND language = $2 AND deleted = false`,
+              [user.id, bookLang],
+            )
+            .then((res) => res.rows)
+            .catch(
+              () =>
+                [] as {
+                  form: string;
+                  lemma?: string | null;
+                  pos?: string | null;
+                  meaning?: string | null;
+                }[],
+            ),
+        ]);
+        return {
+          highlights: [...new Set([...annRows, ...legacyRows])],
+          savedWords: savedRows,
+        };
       })
-    : [];
-  const highlightedHtml = applyHighlights(chapter.contentHtml, highlightRows ?? []);
+    : null;
+  timer.mark("db");
+  const highlightRows = readerDbData?.highlights ?? [];
+  const highlightedHtml = applyHighlights(chapter.contentHtml, highlightRows);
 
   // Paginación del capítulo en pantallas discretas (Zero-Scroll en modo paged)
   const viewport = parseKindleViewportCookie(getCookie(c, "lecta_k_vp"));
   const pages = paginateChapter(highlightedHtml, {
     size,
     margin,
+    lineHeight: prefs.lineHeight,
+    fontFamily: fontFamily as import("./epub-reader").KindleFontFamily,
     layout,
     mode,
     viewport: viewport ?? undefined,
@@ -2063,23 +2208,12 @@ kindleRoutes.get("/read/:hash", async (c) => {
     }
   }
 
-  const isPrimed = c.req.query("primed") === "1";
   // Llegada desde una nota o referencia interna (rewriteInternalLinks): es una
   // consulta de paso, no un avance de lectura.
   const fromLink = c.req.query("from") === "link";
-  const isPrimingOff = cookieHeader.includes("lecta_k_priming_off=1");
-  const isBookMuted = cookieHeader.includes(`lecta_k_mute_${encodeURIComponent(hash)}=1`);
 
-  // Antesala de pre-lectura adaptativa (UNA sola, K6): automática al inicio
-  // del capítulo, o manual vía ?prep=1 — en ese caso siempre se muestra.
-  const wantsPriming =
-    isPrep ||
-    (pageIndex === 0 &&
-      requestedPage !== "last" &&
-      !isPrimed &&
-      !fromLink &&
-      !isPrimingOff &&
-      !isBookMuted);
+  // Antesala de pre-lectura adaptativa opcional bajo demanda (?priming=1, o alias ?prep=1):
+  // nunca intercepta pageIndex === 0 de forma automática.
   if (wantsPriming && !lookupWord && !savedWord && !markedKnown) {
     const cleanText = stripHtml(chapter.contentHtml);
 
@@ -2193,7 +2327,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
         savedNotice = `Palabra «${markedKnown}» marcada como conocida.`;
       }
 
-      const readUrl = `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&page=0&primed=1${renderQuerySuffix}`;
+      const readUrl = `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&page=${pageIndex}&primed=1${renderQuerySuffix}`;
       return html(
         renderKindleChapterPrimingView({
           user,
@@ -2220,23 +2354,31 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
   const rawPageHtml = pages[pageIndex] || "<p>Sin contenido.</p>";
 
-  // Palabras del Cuaderno del usuario en este idioma (para el subrayado)
-  const savedWordsRows = (await withClient(c.env, (client) =>
-    client
-      .query<{ form: string }>(
-        `SELECT LOWER(form) AS form FROM lecta_user_words
-         WHERE user_id = $1 AND language = $2 AND deleted = false`,
-        [user.id, bookLang],
-      )
-      .then((res) => res.rows)
-      .catch(() => []),
-  )) ?? [];
-  timer.mark("db");
+  // Palabras del Cuaderno del usuario en este idioma (ya cargadas en readerDbData)
+  const savedWordsRows = readerDbData?.savedWords ?? [];
 
   const savedWordsSet = new Set<string>();
+  const savedWordsByForm = new Map<
+    string,
+    { lemma: string; pos: string | null; gloss: string }
+  >();
   if (Array.isArray(savedWordsRows)) {
     for (const row of savedWordsRows) {
-      if (row.form) savedWordsSet.add(row.form);
+      if (!row.form) continue;
+      const formKey = row.form.toLowerCase();
+      savedWordsSet.add(formKey);
+      const meaning = typeof row.meaning === "string" ? row.meaning.trim() : "";
+      if (meaning) {
+        const entry = {
+          lemma: (row.lemma || formKey).toLowerCase(),
+          pos: row.pos ?? null,
+          gloss: meaning,
+        };
+        savedWordsByForm.set(formKey, entry);
+        if (entry.lemma && !savedWordsByForm.has(entry.lemma)) {
+          savedWordsByForm.set(entry.lemma, entry);
+        }
+      }
     }
   }
 
@@ -2252,9 +2394,9 @@ kindleRoutes.get("/read/:hash", async (c) => {
     { anchors: mode === "anchors" },
   );
 
-  // Tarjetas de diccionario embebidas (sin recarga): una por palabra de la
-  // página actual que tenga entrada en el glosario del capítulo. Ocultas por
-  // defecto; se muestran con :target vía JS (location.hash) o fallback ?lookup=.
+  // Tarjetas de diccionario embebidas (sin recarga): palabras guardadas del usuario
+  // y palabras raras/frontera del glosario del capítulo presentes en la página actual.
+  // Ocultas por defecto; se muestran con :target vía JS (location.hash) o fallback ?lookup=.
   const chapterGlossary =
     ((loaded.chapter as { glossary?: Record<string, { lemma: string; pos: string | null; gloss: string; ipa?: string | null }> })?.glossary) || {};
   const cleanPageUrlForDict = `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&page=${pageIndex}${renderQuerySuffix}`;
@@ -2264,13 +2406,24 @@ kindleRoutes.get("/read/:hash", async (c) => {
   for (const w of extractPageWords(rawPageHtml, bookLang)) {
     const key = w.toLowerCase();
     if (seenDictWords.has(key)) continue;
-    const g = chapterGlossary[key];
+    const saved = savedWordsByForm.get(key);
+    const glossEntry = chapterGlossary[key];
+    const g = saved
+      ? {
+          lemma: saved.lemma || glossEntry?.lemma || key,
+          pos: saved.pos ?? glossEntry?.pos ?? null,
+          gloss: saved.gloss,
+          ipa: glossEntry?.ipa ?? null,
+        }
+      : glossEntry;
     if (!g) continue;
     seenDictWords.add(key);
+    const isSavedInNotebook = savedWordsSet.has(key);
     // Misma oración episódica que el fallback ?lookup= (alimenta el cloze).
     const dictContextSentence = extractCompactContextSentence(pageTextForDict, key) || "";
-    const saveForm =
-      user && g.gloss
+    const saveForm = isSavedInNotebook
+      ? `<div class="inline-lookup-pos" style="margin-top:6px;">En tu Cuaderno</div>`
+      : user && g.gloss
         ? `
       <form method="POST" action="/k/vocab/add" style="margin-top:6px;" data-dict-save="1">
         <input type="hidden" name="form" value="${escapeHtml(key)}" />
@@ -2325,13 +2478,14 @@ kindleRoutes.get("/read/:hash", async (c) => {
   // Guardar la posición de lectura actualizada y registrar actividad en la base de datos
   const pageRatio = totalPages > 1 ? pageIndex / (totalPages - 1) : 0;
   const progress = chapter.totalSections > 1
-    ? Math.min(1, Math.max(0, (chapter.sectionIndex + pageRatio) / (chapter.totalSections - 1)))
+    ? Math.min(1, Math.max(0, (chapter.sectionIndex + pageRatio) / chapter.totalSections))
     : pageRatio;
 
   const now = Date.now();
   const pageAnchor =
     stripHtml(rawPageHtml).replace(/\s+/g, " ").trim().slice(0, 80) || null;
-  const savePositionPromise = fromLink ? null : withClient(c.env, async (client) => {
+  const isAuxPageAction = Boolean(lookupWord || savedWord || markedKnown);
+  const savePositionPromise = fromLink || isAuxPageAction ? null : withClient(c.env, async (client) => {
     await client.query(
       `INSERT INTO lecta_user_positions
          (user_id, book_hash, section_index, scroll_top, ratio, progress, anchor, anchor_offset, updated_at, synced_at)
@@ -2375,6 +2529,12 @@ kindleRoutes.get("/read/:hash", async (c) => {
     savedNotice = `Palabra «${markedKnown}» marcada como conocida.`;
   }
 
+  const chapterKeyLemmas = new Set<string>();
+  for (const entry of Object.values(chapterGlossary)) {
+    if (entry.lemma) chapterKeyLemmas.add(entry.lemma);
+  }
+  const chapterKeyWordCount = chapterKeyLemmas.size;
+
   return html(
     renderReaderView({
       user,
@@ -2397,9 +2557,14 @@ kindleRoutes.get("/read/:hash", async (c) => {
       fontFamily,
       lineHeight: prefs.lineHeight,
       align: prefs.align,
-      primingOff: isPrimingOff || isBookMuted,
+      primingUrl:
+        chapterKeyWordCount > 0
+          ? `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&page=${pageIndex}&priming=1${renderQuerySuffix}`
+          : null,
+      primingCount: chapterKeyWordCount > 0 ? Math.min(5, chapterKeyWordCount) : null,
       layout,
       inverted,
+      externalCssUrl: KINDLE_CSS_PATH,
       tocUrl:
         (chapter.toc?.length ?? 0) > 0
           ? `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&toc=1${renderQuerySuffix}`
@@ -2412,7 +2577,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
 // 5. Servidor de recursos e imágenes del EPUB
 kindleRoutes.get("/read/:hash/resource", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.text("No autorizado", 401);
   }
@@ -2484,14 +2649,14 @@ kindleRoutes.get("/read/:hash/resource", async (c) => {
 
 // 6. Diccionario y consulta de definiciones
 kindleRoutes.get("/lookup", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   const user = session?.user
     ? { id: session.user.id, email: session.user.email, name: session.user.name }
     : null;
 
   const query = c.req.query("q")?.trim() || "";
   const saved = c.req.query("saved") === "1";
-  const returnTo = c.req.query("returnTo") || "/k";
+  const returnTo = safeKindleReturn(c.req.query("returnTo"), "/k");
   const bookHash = c.req.query("bookHash") || "";
 
   const lookupLang = normalizeKindleLanguage(
@@ -2524,7 +2689,7 @@ kindleRoutes.get("/lookup", async (c) => {
 
 // 7. Guardar palabra en el Cuaderno
 kindleRoutes.post("/vocab/add", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.redirect("/k/login");
   }
@@ -2593,7 +2758,7 @@ kindleRoutes.post("/vocab/add", async (c) => {
 
 // 7b. Guardar un resaltado de pasaje del lector
 kindleRoutes.post("/highlight/add", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.redirect("/k/login");
   }
@@ -2622,7 +2787,7 @@ kindleRoutes.post("/highlight/add", async (c) => {
 
 // 8. Marcar palabra como conocida o desconocida en la preparación
 kindleRoutes.post("/knowledge/mark", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.redirect("/k/login");
   }
@@ -2659,9 +2824,10 @@ kindleRoutes.post("/knowledge/mark", async (c) => {
 
 // 9. Práctica rápida de vocabulario E-ink
 kindleRoutes.get("/practice", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
-    return c.redirect(`/k/login?returnTo=${encodeURIComponent(c.req.url)}`);
+    const reqUrl = new URL(c.req.url);
+    return c.redirect(`/k/login?returnTo=${encodeURIComponent(reqUrl.pathname + reqUrl.search)}`);
   }
 
   const user = { id: session.user.id, email: session.user.email, name: session.user.name };
@@ -2825,7 +2991,7 @@ kindleRoutes.get("/practice", async (c) => {
 
 // 10. Responder pregunta de práctica
 kindleRoutes.post("/practice/answer", async (c) => {
-  const session = await getSession(c);
+  const session = await resolveKindleSession(c);
   if (!session?.user) {
     return c.redirect("/k/login");
   }

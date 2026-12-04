@@ -141,8 +141,9 @@ app.put("/api/kindle/prefs", requireLectaPlus, handleKindlePrefsApiPut);
 app.post("/api/kindle/link", handleKindleLinkAction);
 app.post("/kindle/priming/action", requireKindlePlan, handleKindlePrimingAction);
 app.get("/kindle/*", (context) => {
-  const p = context.req.path.replace(/^\/kindle/, "/k");
-  return context.redirect(p);
+  const url = new URL(context.req.url);
+  const p = url.pathname.replace(/^\/kindle/, "/k");
+  return context.redirect(`${p}${url.search}`);
 });
 app.post("/kindle/*", async (context) => {
   const url = new URL(context.req.url);

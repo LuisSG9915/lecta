@@ -637,5 +637,47 @@ describe("Account componente Tú y Login", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("no monta KindleAppearancePanel mientras userPlan es null (evita flash 402 en Free) y lo monta con Lecta+", async () => {
+    vi.mocked(authClient.useSession).mockReturnValue({
+      data: {
+        user: {
+          id: "u_123",
+          email: "lector@lecta.app",
+          name: "Lector",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          emailVerified: true,
+        },
+        session: {
+          id: "s_123",
+          userId: "u_123",
+          token: "tok",
+          expiresAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
+      isPending: false,
+    } as never);
+    const fetchMock = vi.fn(async (_url: string) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      mockUserPlan = null;
+      render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+      await flush();
+      expect(host.querySelector(".kindle-prefs-controls")).toBeNull();
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).includes("/api/kindle/prefs")),
+      ).toBe(false);
+
+      mockUserPlan = { plan: "lecta_plus", starterCoat: null, expiresAt: null };
+      render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+      await flush();
+      expect(host.querySelector(".kindle-prefs-controls")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 

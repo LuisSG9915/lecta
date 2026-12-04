@@ -922,7 +922,7 @@ export default function Account({
               <strong className="account-card-title">Tu Kindle y otros lectores de tinta</strong>
               <p className="account-card-desc">
                 En tu e-reader abre{" "}
-                <strong>{typeof window !== "undefined" ? window.location.host : "lecta.app"}/k</strong>{" "}
+                <strong>{typeof window !== "undefined" ? window.location.host : "lectal.app"}/k</strong>{" "}
                 en su navegador e inicia sesión para leer y sincronizar tu avance.
               </p>
             </div>
@@ -996,7 +996,9 @@ export default function Account({
                 Inicia sesión en tu cuenta para vincular tu e-reader y sincronizar el avance.
               </p>
             )}
-            <KindleAppearancePanel />
+            {session?.user && userPlan && hasLectaPlus(userPlan.plan) ? (
+              <KindleAppearancePanel />
+            ) : null}
           </section>
         ) : null}
       </div>

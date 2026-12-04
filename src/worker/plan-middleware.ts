@@ -72,6 +72,7 @@ export const requireSessionWithPlan = createMiddleware<{
 
 /** Rutas del portal que nunca consultan el plan (vinculación y sesión). */
 export const KINDLE_PLAN_EXEMPT_PATHS: readonly string[] = [
+  "/k/kindle.css",
   "/k/login",
   "/k/logout",
   "/k/kindle",

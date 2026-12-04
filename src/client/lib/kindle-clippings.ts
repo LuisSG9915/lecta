@@ -23,12 +23,33 @@ const kindOf = (meta: string): "highlight" | "note" | "bookmark" | null => {
   return null;
 };
 
+const parseIntClean = (raw: string): number => Number(raw.replace(/[,.]/g, ""));
+
 const locationRange = (meta: string): [number, number] | null => {
-  const match = /(?:location|loc\.|posici[oó]n|ubicaci[oó]n)\s+(\d+)(?:\s*-\s*(\d+))?/i.exec(meta);
+  const match =
+    /(?:location|loc\.|pos\.|posici[oó]n|ubicaci[oó]n)\s+(\d[\d,.]*)(?:\s*-\s*(\d[\d,.]*))?/i.exec(
+      meta,
+    );
   if (!match) return null;
-  const start = Number(match[1]);
-  return [start, match[2] ? Number(match[2]) : start];
+  const startDigits = match[1].replace(/[,.]/g, "");
+  const start = Number(startDigits);
+  if (!match[2]) return [start, start];
+  const endDigits = match[2].replace(/[,.]/g, "");
+  let end = Number(endDigits);
+  // Kindles viejos (3/4/5) abrevian rangos: "Loc. 1234-38" -> [1234, 1238]
+  if (end < start && endDigits.length < startDigits.length) {
+    end = Number(startDigits.slice(0, startDigits.length - endDigits.length) + endDigits);
+  }
+  return [start, Math.max(start, end)];
 };
+
+const pageNumber = (meta: string): number | null => {
+  const match = /(?:page|p[aá]gina|p[aá]g\.)\s+(\d[\d,.]*)/i.exec(meta);
+  return match ? parseIntClean(match[1]) : null;
+};
+
+const rangesOverlap = (a: [number, number], b: [number, number]): boolean =>
+  a[0] <= b[1] && b[0] <= a[1];
 
 const splitTitle = (line: string): { title: string; author?: string } => {
   const clean = line.replace(/^\uFEFF/, "").trim();
@@ -43,7 +64,7 @@ const splitTitle = (line: string): { title: string; author?: string } => {
  * entrada nueva cada vez que se edita un subrayado.
  */
 export function parseKindleClippings(raw: string): KindleClipping[] {
-  const clippings: (KindleClipping & { range: [number, number] | null })[] = [];
+  const clippings: (KindleClipping & { range: [number, number] | null; page: number | null })[] = [];
   const seen = new Set<string>();
   for (const chunk of raw.replace(/\r\n?/g, "\n").split(SEPARATOR)) {
     const lines = chunk.split("\n").map((line) => line.trim());
@@ -55,12 +76,19 @@ export function parseKindleClippings(raw: string): KindleClipping[] {
     const text = lines.slice(2).join(" ").replace(/\s+/g, " ").trim();
     if (!title || !text || kind === "bookmark" || kind === null) continue;
     const range = locationRange(meta);
+    const page = pageNumber(meta);
     if (kind === "note") {
       const at = range?.[0];
       for (let i = clippings.length - 1; i >= 0; i -= 1) {
         const target = clippings[i];
         if (target.title !== title) continue;
-        if (at === undefined || !target.range || (at >= target.range[0] && at <= target.range[1])) {
+        const matchesRange =
+          at !== undefined && target.range !== null && at >= target.range[0] && at <= target.range[1];
+        const matchesPage =
+          at === undefined && page !== null && target.page !== null && target.page === page;
+        const neitherLocated =
+          at === undefined && page === null && target.range === null && target.page === null;
+        if (matchesRange || matchesPage || neitherLocated) {
           target.note = target.note ? `${target.note} ${text}` : text;
           break;
         }
@@ -69,10 +97,30 @@ export function parseKindleClippings(raw: string): KindleClipping[] {
     }
     const key = `${title}\u0000${text}`;
     if (seen.has(key)) continue;
+
+    // Si es una edición de un subrayado previo en el mismo rango, reemplazarlo
+    if (range) {
+      let replaced = false;
+      for (let i = clippings.length - 1; i >= 0; i -= 1) {
+        const prev = clippings[i];
+        if (prev.title !== title || !prev.range || !rangesOverlap(prev.range, range)) continue;
+        if (text.includes(prev.text) || prev.text.includes(text)) {
+          seen.delete(`${title}\u0000${prev.text}`);
+          prev.text = text;
+          prev.range = range;
+          prev.location = range[0];
+          seen.add(key);
+          replaced = true;
+          break;
+        }
+      }
+      if (replaced) continue;
+    }
+
     seen.add(key);
-    clippings.push({ title, author, text, location: range?.[0], range });
+    clippings.push({ title, author, text, location: range?.[0], range, page });
   }
-  return clippings.map(({ range: _range, ...clip }) => clip);
+  return clippings.map(({ range: _range, page: _page, ...clip }) => clip);
 }
 
 // «El nombre del viento: Crónica del asesino de reyes (Spanish Edition)» y

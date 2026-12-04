@@ -2,7 +2,11 @@
 // Sin dependencias pesadas: lee el ZIP con DecompressionStream nativo
 // y extrae secciones limpias sin JavaScript para dispositivos de tinta electrónica.
 
-import { anchorSplitIndex } from "../../shared/kindle-prefs";
+import {
+  anchorSplitIndex,
+  type KindleFontFamily,
+  type KindleLineHeight,
+} from "../../shared/kindle-prefs";
 import { isStopword } from "../../shared/stopwords";
 import { isWordToken, normalizeWordForm } from "../../shared/word-form";
 
@@ -46,7 +50,13 @@ type ZipEntryInfo = {
 };
 
 export function resolveZipPath(baseDir: string, relativePath: string): string {
-  const cleanRel = relativePath.replace(/^\//, "");
+  let decodedRel = relativePath;
+  try {
+    decodedRel = decodeURIComponent(relativePath);
+  } catch {
+    /* conservar literal si trae '%' sin codificar */
+  }
+  const cleanRel = decodedRel.replace(/^\//, "");
   const parts = [
     ...(baseDir ? baseDir.split("/").filter(Boolean) : []),
     ...cleanRel.split("/"),
@@ -222,12 +232,15 @@ export async function readZipEntryBytes(
   const dataOffset = localOffset + 30 + fileNameLen + extraLen;
   if (dataOffset + entry.compressedSize > bytes.length) return null;
 
+  const MAX_UNCOMPRESSED_ENTRY_BYTES = 10 * 1024 * 1024; // 10 MB máx
+  if (entry.compressedSize > MAX_UNCOMPRESSED_ENTRY_BYTES) {
+    return null;
+  }
+
   const raw = bytes.subarray(dataOffset, dataOffset + entry.compressedSize);
   if (entry.compressionMethod === 0) {
     return raw;
   }
-  const MAX_UNCOMPRESSED_ENTRY_BYTES = 10 * 1024 * 1024; // 10 MB máx
-  if (entry.compressedSize > MAX_UNCOMPRESSED_ENTRY_BYTES) return null;
 
   if (entry.compressionMethod === 8) {
     try {
@@ -405,6 +418,191 @@ export async function parseEpub(bytes: Uint8Array): Promise<EpubParsed | null> {
   };
 }
 
+const FORBIDDEN_HTML_TAGS = new Set([
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "form",
+  "svg",
+  "math",
+  "meta",
+  "base",
+  "link",
+  "noscript",
+  "template",
+  "audio",
+  "video",
+  "textarea",
+  "xmp",
+  "marquee",
+  "details",
+]);
+
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "xlink:href",
+  "action",
+  "poster",
+  "background",
+]);
+
+function isUnsafeUri(rawValue: string): boolean {
+  const normalized = Array.from(decodeXmlEntities(rawValue))
+    .filter((char) => char.charCodeAt(0) > 0x20)
+    .join("")
+    .toLowerCase();
+  return /^(?:javascript|vbscript|data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,]))/i.test(
+    normalized,
+  );
+}
+
+function escapeAttrValue(value: string): string {
+  return value
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function sanitizeHtmlTags(html: string): string {
+  let out = "";
+  let i = 0;
+  const len = html.length;
+
+  while (i < len) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      out += html.slice(i);
+      break;
+    }
+    out += html.slice(i, lt);
+
+    // Comentarios HTML
+    if (html.startsWith("<!--", lt)) {
+      const endComment = html.indexOf("-->", lt + 4);
+      i = endComment === -1 ? len : endComment + 3;
+      continue;
+    }
+
+    // Etiqueta de cierre </tag>
+    if (html[lt + 1] === "/") {
+      const closeEnd = html.indexOf(">", lt + 2);
+      if (closeEnd === -1) {
+        out += "&lt;";
+        i = lt + 1;
+        continue;
+      }
+      const nameMatch = html.slice(lt + 2, closeEnd).match(/^\s*([a-z][a-z0-9:-]*)/i);
+      if (nameMatch) {
+        const tag = nameMatch[1].toLowerCase();
+        if (!FORBIDDEN_HTML_TAGS.has(tag)) {
+          out += `</${nameMatch[1]}>`;
+        }
+      }
+      i = closeEnd + 1;
+      continue;
+    }
+
+    // Etiqueta de apertura <tag ...>
+    const tagStartMatch = html.slice(lt + 1).match(/^([a-z][a-z0-9:-]*)/i);
+    if (!tagStartMatch) {
+      out += "<";
+      i = lt + 1;
+      continue;
+    }
+
+    const rawTagName = tagStartMatch[1];
+    const tagName = rawTagName.toLowerCase();
+    let cursor = lt + 1 + rawTagName.length;
+    let selfClosing = false;
+    const cleanedAttrs: string[] = [];
+
+    // Avanzar atributo a atributo respetando comillas
+    while (cursor < len) {
+      // Saltar espacios y barras separadoras (ej. <a/href=...>)
+      while (cursor < len && /[\s/]/.test(html[cursor])) {
+        if (html[cursor] === "/" && html[cursor + 1] === ">") {
+          selfClosing = true;
+          cursor += 1;
+          break;
+        }
+        cursor += 1;
+      }
+      if (cursor >= len || html[cursor] === ">") break;
+
+      // Leer nombre de atributo
+      const attrNameStart = cursor;
+      while (cursor < len && !/[\s=/>"']/.test(html[cursor])) {
+        cursor += 1;
+      }
+      const attrName = html.slice(attrNameStart, cursor);
+      if (!attrName) {
+        cursor += 1;
+        continue;
+      }
+
+      while (cursor < len && /\s/.test(html[cursor])) cursor += 1;
+
+      let hasValue = false;
+      let attrValue = "";
+      if (html[cursor] === "=") {
+        hasValue = true;
+        cursor += 1;
+        while (cursor < len && /\s/.test(html[cursor])) cursor += 1;
+        const quote = html[cursor];
+        if (quote === '"' || quote === "'") {
+          cursor += 1;
+          const valStart = cursor;
+          while (cursor < len && html[cursor] !== quote) cursor += 1;
+          attrValue = html.slice(valStart, cursor);
+          if (cursor < len && html[cursor] === quote) cursor += 1;
+        } else {
+          const valStart = cursor;
+          while (cursor < len && !/[\s>]/.test(html[cursor])) cursor += 1;
+          attrValue = html.slice(valStart, cursor);
+        }
+      }
+
+      const lowerAttr = attrName.toLowerCase();
+      if (
+        lowerAttr.startsWith("on") ||
+        lowerAttr === "style" ||
+        lowerAttr === "srcdoc" ||
+        lowerAttr === "formaction" ||
+        lowerAttr === "autofocus"
+      ) {
+        continue;
+      }
+
+      if (hasValue) {
+        const safeVal =
+          URL_ATTRS.has(lowerAttr) || /^\s*data:/i.test(attrValue)
+            ? isUnsafeUri(attrValue)
+              ? "#"
+              : attrValue
+            : attrValue;
+        cleanedAttrs.push(`${attrName}="${escapeAttrValue(safeVal)}"`);
+      } else {
+        cleanedAttrs.push(attrName);
+      }
+    }
+
+    if (cursor < len && html[cursor] === ">") {
+      cursor += 1;
+    }
+
+    if (!FORBIDDEN_HTML_TAGS.has(tagName)) {
+      const attrStr = cleanedAttrs.length > 0 ? " " + cleanedAttrs.join(" ") : "";
+      out += `<${rawTagName}${attrStr}${selfClosing ? " /" : ""}>`;
+    }
+    i = cursor;
+  }
+
+  return out;
+}
+
 export function sanitizeKindleHtml(rawHtml: string): string;
 export function sanitizeKindleHtml(
   rawHtml: string,
@@ -435,13 +633,25 @@ export function sanitizeKindleHtml(
   // 1. Quitar soft hyphens (\u00AD)
   content = content.replace(/\u00AD/g, "");
 
+  // 1b. Preservar portadas EPUB envueltas en <svg><image xlink:href="cover.jpg"/></svg>
+  content = content.replace(
+    /<svg\b[^>]*>([\s\S]*?)<\/svg\s*>/gi,
+    (_full, inner: string) => {
+      const imgMatch = inner.match(
+        /<image\b[^>]*\b(?:xlink:)?href=["']([^"']+\.(?:jpe?g|png|gif|webp))["'][^>]*\/?>/i,
+      );
+      return imgMatch ? `<img src="${escapeAttrValue(imgMatch[1])}" alt="" />` : "";
+    },
+  );
+
   // 2. Eliminar por completo etiquetas ejecutables o con contenido activo (iterativo contra anidamiento).
-  const dangerousTags = "script|style|iframe|object|embed|form|svg|math|meta|base|link|noscript|template|audio|video";
+  const dangerousTags =
+    "script|style|iframe|object|embed|form|svg|math|meta|base|link|noscript|template|audio|video|textarea|xmp|marquee";
   let prevSanitized = "";
   while (content !== prevSanitized) {
     prevSanitized = content;
     content = content.replace(
-      new RegExp("<(" + dangerousTags + ")\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>", "gi"),
+      new RegExp("<(" + dangerousTags + ")\\b[\\s\\S]*?<\\/\\1\\s*>", "gi"),
       "",
     );
     content = content.replace(
@@ -450,45 +660,8 @@ export function sanitizeKindleHtml(
     );
   }
 
-  // Whitelist estricta para data-URIs: solo imágenes rasterizadas seguras
-  content = content.replace(
-    /=\s*(?:(["'])\s*data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,])[^"']*\1|data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,])[^\s>]*)/gi,
-    '="#"'
-  );
-
-  // 3. Quitar atributos on* (incluso precedidos por '/' o comillas sin espacio) y neutralizar URL peligrosas.
-  content = content.replace(
-    /<([a-z][a-z0-9:-]*)([^>]*)>/gi,
-    (_tag, name: string, attrs: string) => {
-      const cleaned = attrs
-        .replace(/(?:^|[\s/"'])on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-        // Neutraliza cualquier URI data: excepto imágenes rasterizadas seguras: data:image/(jpeg|png|gif|webp|avif)
-        .replace(
-          /=\s*(?:(["'])\s*data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,])[^"']*\1|data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,])[^\s>]*)/gi,
-          '="#"'
-        )
-        .replace(
-          /\s+(href|src|xlink:href|action|formaction|poster|background|srcdoc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-          (
-            full,
-            attr: string,
-            doubleQuoted?: string,
-            singleQuoted?: string,
-            unquoted?: string,
-          ) => {
-            const raw = doubleQuoted ?? singleQuoted ?? unquoted ?? "";
-            const normalized = Array.from(decodeXmlEntities(raw))
-              .filter((char) => char.charCodeAt(0) > 0x20)
-              .join("")
-              .toLowerCase();
-            return /^(?:javascript|vbscript|data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,]))/i.test(normalized)
-              ? " " + attr + '="#"'
-              : full;
-          },
-        );
-      return "<" + name + cleaned + ">";
-    },
-  );
+  // 3. Sanitizar todas las etiquetas con un escáner que respeta comillas (evita bypass con '>' dentro de atributos).
+  content = sanitizeHtmlTags(content);
 
 
   // 5. Reescribir rutas de imágenes relativas para servirlas vía el Worker
@@ -616,8 +789,169 @@ export async function getEpubResource(
   return { data, mimeType };
 }
 
+const HTML_NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  aacute: "á",
+  eacute: "é",
+  iacute: "í",
+  oacute: "ó",
+  uacute: "ú",
+  uuml: "ü",
+  ntilde: "ñ",
+  Aacute: "Á",
+  Eacute: "É",
+  Iacute: "Í",
+  Oacute: "Ó",
+  Uacute: "Ú",
+  Uuml: "Ü",
+  Ntilde: "Ñ",
+  iexcl: "¡",
+  iquest: "¿",
+  laquo: "«",
+  raquo: "»",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  ccedil: "ç",
+  Ccedil: "Ç",
+  agrave: "à",
+  egrave: "è",
+  igrave: "ì",
+  ograve: "ò",
+  ugrave: "ù",
+  acirc: "â",
+  ecirc: "ê",
+  icirc: "î",
+  ocirc: "ô",
+  ucirc: "û",
+};
+
+function decodeHtmlEntitiesForText(str: string): string {
+  return str.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z][a-z0-9]+));/gi, (_m, dec, hex, named) => {
+    if (dec) {
+      const code = parseInt(dec, 10);
+      if (code === 160) return " ";
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : " ";
+    }
+    if (hex) {
+      const code = parseInt(hex, 16);
+      if (code === 160) return " ";
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : " ";
+    }
+    if (named && Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, named)) {
+      return HTML_NAMED_ENTITIES[named];
+    }
+    return " ";
+  });
+}
+
 export function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, "").replace(/&[a-z0-9#]+;/gi, " ").trim();
+  return decodeHtmlEntitiesForText(html.replace(/<[^>]+>/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const BLOCK_TAGS = new Set([
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+  "ul",
+  "ol",
+  "table",
+  "figure",
+  "div",
+]);
+
+function extractBalancedBlocks(html: string): string[] {
+  const blocks: string[] = [];
+  const tagRe = /<(\/?)(p|h[1-6]|blockquote|ul|ol|table|figure|div|img|hr)\b[^>]*\/?>/gi;
+  let cursor = 0;
+  const len = html.length;
+
+  const pushIntervening = (from: number, to: number) => {
+    const seg = html.slice(from, to).trim();
+    if (seg && stripHtml(seg).length > 0) {
+      blocks.push(`<p>${seg}</p>`);
+    }
+  };
+
+  while (cursor < len) {
+    tagRe.lastIndex = cursor;
+    const m = tagRe.exec(html);
+    if (!m) {
+      pushIntervening(cursor, len);
+      break;
+    }
+
+    const isClose = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    if (isClose) {
+      // Etiqueta de cierre huérfana: avanzar
+      cursor = m.index + m[0].length;
+      continue;
+    }
+
+    pushIntervening(cursor, m.index);
+
+    if (tag === "img" || tag === "hr" || m[0].endsWith("/>")) {
+      blocks.push(m[0].trim());
+      cursor = m.index + m[0].length;
+      continue;
+    }
+
+    if (!BLOCK_TAGS.has(tag)) {
+      cursor = m.index + m[0].length;
+      continue;
+    }
+
+    // Buscar el cierre emparejado respetando anidamiento del mismo tag
+    const pairRe = new RegExp(`<(\\/?)${tag}\\b[^>]*>`, "gi");
+    pairRe.lastIndex = m.index + m[0].length;
+    let depth = 1;
+    let endPos = -1;
+    let pm: RegExpExecArray | null;
+    while ((pm = pairRe.exec(html)) !== null) {
+      if (pm[1] === "/") {
+        depth -= 1;
+        if (depth === 0) {
+          endPos = pm.index + pm[0].length;
+          break;
+        }
+      } else if (!pm[0].endsWith("/>")) {
+        depth += 1;
+      }
+    }
+
+    if (endPos === -1) {
+      // Sin cierre: consumir hasta el final
+      const rest = html.slice(m.index).trim();
+      if (rest) blocks.push(rest);
+      break;
+    }
+
+    blocks.push(html.slice(m.index, endPos).trim());
+    cursor = endPos;
+  }
+
+  return blocks;
 }
 
 export function splitHtmlIntoBlocks(html: string): string[] {
@@ -625,13 +959,14 @@ export function splitHtmlIntoBlocks(html: string): string[] {
 
   // Desenvolver recursivamente contenedores (div, section, article) que encierran bloques hijos
   let prev = "";
-  const containerRegex = /<(?:div|section|article|header|footer|main)\b[^>]*>([\s\S]*?)<\/(?:div|section|article|header|footer|main)>/gi;
+  const containerRegex =
+    /<(div|section|article|header|footer|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
   const childBlockRegex = /<(?:p|h[1-6]|blockquote|ul|ol|table|figure|div|section)\b/i;
 
   let iterations = 0;
   while (clean !== prev && iterations < 5) {
     prev = clean;
-    clean = clean.replace(containerRegex, (full, inner) => {
+    clean = clean.replace(containerRegex, (full, _tag, inner: string) => {
       if (childBlockRegex.test(inner)) {
         return inner.trim();
       }
@@ -640,31 +975,7 @@ export function splitHtmlIntoBlocks(html: string): string[] {
     iterations++;
   }
 
-  // Extraer bloques independientes
-  const blockRegex = /<(?:p|h[1-6]|blockquote|ul|ol|table|figure|div)\b[\s\S]*?<\/(?:p|h[1-6]|blockquote|ul|ol|table|figure|div)>|<(?:img|hr)\b[^>]*\/?>/gi;
-  const blocks: string[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = blockRegex.exec(clean)) !== null) {
-    const intervening = clean.slice(lastIndex, match.index).trim();
-    if (intervening) {
-      const stripped = stripHtml(intervening);
-      if (stripped.length > 0) {
-        blocks.push(`<p>${intervening}</p>`);
-      }
-    }
-    blocks.push(match[0].trim());
-    lastIndex = match.index + match[0].length;
-  }
-
-  const trailing = clean.slice(lastIndex).trim();
-  if (trailing) {
-    const stripped = stripHtml(trailing);
-    if (stripped.length > 0) {
-      blocks.push(`<p>${trailing}</p>`);
-    }
-  }
+  const blocks = extractBalancedBlocks(clean);
 
   if (blocks.length === 0 && clean.length > 0) {
     blocks.push(`<p>${clean}</p>`);
@@ -937,10 +1248,13 @@ export function splitLongParagraph(blockHtml: string, maxChars = 650): string[] 
 
 export type KindleFontSize = "sm" | "md" | "lg" | "xl" | "xxl";
 export type KindleMargin = "sm" | "md" | "lg";
+export type { KindleLineHeight, KindleFontFamily };
 
 export interface PaginateOptions {
   size?: KindleFontSize;
   margin?: KindleMargin;
+  lineHeight?: KindleLineHeight;
+  fontFamily?: KindleFontFamily;
   maxCharsPerPage?: number;
   layout?: "paged" | "scroll";
   mode?: "clean" | "paragraphs" | "lexicon" | "anchors";
@@ -949,15 +1263,15 @@ export interface PaginateOptions {
 
 /** Viewport contra el que se afinaron KINDLE_PAGE_BUDGETS (Paperwhite ~600×800).
  * El dispositivo reporta el suyo vía cookie lecta_k_vp y el servidor escala
- * los presupuestos con la razón geométrica de áreas, acotada. */
+ * los presupuestos con la razón lineal de áreas efectivas, acotada. */
 export const KINDLE_REFERENCE_VIEWPORT = { w: 600, h: 800 } as const;
 
 export function kindleViewportScale(w: number, h: number): number {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 1;
-  const s = Math.sqrt(
-    (w / KINDLE_REFERENCE_VIEWPORT.w) * (h / KINDLE_REFERENCE_VIEWPORT.h),
-  );
-  return Math.min(1.6, Math.max(0.7, s));
+  const effectiveW = Math.min(w, 720);
+  const area =
+    (effectiveW / KINDLE_REFERENCE_VIEWPORT.w) * (h / KINDLE_REFERENCE_VIEWPORT.h);
+  return Math.min(1.6, Math.max(0.7, area));
 }
 
 /** Escala solo por el ancho (caracteres por línea). */
@@ -988,6 +1302,19 @@ export const KINDLE_MARGIN_MULTIPLIERS: Record<KindleMargin, number> = {
   lg: 0.90,
 };
 
+export const KINDLE_LINE_HEIGHT_MULTIPLIERS: Record<KindleLineHeight, number> = {
+  compact: 1.08,
+  normal: 1.0,
+  loose: 0.88,
+};
+
+export const KINDLE_FONT_MULTIPLIERS: Record<KindleFontFamily, number> = {
+  literata: 1.0,
+  "source-serif": 1.0,
+  atkinson: 0.94,
+  opendyslexic: 0.82,
+};
+
 export const KINDLE_SCROLL_BUDGET = 1200;
 
 const KINDLE_CHARS_PER_LINE: Record<KindleFontSize, number> = {
@@ -1003,12 +1330,38 @@ function countBlockClosures(html: string): number {
   return matches ? matches.length : 0;
 }
 
+/** Descompone bloques compuestos grandes (blockquote con varios <p>, ul/ol con varios <li>)
+ * para evitar que overflow:hidden recorte texto irrecuperable en modo paged. */
+function splitOversizedCompositeBlock(blockHtml: string, limit: number): string[] {
+  if (stripHtml(blockHtml).length <= limit) return [blockHtml];
+
+  const bqMatch = blockHtml.match(/^<blockquote\b([^>]*)>([\s\S]*)<\/blockquote\s*>$/i);
+  if (bqMatch && /<p\b/i.test(bqMatch[2])) {
+    const innerBlocks = splitHtmlIntoBlocks(bqMatch[2]);
+    if (innerBlocks.length > 1) {
+      return innerBlocks.map((b) => `<blockquote${bqMatch[1]}>${b}</blockquote>`);
+    }
+  }
+
+  const listMatch = blockHtml.match(/^<(ul|ol)\b([^>]*)>([\s\S]*)<\/\1\s*>$/i);
+  if (listMatch) {
+    const items = listMatch[3].match(/<li\b[\s\S]*?<\/li\s*>/gi);
+    if (items && items.length > 1) {
+      return items.map((li) => `<${listMatch[1]}${listMatch[2]}>${li}</${listMatch[1]}>`);
+    }
+  }
+
+  return [blockHtml];
+}
+
 export function paginateChapter(
   contentHtml: string,
   options?: number | PaginateOptions,
 ): string[] {
   let size: KindleFontSize = "md";
   let margin: KindleMargin = "md";
+  let lineHeight: KindleLineHeight = "normal";
+  let fontFamily: KindleFontFamily = "literata";
   let maxCharsPerPage: number | undefined;
   let isScroll = false;
   let mode: "clean" | "paragraphs" | "lexicon" | "anchors" = "clean";
@@ -1019,6 +1372,8 @@ export function paginateChapter(
   } else if (options && typeof options === "object") {
     size = options.size || "md";
     margin = options.margin || "md";
+    if (options.lineHeight) lineHeight = options.lineHeight;
+    if (options.fontFamily) fontFamily = options.fontFamily;
     maxCharsPerPage = options.maxCharsPerPage;
     isScroll = options.layout === "scroll";
     if (options.mode) {
@@ -1028,8 +1383,13 @@ export function paginateChapter(
   }
 
   const marginMult = KINDLE_MARGIN_MULTIPLIERS[margin] ?? 1.0;
+  const lhMult = KINDLE_LINE_HEIGHT_MULTIPLIERS[lineHeight] ?? 1.0;
+  const fontMult = KINDLE_FONT_MULTIPLIERS[fontFamily] ?? 1.0;
   const multiplier =
-    marginMult * (viewport ? kindleViewportScale(viewport.w, viewport.h) : 1);
+    marginMult *
+    lhMult *
+    fontMult *
+    (viewport ? kindleViewportScale(viewport.w, viewport.h) : 1);
   const baseBudgets = KINDLE_PAGE_BUDGETS[size] ?? KINDLE_PAGE_BUDGETS.md;
 
   const effectiveStandardBudget = Math.round(baseBudgets.standard * multiplier);
@@ -1053,7 +1413,8 @@ export function paginateChapter(
   const charsPerLine = Math.round(
     (KINDLE_CHARS_PER_LINE[size] ?? 52) *
       marginMult *
-      (viewport ? kindleWidthScale(viewport.w) : 1),
+      fontMult *
+      (viewport ? kindleWidthScale(Math.min(viewport.w, 720)) : 1),
   );
   const minLineFloorPerBlock =
     mode === "paragraphs"
@@ -1068,7 +1429,10 @@ export function paginateChapter(
   const expandedBlocks: string[] = [];
   for (let i = 0; i < rawBlocks.length; i++) {
     const splitLimit = i === 0 ? pageZeroBudget : standardBudget;
-    expandedBlocks.push(...splitLongParagraph(rawBlocks[i], splitLimit));
+    const pieces = splitOversizedCompositeBlock(rawBlocks[i], splitLimit);
+    for (const piece of pieces) {
+      expandedBlocks.push(...splitLongParagraph(piece, splitLimit));
+    }
   }
 
   const pages: string[] = [];

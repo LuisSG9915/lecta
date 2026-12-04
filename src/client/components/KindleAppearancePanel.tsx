@@ -100,10 +100,15 @@ export function KindleAppearancePanel() {
   // null = no se pudo leer, el botón queda activo.
   const [savedPrefs, setSavedPrefs] = useState<KindlePrefs | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
     let alive = true;
     accountFetch("/api/kindle/prefs")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data: { prefs?: unknown } | null) => {
         if (alive && data?.prefs) {
           const loadedPrefs = normalizeKindlePrefs(data.prefs);
@@ -111,7 +116,12 @@ export function KindleAppearancePanel() {
           setSavedPrefs(loadedPrefs);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (alive) {
+          setLoadFailed(true);
+          setError("No pudimos cargar tus ajustes actuales del Kindle. Recarga antes de guardar.");
+        }
+      })
       .finally(() => {
         if (alive) setLoaded(true);
       });
@@ -361,18 +371,18 @@ export function KindleAppearancePanel() {
         type="button"
         className="btn btn--primary"
         onClick={save}
-        disabled={saving || unchanged}
+        disabled={saving || unchanged || loadFailed}
         style={{ minHeight: "48px" }}
       >
         {saving ? "Guardando…" : "Guardar en mi Kindle"}
       </button>
       {saved ? (
-        <p className="meta" style={{ color: "var(--success)", fontWeight: 500 }}>
+        <p className="meta" role="status" style={{ color: "var(--success)", fontWeight: 500 }}>
           Ajustes guardados. Tu Kindle los usará al abrir cualquier página.
         </p>
       ) : null}
       {error ? (
-        <p className="meta" style={{ color: "var(--danger)" }}>
+        <p className="meta" role="alert" style={{ color: "var(--danger)" }}>
           {error}
         </p>
       ) : null}

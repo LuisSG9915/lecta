@@ -8,6 +8,7 @@ import { app } from "../app";
 import {
   correctKeyFor,
   KINDLE_DUE_SQL,
+  KINDLE_GLOSS_MAX_ENTRIES,
   memoryCodeStore,
   parseKindleViewportCookie,
   resolveKindleInverted,
@@ -226,13 +227,14 @@ describe("Kindle Routes (/k and /kindle)", () => {
       // 2. Vincular desde móvil
       getSessionMock.mockResolvedValueOnce({
         user: { id: "user-1", email: "lector@example.com" },
+        session: { token: "mock-session-tok-123" },
       });
       const linkRes = await app.request(
         "/api/kindle/link",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code, userSessionToken: "mock-session-tok-123" }),
+          body: JSON.stringify({ code }),
         },
         env,
       );
@@ -257,13 +259,14 @@ describe("Kindle Routes (/k and /kindle)", () => {
 
       getSessionMock.mockResolvedValueOnce({
         user: { id: "user-https", email: "https@example.com" },
+        session: { token: "signed-token" },
       });
       const linkRes = await app.request(
         "https://lecta.test/api/kindle/link",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code, userSessionToken: "signed-token" }),
+          body: JSON.stringify({ code }),
         },
         env,
       );
@@ -303,13 +306,14 @@ describe("Kindle Routes (/k and /kindle)", () => {
 
       getSessionMock.mockResolvedValueOnce({
         user: { id: "user-once", email: "once@example.com" },
+        session: { token: "once-token" },
       });
       const linkRes = await app.request(
         "/api/kindle/link",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code, userSessionToken: "once-token" }),
+          body: JSON.stringify({ code }),
         },
         memEnv,
       );
@@ -370,13 +374,14 @@ describe("Kindle Routes (/k and /kindle)", () => {
       // 2. Vincular desde el celular: UPDATE … SET status = 'linked'.
       getSessionMock.mockResolvedValueOnce({
         user: { id: "pg-user", email: "pg@example.com" },
+        session: { token: "pg-session-token" },
       });
       const linkRes = await app.request(
         "/api/kindle/link",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code, userSessionToken: "pg-session-token" }),
+          body: JSON.stringify({ code }),
         },
         env,
       );
@@ -419,13 +424,14 @@ describe("Kindle Routes (/k and /kindle)", () => {
       // 3. Vincular desde móvil
       getSessionMock.mockResolvedValueOnce({
         user: { id: "user-lector", email: "lector@example.com" },
+        session: { token: "token-lector-abc" },
       });
       const linkRes = await app.request(
         "/api/kindle/link",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code, userSessionToken: "token-lector-abc" }),
+          body: JSON.stringify({ code }),
         },
         env,
       );
@@ -655,21 +661,65 @@ describe("Kindle Routes (/k and /kindle)", () => {
     });
   });
 
-  describe("GET /k/logout", () => {
-    it("elimina la cookie de sesión y redirige a /k", async () => {
+  describe("POST /k/logout", () => {
+    it("elimina ambas cookies de sesión (HTTP y __Secure- HTTPS), inyecta origin y redirige a /k", async () => {
       authHandlerMock.mockResolvedValue(new Response("{}", { status: 200 }));
-      const res = await app.request("/k/logout", {}, env);
-      expect(res.status).toBe(302);
+      const res = await app.request("/k/logout", { method: "POST" }, env);
+      expect(res.status).toBe(303);
       expect(res.headers.get("Location")).toBe("/k");
-      expect(res.headers.get("set-cookie")).toContain("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+      const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get("set-cookie") || ""];
+      const joined = setCookies.join("\n");
+      expect(joined).toContain("better-auth.session_token=;");
+      expect(joined).toContain("__Secure-better-auth.session_token=;");
+      expect(joined).toContain("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+      const forwardedReq = authHandlerMock.mock.calls[0]?.[0] as Request;
+      expect(forwardedReq.headers.get("origin")).toBeTruthy();
+    });
+
+    it("rechaza con 403 un POST cross-site sin llamar a Better Auth", async () => {
+      const res = await app.request(
+        "/k/logout",
+        {
+          method: "POST",
+          headers: { Origin: "https://evil.example" },
+        },
+        env,
+      );
+      expect(res.status).toBe(403);
+      expect(authHandlerMock).not.toHaveBeenCalled();
+    });
+
+    it("no cierra sesión vía GET (evita Logout CSRF)", async () => {
+      const res = await app.request("/k/logout", {}, env);
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe("GET /k/lookup seguridad de returnTo", () => {
+    it("sanea returnTo malicioso (javascript: y URL externa) hacia /k", async () => {
+      const resJs = await app.request("/k/lookup?q=mar&returnTo=javascript:alert(1)", {}, env);
+      expect(resJs.status).toBe(200);
+      const htmlJs = await resJs.text();
+      expect(htmlJs).not.toContain("javascript:alert(1)");
+      expect(htmlJs).toContain('href="/k"');
+
+      const resExt = await app.request("/k/lookup?q=mar&returnTo=https://evil.example/phish", {}, env);
+      expect(resExt.status).toBe(200);
+      const htmlExt = await resExt.text();
+      expect(htmlExt).not.toContain("https://evil.example");
+      expect(htmlExt).toContain('href="/k"');
     });
   });
 
   describe("GET /k/read/:hash", () => {
-    it("redirige al login si no hay sesión iniciada", async () => {
-      const res = await app.request("/k/read/abababababababababababababababababababababababababababababababab", {}, env);
+    it("redirige al login con returnTo relativo (preserva destino tras re-login)", async () => {
+      const hash = "abababababababababababababababababababababababababababababababab";
+      const res = await app.request(`/k/read/${hash}?section=2&page=4`, {}, env);
       expect(res.status).toBe(302);
-      expect(res.headers.get("Location")).toContain("/k/login");
+      const loc = res.headers.get("Location") || "";
+      expect(loc).toContain("/k/login?returnTo=");
+      const returnToParam = new URL(loc, "https://lectal.app").searchParams.get("returnTo");
+      expect(returnToParam).toBe(`/k/read/${hash}?section=2&page=4`);
     });
 
     it("sin parámetro section, consulta la última posición y redirige a la sección", async () => {
@@ -1006,6 +1056,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
     expect(res.status).toBe(200);
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("font-src 'self'");
     expect(csp).toContain("script-src 'unsafe-inline'");
     expect(csp).toContain("form-action 'self'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
@@ -1596,7 +1647,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(html).not.toContain("Comenzar a leer capítulo 1 →");
     });
 
-    it("GET /k/read en página 0 muestra la antesala de pre-lectura cuando hay palabras candidatas en el catálogo", async () => {
+    it("GET /k/read en página 0 abre directo el capítulo sin interceptar y expone Antes de leer (N) en el menú; ?priming=1 abre la antesala", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },
       });
@@ -1629,13 +1680,40 @@ describe("Kindle Routes (/k and /kindle)", () => {
         return Promise.resolve({ rows: [] });
       });
 
-      const res = await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0", {}, env);
-      expect(res.status).toBe(200);
-      const html = await res.text();
+      // Sin ?priming=1, pageIndex === 0 abre directo el lector (no bloquea la lectura)
+      const directRes = await app.request(
+        "/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0",
+        {},
+        env,
+      );
+      expect(directRes.status).toBe(200);
+      const directHtml = await directRes.text();
+      expect(directHtml).not.toContain("Antes de leer · Capítulo uno");
+      expect(directHtml).not.toContain("Comenzar a leer capítulo →");
+      expect(directHtml).toContain("Capítulo uno");
+      expect(directHtml).toContain(">estrecha<");
+      // Enlace discreto dentro del menú del lector con ?priming=1 y conteo de palabras clave
+      const menuMatch = directHtml.match(/id="readerMenuContent"[\s\S]*?<\/header>/);
+      expect(menuMatch).not.toBeNull();
+      expect(menuMatch![0]).toContain("Antes de leer (2)");
+      expect(menuMatch![0]).toContain("priming=1");
+
+      // Con ?priming=1 explícito sí muestra la antesala completa y su formulario enriquecido
+      const primingRes = await app.request(
+        "/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0&priming=1",
+        {},
+        env,
+      );
+      expect(primingRes.status).toBe(200);
+      const html = await primingRes.text();
       expect(html).toContain("Antes de leer · Capítulo uno");
       expect(html).toContain("Comenzar a leer capítulo →");
       expect(html).toContain("Ya la sé");
       expect(html).toContain("+ Repasar");
+      expect(html).toContain('name="meaning" value="Que dura indefinidamente."');
+      expect(html).toContain('name="pos" value="adjetivo"');
+      expect(html).toContain('name="form" value="perenne"');
+      expect(html).toContain('name="context" value="');
       expect(html).toContain("Ocultar en este libro");
       expect(html).toContain("Desactivar siempre");
       expect(html).toContain("window.lectaKindleAction");
@@ -1967,7 +2045,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
       ).toBe(true);
     });
 
-    it("el glosario viaja en el artefacto kcache y la segunda petición lo sirve sin releer el EPUB", async () => {
+    it("el glosario prioriza palabras raras/frontera (zipf < 4.2 o sin zipf) en kcache y la segunda petición lo sirve sin releer el EPUB", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },
       });
@@ -1980,10 +2058,22 @@ describe("Kindle Routes (/k and /kindle)", () => {
                 entry_id: "1",
                 lemma: "ephemeral",
                 pos: "adjetivo",
-                freq_rank: 100,
-                zipf: 5,
+                freq_rank: 9000,
+                zipf: 2.5,
                 ipa: null,
                 definition: "Que dura poco tiempo.",
+                example: null,
+                sense_order: 1,
+              },
+              {
+                queried_form: "river",
+                entry_id: "3",
+                lemma: "river",
+                pos: "sustantivo",
+                freq_rank: null,
+                zipf: null,
+                ipa: null,
+                definition: "Corriente continua de agua.",
                 example: null,
                 sense_order: 1,
               },
@@ -1993,7 +2083,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
                 lemma: "beauty",
                 pos: "sustantivo",
                 freq_rank: 120,
-                zipf: 2,
+                zipf: 5.1,
                 ipa: null,
                 definition: "Belleza.",
                 example: null,
@@ -2015,14 +2105,16 @@ describe("Kindle Routes (/k and /kindle)", () => {
       });
 
       try {
-        const res1 = await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0&primed=1", {}, env);
+        const res1 = await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0", {}, env);
         expect(res1.status).toBe(200);
         const html1 = await res1.text();
+        // Palabras raras (zipf < 4.2) y sin zipf con definición entran al glosario.
         expect(html1).toContain('id="dict-ephemeral"');
-        // Política del glosario: solo lemas frecuentes (zipf >= 3).
+        expect(html1).toContain('id="dict-river"');
+        // Palabra común (zipf >= 4.2) se omite del artefacto R2.
         expect(html1).not.toContain('id="dict-beauty"');
 
-        // El artefacto escrito en R2 trae el glosario acotado.
+        // El artefacto escrito en R2 trae el glosario acotado a palabras raras/frontera.
         const putCall = mockBooksBucket.put.mock.calls.find(
           (call) => typeof call[0] === "string" && call[0] === "kcache/ch/abababababababababababababababababababababababababababababababab/0.json",
         );
@@ -2035,6 +2127,12 @@ describe("Kindle Routes (/k and /kindle)", () => {
           lemma: "ephemeral",
           pos: "adjetivo",
           gloss: "Que dura poco tiempo.",
+          ipa: null,
+        });
+        expect(artifact.glossary?.river).toEqual({
+          lemma: "river",
+          pos: "sustantivo",
+          gloss: "Corriente continua de agua.",
           ipa: null,
         });
         expect(artifact.glossary?.beauty).toBeUndefined();
@@ -2052,11 +2150,153 @@ describe("Kindle Routes (/k and /kindle)", () => {
           return defaultEpubGet(key);
         });
         const chapterCallsBefore = getChapterSpy.mock.calls.length;
-        const res2 = await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0&primed=1", {}, env);
+        const res2 = await app.request("/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0", {}, env);
         expect(res2.status).toBe(200);
         expect(getChapterSpy.mock.calls.length).toBe(chapterCallsBefore);
         expect(await res2.text()).toContain('id="dict-ephemeral"');
         mockBooksBucket.get.mockImplementation(defaultEpubGet);
+      } finally {
+        getChapterSpy.mockRestore();
+      }
+    });
+
+    it("ordena el glosario de menor a mayor zipf y respeta el tope acotado de entradas", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const hash = "abababababababababababababababababababababababababababababababab";
+      const totalRare = KINDLE_GLOSS_MAX_ENTRIES + 15;
+      const words = Array.from({ length: totalRare }, (_, i) => `rara${String(i).padStart(4, "0")}`);
+      const prepSpy = vi.spyOn(epubReader, "extractChapterPrepCandidates").mockReturnValue(words);
+      dbQueryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
+        if (typeof sql === "string" && sql.includes("lexicon_forms")) {
+          const batch = Array.isArray(params?.[1]) ? (params![1] as string[]) : [];
+          return {
+            rows: batch.map((form) => {
+              const idx = Number.parseInt(form.replace("rara", ""), 10);
+              // Invertimos el zipf: los índices más altos son más raros (menor zipf).
+              const zipf = Number((1.0 + ((totalRare - 1 - idx) / totalRare) * 3.1).toFixed(4));
+              return {
+                queried_form: form,
+                entry_id: String(idx + 1),
+                lemma: form,
+                pos: "sustantivo",
+                freq_rank: 5000 + idx,
+                zipf,
+                ipa: null,
+                definition: `Glosa de ${form}.`,
+                example: null,
+                sense_order: 1,
+              };
+            }),
+          };
+        }
+        return { rows: [] };
+      });
+      const getChapterSpy = vi.spyOn(epubReader, "getEpubChapter").mockResolvedValue({
+        bookTitle: "Test Book",
+        bookAuthor: "Author",
+        chapterTitle: "Chapter One",
+        contentHtml: `<p>${words[totalRare - 1]} ${words[0]}</p>`,
+        totalSections: 2,
+        sectionIndex: 0,
+        language: "es",
+      });
+      try {
+        const res = await app.request(`/k/read/${hash}?section=0&page=0`, {}, env);
+        expect(res.status).toBe(200);
+        const putCall = mockBooksBucket.put.mock.calls.find((call) => call[0] === `kcache/ch/${hash}/0.json`);
+        expect(putCall).toBeDefined();
+        const artifact = JSON.parse(
+          new TextDecoder().decode(gunzipSync(Buffer.from(putCall![1] as Uint8Array))),
+        ) as { glossary?: Record<string, { lemma: string; gloss: string }> };
+        const keys = Object.keys(artifact.glossary ?? {});
+        expect(keys.length).toBe(KINDLE_GLOSS_MAX_ENTRIES);
+        // La más rara (zipf ~1.0) sí entra; la más común dentro del grupo (zipf ~4.1) queda fuera del tope.
+        expect(artifact.glossary?.[words[totalRare - 1]]).toBeDefined();
+        expect(artifact.glossary?.[words[0]]).toBeUndefined();
+      } finally {
+        prepSpy.mockRestore();
+        getChapterSpy.mockRestore();
+      }
+    });
+
+    it("dictCardsHtml incluye palabras guardadas del usuario presentes en la página usando su significado guardado", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const hash = "abababababababababababababababababababababababababababababababab";
+      dbQueryMock.mockImplementation(async (sql: string) => {
+        if (typeof sql === "string" && sql.includes("FROM lecta_user_words")) {
+          return {
+            rows: [
+              {
+                form: "morning",
+                lemma: "morning",
+                pos: "sustantivo",
+                meaning: "Mañana, primera parte del día.",
+              },
+              {
+                form: "ephemeral",
+                lemma: "ephemeral",
+                pos: null,
+                meaning: null,
+              },
+            ],
+          };
+        }
+        if (typeof sql === "string" && sql.includes("lexicon_forms")) {
+          return {
+            rows: [
+              {
+                queried_form: "ephemeral",
+                entry_id: "1",
+                lemma: "ephemeral",
+                pos: "adjetivo",
+                freq_rank: 9000,
+                zipf: 2.4,
+                ipa: null,
+                definition: "Que dura poco tiempo.",
+                example: null,
+                sense_order: 1,
+              },
+              {
+                queried_form: "morning",
+                entry_id: "2",
+                lemma: "morning",
+                pos: "sustantivo",
+                freq_rank: 150,
+                zipf: 5.4,
+                ipa: null,
+                definition: "Mañana.",
+                example: null,
+                sense_order: 1,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      });
+      const getChapterSpy = vi.spyOn(epubReader, "getEpubChapter").mockResolvedValue({
+        bookTitle: "Test Book",
+        bookAuthor: "Author",
+        chapterTitle: "Chapter One",
+        contentHtml: "<p>The ephemeral beauty of morning light upon the river.</p>",
+        totalSections: 2,
+        sectionIndex: 0,
+        language: "en",
+      });
+      try {
+        const res = await app.request(`/k/read/${hash}?section=0&page=0`, {}, env);
+        expect(res.status).toBe(200);
+        const html = await res.text();
+        // «morning» tiene zipf=5.4 (fuera del glosario cacheado), pero está guardada: recibe tarjeta instantánea con su significado guardado.
+        expect(html).toContain('id="dict-morning"');
+        expect(html).toContain("Mañana, primera parte del día.");
+        // «ephemeral» guardada sin meaning cae al glosario del capítulo.
+        expect(html).toContain('id="dict-ephemeral"');
+        expect(html).toContain("Que dura poco tiempo.");
+        expect(html).toContain("En tu Cuaderno");
       } finally {
         getChapterSpy.mockRestore();
       }
@@ -2098,7 +2338,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
               rows: [
                 {
                   queried_form: "ephemeral", entry_id: "1", lemma: "ephemeral", pos: "adjetivo",
-                  freq_rank: 100, zipf: 5, ipa: null, definition: "Que dura poco tiempo.",
+                  freq_rank: 9000, zipf: 2.8, ipa: null, definition: "Que dura poco tiempo.",
                   example: null, sense_order: 1,
                 },
               ],
@@ -2137,7 +2377,7 @@ describe("Kindle Routes (/k and /kindle)", () => {
               rows: [
                 {
                   queried_form: "ephemeral", entry_id: "1", lemma: "ephemeral", pos: "adjetivo",
-                  freq_rank: 100, zipf: 5, ipa: null, definition: "Que dura poco tiempo.",
+                  freq_rank: 9000, zipf: 2.8, ipa: null, definition: "Que dura poco tiempo.",
                   example: null, sense_order: 1,
                 },
               ],
@@ -2582,6 +2822,134 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(String(insertCall![1][2])).toMatch(/^kh_/);
       expect(insertCall![1][3]).toBe(2);
       expect(insertCall![1][5]).toBe("En un lugar de la Mancha");
+    });
+  });
+
+  describe("Ola 3 — Rendimiento, caché CSS, CSRF y sesión única", () => {
+    it("GET /k/kindle.css sirve la hoja de estilos cacheable inmutable sin requerir sesión", async () => {
+      getSessionMock.mockResolvedValue(null);
+      const res = await app.request("/k/kindle.css?v=test", {}, env);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/css");
+      expect(res.headers.get("cache-control")).toContain("immutable");
+      const css = await res.text();
+      expect(css).toContain(".reader-header");
+    });
+
+    it("POST /k/ajustes rechaza peticiones cross-site con 403 (middleware CSRF)", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const res = await app.request(
+        "/k/ajustes",
+        {
+          method: "POST",
+          headers: { Origin: "https://evil.example" },
+          body: new FormData(),
+        },
+        env,
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("GET /kindle/read/:id?section=2&page=3 preserva el query string al redirigir a /k/*", async () => {
+      const res = await app.request("/kindle/read/abc?section=2&page=3", {}, env);
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Location")).toBe("/k/read/abc?section=2&page=3");
+    });
+
+    it("GET /k/read/:hash resuelve la sesión una sola vez y enlaza /k/kindle.css externo", async () => {
+      getSessionMock.mockClear();
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const res = await app.request(
+        "/k/read/abababababababababababababababababababababababababababababababab?section=0&page=0",
+        {},
+        env,
+      );
+      expect(res.status).toBe(200);
+      expect(getSessionMock).toHaveBeenCalledTimes(1);
+      const html = await res.text();
+      expect(html).toContain('rel="stylesheet" href="/k/kindle.css?v=');
+      expect(html).not.toContain("<style>");
+    });
+
+    it("POST /api/kindle/link rechaza body.userSessionToken arbitrario si la sesión no trae token", async () => {
+      getSessionMock.mockResolvedValueOnce({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const res = await app.request(
+        "/api/kindle/link",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code: "ABCD", userSessionToken: "forged-token" }),
+        },
+        env,
+      );
+      expect(res.status).toBe(401);
+    });
+
+    it("GET /k/preview/page deduplica font/lh/align/invert en enlaces internos", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const res = await app.request(
+        "/k/preview/page?font=atkinson&lh=loose&align=left&invert=1",
+        {},
+        env,
+      );
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      const previewLinks = html.match(/href="\/k\/preview\/page\?[^"]+"/g) ?? [];
+      expect(previewLinks.length).toBeGreaterThan(0);
+      for (const link of previewLinks) {
+        const qs = link.slice('href="/k/preview/page?'.length, -1).replace(/&amp;/g, "&");
+        const params = new URLSearchParams(qs);
+        expect(params.getAll("font").length).toBeLessThanOrEqual(1);
+        expect(params.getAll("invert").length).toBeLessThanOrEqual(1);
+        expect(params.getAll("lh").length).toBeLessThanOrEqual(1);
+      }
+      expect(html).toContain('rel="stylesheet" href="/k/kindle.css?v=');
+      expect(res.headers.get("content-security-policy") ?? "").toContain("font-src 'self'");
+    });
+
+    it("POST /kindle/priming/action rechaza peticiones cross-site con 403 (CSRF)", async () => {
+      getSessionMock.mockResolvedValue({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const formData = new FormData();
+      formData.append("action", "disable_all");
+      const res = await app.request(
+        "/kindle/priming/action",
+        {
+          method: "POST",
+          headers: { Origin: "https://evil.example" },
+          body: formData,
+        },
+        env,
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("POST /api/kindle/link no responde 500 si la cookie de sesión trae un % malformado", async () => {
+      getSessionMock.mockResolvedValueOnce({
+        user: { id: "user-1", email: "lector@example.com" },
+      });
+      const res = await app.request(
+        "/api/kindle/link",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: "better-auth.session_token=%E0%A4%A",
+          },
+          body: JSON.stringify({ code: "ABCD" }),
+        },
+        env,
+      );
+      expect(res.status).toBe(401);
     });
   });
 });
