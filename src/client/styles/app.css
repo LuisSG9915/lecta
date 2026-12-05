@@ -1361,3 +1361,21 @@ button.app-nav-sync-indicator:focus-visible {
 .reader-card__price {
   font-size: var(--fs-sm);
 }
+
+/* App nativa: el contenido empieza bajo la barra de estado (ver reader.css para el lector). */
+html.native-shell body {
+  padding-block-start: var(--safe-area-inset-top, 0px);
+  padding-inline: var(--safe-area-inset-left, 0px) var(--safe-area-inset-right, 0px);
+}
+
+/* Velo bajo la barra de estado: al desplazar, el texto no se mezcla con los iconos del sistema. */
+html.native-shell::before {
+  content: "";
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--safe-area-inset-top, 0px);
+  background-color: var(--paper);
+  z-index: 100;
+  pointer-events: none;
+}

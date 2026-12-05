@@ -6,6 +6,7 @@ import {
   apiBodyLimitFor,
   app,
   computeAiCacheKey,
+  isNativeAppRequest,
   getCachedAiText,
   setCachedAiText,
 } from "./app";
@@ -1055,5 +1056,44 @@ describe("GET /api/error-reports", () => {
     const body = (await response.json()) as { days: number; rows: Array<{ hits: number }> };
     expect(body.days).toBe(7);
     expect(body.rows[0]?.hits).toBe(3);
+  });
+});
+
+describe("CORS de /api/* para la app nativa", () => {
+  const preflight = (origin: string) =>
+    app.request("/api/positions", {
+      method: "OPTIONS",
+      headers: {
+        origin,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization,x-lecta-user-id",
+      },
+    });
+
+  it("responde al preflight del origen de la app con las cabeceras permitidas", async () => {
+    const res = await preflight("https://localhost");
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe("https://localhost");
+    expect(res.headers.get("access-control-allow-headers")).toContain("authorization");
+    expect(res.headers.get("access-control-allow-headers")).toContain("x-lecta-reset");
+    expect(res.headers.get("access-control-expose-headers")).toContain("set-auth-token");
+  });
+
+  it("no concede ningún origen ajeno", async () => {
+    const res = await preflight("https://evil.example");
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("isNativeAppRequest (set-auth-token solo para la app)", () => {
+  const req = (h: Record<string, string>) =>
+    new Request("https://x/api/auth/sign-in/email", { headers: h });
+
+  it("exige origen de la lista cerrada y cabecera android/", () => {
+    const ok = { origin: "https://localhost", "x-lecta-client": "android/1.0" };
+    expect(isNativeAppRequest(req(ok))).toBe(true);
+    expect(isNativeAppRequest(req({ ...ok, origin: "https://lectal.app" }))).toBe(false);
+    expect(isNativeAppRequest(req({ origin: "https://localhost" }))).toBe(false);
+    expect(isNativeAppRequest(req({}))).toBe(false);
   });
 });

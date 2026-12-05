@@ -24,7 +24,10 @@ vi.mock("better-auth/api", () => ({
     }
   },
 }));
-vi.mock("better-auth/plugins", () => ({ magicLink: mocks.magicLink }));
+vi.mock("better-auth/plugins", () => ({
+  magicLink: mocks.magicLink,
+  bearer: () => ({ id: "bearer" }),
+}));
 vi.mock("kysely", () => ({ Kysely: class {}, PostgresDialect: class {} }));
 vi.mock("pg", () => ({
   default: {

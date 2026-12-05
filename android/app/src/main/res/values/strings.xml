@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Lecta</string>
+    <string name="title_activity_main">Lecta</string>
+    <string name="package_name">app.lectal.lecta</string>
+    <string name="custom_url_scheme">app.lectal.lecta</string>
+</resources>

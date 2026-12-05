@@ -325,3 +325,153 @@ así que la sesión se queda en Safari/Chrome y no en la app.
 - Better Auth en Capacitor (`bearer`, `trustedOrigins`; fuente secundaria):
   https://capgo.app/blog/how-to-use-better-auth-in-capacitor-apps/
 - Service workers en WKWebView y `WKAppBoundDomains`: https://developer.apple.com/forums/thread/781744
+
+## Resultado del spike (2026-12-05)
+
+Rama `feat/android-spike`, un commit por punto. Dispositivo: Z Flip5 (SM-F731B), Android 17,
+WebView 158.0.8127.92, APK **debug** con assets empaquetados (`webDir: dist/client`, origen
+`https://localhost`). Capacitor **8** (la 9.1 exige `compileSdk` 37 y el SDK local llega a 36).
+Capturas y trazas en `artifacts/android-spike/` (carpeta ignorada por git). Sondas reproducibles en
+`scripts/android-spike/`.
+
+**No se hizo deploy, ni migración, ni secrets.** Todo lo que toca la API se probó contra un
+`vite preview` local (base `lecta_dev`) con `adb reverse tcp:5188`, no contra `lectal.app`: el
+worker de producción aún no tiene CORS ni `bearer()`.
+
+| # | Punto | Resultado | Evidencia |
+|---|---|---|---|
+| 1 | Arranque con assets empaquetados | **Sí**, con una excepción | Bienvenida, estantería, importar EPUB (`scroll.epub`), abrir y leer: ok. `p1-shelf.png`, `p1-reader.png`. **Voz del sistema: NO.** El WebView de Android no trae `speechSynthesis` (`typeof speechSynthesis === "undefined"`), así que `isTtsSupported()` es falso y el controlador no arranca. |
+| 2 | Sesión bearer, CORS, `trustedOrigins` | **Sí, solo `sign-in/email`** (contra worker local; el enlace mágico abre Chrome, no la app, no hay App Links, y en producción alta y enlace mágico exigen captcha: hoy solo entra quien ya tiene cuenta verificada con contraseña) | `POST /api/auth/sign-in/email` desde `https://localhost` devuelve `set-auth-token`; el token se guarda cifrado (AES-GCM, clave en Android Keystore; `shared_prefs/lecta_session.xml` solo tiene texto cifrado) y tras `force-stop` la sesión sigue (`document.cookie` vacío, `localStorage` sin token). Preflight: `https://localhost` → 204 con `authorization, x-lecta-user-id, x-lecta-reset, x-captcha-response, x-lecta-client`; `https://evil.com` → sin `access-control-allow-origin`. Pruebas: 2 en `app.test.ts`. |
+| 3 | Turnstile | **No con la clave real en `https://localhost`; sí con `server.hostname = "lectal.app"`** | `localhost` + sitekey real → error `110200` (dominio no permitido) en 0,7 s; sitekey de prueba → token de 21 caracteres que el servidor rechaza. Con `server.hostname: "lectal.app"` + sitekey real → **token de 858 caracteres en 3,4 s**. No se verificó el token contra `siteverify` (no hay secret). |
+| 4 | «No molestar» | **Sí**, con límites | `AutomaticZenRule` «Lectura con Lecta» (`ZenRule … STATE_TRUE`, `zen_mode=1`), sin tocar el filtro global. Permiso `ACCESS_NOTIFICATION_POLICY` concedido por ti en Ajustes. Sin permiso: `{"state":"no-permission"}`, nada se activa. **Matar el proceso a mitad** (`kill -9`, app en Inicio): la alarma de seguridad apagó la regla a las 00:17:16 con plazo 00:16:15 (ventana de ~2 min). **`force-stop`**: Android borra las alarmas y la regla **se queda activa** (zen=1); `cleanup()` al abrir la apaga (`cleaned:true`, zen=0). 10 pruebas JVM de `FocusRuleController`. |
+| 5 | Voz neural en segundo plano | **Sí el servicio; la velocidad, no** | `PlaybackService` (`foregroundServiceType=mediaPlayback`; arrancado por CDP, **no** conectado a `useReaderTts`): `isForeground=true`, tipo `0x2`. Con la app en Inicio 100 s, el renderer pasa a `foreground-boost` (no a `background`) y la sesión de medios sigue. Kitten (libro en inglés): RTF mediano **1,28 en primer plano y 1,22 en segundo**, ~1,8 frases/10 s en segundo plano. **No degrada en segundo plano, pero RTF >1 supera `NEURAL_SLOW_RTF` (1,0): la app se pasaría sola a la voz del sistema** y en el Chrome del mismo móvil `AGENTS.md` midió 4,5 frases/10 s. |
+
+### Hallazgos que cambian la fase 2
+
+1. **Voz del sistema nativa.** Hace falta un plugin `TextToSpeech` (Kotlin) para `speak`/`getVoices`,
+   o decidir que en la app solo hay voz neural. Sin eso, `speakWord`, el repaso en audio y el
+   respaldo por velocidad (`neuralSlowDemoted`) no tienen a dónde caer. El spike deja un
+   `speechSynthesis` inerte en `native.ts` solo para poder medir; no es camino de v1.
+2. **Rendimiento de Kitten en WebView** (RTF ~1,25 frente a ~0,3 en Chrome): causa **sin
+   investigar** (frases de ~10 palabras, móvil cargando al 50 %, WebView 158 sin hilos WASM
+   comprobados). Hay que repetir la medición contra Chrome en el mismo momento antes de
+   comprometer la voz neural en la v1. Si el WebView no alcanza, el respaldo es el plugin del punto 1.
+3. **Turnstile.** Dos caminos probados solo en el cliente: (a) `server.hostname = "lectal.app"`
+   pasa el widget, pero Capacitor intercepta **todo** `https://lectal.app/*` como asset local, así
+   que la API tendría que ir a otro host (`lecta.luis-sg9915.workers.dev`, que hoy redirige solo
+   páginas), el origen de la app pasaría a ser `https://lectal.app` y `trustedOrigins`/CORS lo
+   tendrían que admitir, y suplanta el dominio de producción dentro del WebView. (b) **Play
+   Integrity**: la app pide un token con `IntegrityManager.requestIntegrityToken(nonce)` (Google Play
+   Services, `cloudProjectNumber` de un proyecto de Google Cloud con la API activada) y lo manda en
+   una cabecera; el worker lo manda a `playintegrity.googleapis.com/…:decodeIntegrityToken` con una
+   cuenta de servicio (secret nuevo) y comprueba `appIntegrity`, `deviceIntegrity` y el nonce. Sustituye
+   al plugin `captcha` de Better Auth solo para el cliente nativo. No se implementó.
+4. **Rutas relativas que no pasan por `fetch`.** El envoltorio de `window.fetch` del spike cubre
+   `fetch`/`accountFetch`, pero las portadas son `<img src="/api/catalog/…/cover">` y devuelven
+   el `index.html` del asset loader (200, no imagen). `apiUrl()` explícito de la fase 2 tiene que
+   cubrir también `src`, `href` y `Worker`/`importScripts`.
+5. **`customFetchImpl` en `authClient`.** `better-auth` captura `fetch` al crear el cliente, antes de
+   que `native.ts` cargue. Se resolvió con `fetchOptions.customFetchImpl: (...a) => window.fetch(...a)`.
+6. **`/models/*`, `/tts/*` y `/dict/*` sin CORS** (y `authorization`/`x-lecta-client` fuerzan preflight que los assets no atienden: fuera de `/api/` no mandar cabeceras propias). Remotos desde `https://localhost` fallarían. El spike los
+   empaquetó en los assets del APK solo para medir. Fase 2: CORS también en `/models/*` y cabecera
+   en `_headers` para `/tts/*`, o empaquetarlos.
+7. **Alarma de seguridad.** `setAndAllowWhileIdle` deja hasta 1 h de margen; `setWindow(…, 60 s)`
+   quedó en ~2 min reales **con `kill -9` y sin Doze**; en Doze puede diferirse más (sin medir). Tras
+   `force-stop` o reinicio la alarma se pierde: segunda defensa, `LectaConditionService.onConnected`
+   reconcilia el plazo (apaga si venció, reagenda si no; con pruebas JVM, **sin probar en el teléfono**),
+   y el Retiro debe llamar `cleanup()` en cada apertura.
+8. **Plugin `Focus` aún no conectado** al Retiro de `Reader.tsx`; el spike lo llama por CDP.
+9. **Registro de plugins en debug**: Capacitor escribe en logcat el resultado de `SecureSession.get`
+   (el token). Poner `loggingBehavior: "none"` en `capacitor.config.ts` de release.
+10. **JS inicial: 188,26 → 188,57 kB** (+0,31 kB, margen 16,43 kB; `hasOpenOverlay` de `history.ts` sacó ese módulo a un chunk compartido de arranque). Por la regla de «no crecer» queda
+    pendiente recuperar ~0,12 kB en la fase 2 (el coste es la comprobación nativa de `main.tsx` y
+    `customFetchImpl`).
+11. **Android 17 / `targetSdk` 36**: el spike compila con `compileSdk`/`targetSdk` 36 (≥ 35 exigido para
+    `AutomaticZenRule`). Un `targetSdk` 37 exigirá platform 37 en el SDK.
+12. **Notificación del servicio.** No se pidió `POST_NOTIFICATIONS` en ejecución; el servicio corre
+    igual pero la notificación puede quedar oculta en Android 13+. La v1 debe pedir el permiso.
+
+### Revisión con Opus (2026-12-05)
+
+Aplicado: `bearer({ requireSignature: true })`; `set-auth-token` solo para peticiones de la app
+(`isNativeAppRequest`: origen de `APP_ORIGINS` + `x-lecta-client: android/…`), porque `bearer()` lo añade
+a toda respuesta que fija cookie y la web no debe poder leerlo desde JS; borrado del token en sign-out,
+delete-user y 401; wrapper de `fetch` que conserva `body`/`signal` de un `Request`; `createRule()` sin
+excepciones al puente; `SessionStore` limpia un cifrado corrupto. **`bearer()` cambia el modelo de sesión
+de la web (cabecera extra en respuestas, aunque ya filtrada): tenerlo presente al autorizar el deploy.**
+Para la fase 2, sin aplicar: `trustedOrigins`/CORS con `https://localhost` en producción no identifica a
+Lecta (limitarlo por variable de entorno; la identidad de la app es Play Integrity); `cors` va después del
+`bodyLimit` de `/api/ai/*` (el 413 sale sin ACAO); `startForegroundService` desde segundo plano y `stop()` con
+el servicio muerto lanzan excepciones en Android 12+; `installNative` sin timeout; reformateo ajeno.
+
+### Sin probar
+
+- Controles de bloqueo de pantalla y pantalla bloqueada (exige tu PIN; `AGENTS.md` ya dice que la
+  neural aguantó ~90 s en Inicio y que bloquear quedó sin repetir).
+- Reinicio del teléfono con la regla activa.
+- Release firmado, R8, App Links, Play Integrity real, Play Billing.
+- Que el audio **se oiga**: el spike midió síntesis y reproducción por `AudioContext`, no escucha humana.
+- El token de Turnstile contra `siteverify`, y todo contra `lectal.app` real (CORS/bearer sin deploy).
+- Importar un libro de la cuenta (R2) y el sync completo; solo se probaron sesión, estantería, EPUB local y lectura.
+
+### Lo que necesito de ti para la fase 2
+
+1. **Cuenta de Play Console** (personal, $25 USD) y decisión de la prueba cerrada de 12 testers × 14 días.
+2. **Cuenta de servicio de Google** (Play Developer API + Play Integrity) y su secret en el worker
+   (`wrangler secret put`, tuyo), más el proyecto de Google Cloud con Play Integrity activado.
+3. **Autorización de deploy** del worker con CORS + `bearer()` + `APP_ORIGINS` (hoy solo en la rama).
+4. **Decisión de Turnstile** en la app: Play Integrity (recomendada, común a iOS con App Attest) o
+   `server.hostname` propio (descartada aquí por suplantar el dominio).
+5. **Decisión de Live Updates** (sigue abierta, decisión 2) o solo tienda + mínimo de versión.
+6. **Voz**: ¿plugin `TextToSpeech` nativo o solo voz neural en la app? Depende de repetir la medición
+   de Kitten (hallazgo 2).
+7. **Autorización de la migración 038** en `lecta_dev` y, después, en `lecta`.
+
+## Barrido de usabilidad del envoltorio (2026-12-05, Opus)
+
+Luis reportó: sin pantalla completa y «atrás» cierra la app desde el lector. Barrido de solo lectura
+con Opus sobre toda la app.
+
+**Corregido y probado en el Z Flip5** (commits de la rama):
+- **Atrás** (`@capacitor/app`, `installBackButton` en `native.ts`): sin listener, Capacitor cerraba la
+  actividad en **todas** las pantallas aunque `lib/history.ts` tuviera capas abiertas. Ahora una capa
+  (`history.state.lecta`) hace `history.back()` y su `popstate` la cierra; en la raíz la app pasa a segundo
+  plano (`minimizeApp`, la voz y la posición siguen vivas). Medido: lector → atrás → estantería → atrás →
+  launcher con el proceso vivo.
+- **Edge-to-edge**: `viewport-fit=cover` **solo en el `index.html` empaquetado en la app** (`scripts/cap-sync.mjs`, `pnpm cap:sync`: en la web cambiaría `env(safe-area-inset-*)` en iOS y Chrome edge-to-edge, y inyectarla en ejecución no sirve porque SystemBars la lee al cargar; medido: 0 px inyectada tarde, top 31 px / bottom 15 px con la meta empaquetada), clase `native-shell` en `<html>`, padding superior
+  en `body` y `.reader-bar`, y un velo bajo la barra de estado para que el texto no se mezcle con sus iconos.
+  En la web las variables no existen y las reglas `.native-shell` no actúan.
+- **Pantalla completa**: `BridgeWebChromeClient` cancelaba `requestFullscreen` al instante. `native.ts` lo
+  puentea a `SystemBars.hide()/show()` (barras transitorias), con `document.fullscreenElement` y
+  `fullscreenchange` coherentes, así que el control del lector y el Retiro funcionan sin tocar código web.
+  Medido: `fullscreenElement` verdadero y barras ocultas.
+- **Color de los iconos de las barras** sigue al tema de la app (luminancia del fondo), no al modo del sistema.
+
+**Pendiente (orden de la revisión):**
+1. *Bloqueante.* Registro y enlace mágico fallan: `localhost` usa la sitekey de prueba y el servidor la rechaza
+   (hallazgo 3 del spike); solo entra quien tiene contraseña.
+2. *Alta.* Correos abren el navegador, no la app (sin App Links ni `appUrlOpen`); retorno del pago de Stripe
+   sin `resume` que refresque el plan, y **Play prohíbe cobrar fuera de Play Billing** (bloquea publicar).
+3. *Alta.* Voz del sistema muda (stub inerte, sin `SpeechSynthesisUtterance`): plugin `TextToSpeech`.
+4. *Alta.* `<img src="/api/…">` (portadas de Explora) y `sendBeacon` no pasan por el wrapper de `fetch`: `apiUrl()`.
+5. ~~Descargas y Web Share~~ **resuelto** (sección siguiente).
+6. *Alta.* «Ver con mi libro» del Kindle abre `localhost/k/preview` dentro del WebView: URL absoluta + `@capacitor/browser`.
+7. *Media.* Wake lock (la pantalla se apaga en el Retiro), recordatorios de hábito (`serviceWorker.ready` no
+   resuelve), maleta sin conexión (supone SW), filtro MIME de `.srt`, ActionMode del sistema sobre los tiradores
+   propios, `100vh` → `100dvh`, `env(safe-area-inset-bottom)` sin respaldo para WebView < 140, bordes laterales
+   en horizontal, pantalla externa y modo Flex del Flip, splash con el color del papel, doble «atrás» con aviso.
+
+### Descargas y Compartir (2026-12-05)
+
+`src/client/platform/files.ts` (cargado solo en nativo, sin tocar código web): el WebView no implementa
+`navigator.share` y `<a download>` sobre un blob no hace nada. `installFiles()` define `navigator.canShare/share`
+y envuelve `HTMLAnchorElement.click` (y el clic del usuario en `a[download]`): escribe el archivo en la
+caché de la app (`@capacitor/filesystem`, `share/<sello>/<nombre>`, sin permisos de almacenamiento), abre la
+hoja de compartir del sistema (`@capacitor/share`: «Guardar en Drive/Archivos», WhatsApp, Gmail…) y borra la
+carpeta después. Cancelar = `AbortError`, como la API web. Debería cubrir respaldo y CSV (`export.ts`), «Exportar .md», postales, ex libris y retrato del gato, que usan esos dos
+caminos (**no verificado con los botones reales, solo con el mismo patrón**). Probado en el Z Flip5: un CSV y una imagen
+por `navigator.share({files})` abren la hoja con nombre y miniatura correctos, `canShare` es verdadero y cerrar la
+hoja da `AbortError`. Tras la revisión: solo se interceptan `blob:` y `data:` (nunca `/api/…`), la carpeta de
+caché no se borra al compartir (la app destino lee la URI después) sino al compartir de nuevo si tiene más de 10 min,
+y un fallo distinto de cancelar avisa con `alert` en vez de callar. **Sin probar:** guardar de verdad en Drive,
+archivos grandes (base64 en memoria, ~3-4 copias: pendiente escribir por trozos o poner tope) y los botones reales.

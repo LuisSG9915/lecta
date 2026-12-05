@@ -143,3 +143,14 @@ describe("pushOverlay", () => {
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+describe("hasOpenOverlay", () => {
+  it("sigue las capas abiertas y su cierre", async () => {
+    const { hasOpenOverlay, pushOverlay } = await import("./history");
+    expect(hasOpenOverlay()).toBe(false);
+    const handle = pushOverlay(() => undefined);
+    expect(hasOpenOverlay()).toBe(true);
+    handle.release();
+    expect(hasOpenOverlay()).toBe(false);
+  });
+});

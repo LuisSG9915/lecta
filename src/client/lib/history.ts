@@ -72,6 +72,11 @@ function ensureListener() {
   });
 }
 
+/** ¿Hay alguna capa abierta (incluidas las que aún esperan su pushState)? */
+export function hasOpenOverlay(): boolean {
+  return stack.length > 0;
+}
+
 export function pushOverlay(close: () => void): OverlayHandle {
   ensureListener();
   const entry: Entry = { id: ++seq, close };

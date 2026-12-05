@@ -8462,3 +8462,10 @@ b.lecta-anchor {
     padding: 0.15rem 0.5rem 0.15rem 0.75rem;
   }
 }
+
+/* App nativa (Capacitor, edge-to-edge): SystemBars inyecta --safe-area-inset-* con
+   viewport-fit=cover. En la web las variables no existen y estas reglas no cambian nada. */
+html.native-shell .reader-bar {
+  padding-block-start: var(--safe-area-inset-top, 0px);
+  min-block-size: calc(3.25rem + var(--safe-area-inset-top, 0px));
+}
