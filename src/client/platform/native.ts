@@ -12,7 +12,8 @@ export interface SecureSessionPlugin {
 
 export const SecureSession = registerPlugin<SecureSessionPlugin>("SecureSession");
 
-const API_BASE = "https://lectal.app";
+// Spike: VITE_NATIVE_API_BASE apunta a un worker local (adb reverse) para probar sin deploy.
+const API_BASE = (import.meta.env.VITE_NATIVE_API_BASE as string | undefined) ?? "https://lectal.app";
 const REMOTE_PREFIXES = ["/api/", "/models/", "/dict/", "/tts/"];
 
 let token: string | null = null;
