@@ -57,6 +57,7 @@ function stubSpeechSynthesis(): void {
 
 export async function install(): Promise<void> {
   stubSpeechSynthesis();
+  void installBackButton();
   token = (await SecureSession.get().catch(() => ({ token: null }))).token;
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
@@ -113,3 +114,16 @@ export interface AudioServicePlugin {
 }
 
 export const AudioService = registerPlugin<AudioServicePlugin>("AudioService");
+
+// Botón/gesto «atrás» de Android. Sin este listener Capacitor cierra la actividad aunque la
+// web tenga capas abiertas en su historial (lector, hojas, diálogos). Reglas: una capa abierta
+// (`history.state.lecta`, ver lib/history.ts) retrocede el historial y su popstate la cierra;
+// en la raíz la app pasa a segundo plano, como cualquier app de Android.
+export async function installBackButton(): Promise<void> {
+  const { App } = await import("@capacitor/app");
+  await App.addListener("backButton", () => {
+    const st = history.state as { lecta?: number } | null;
+    if (st?.lecta) history.back();
+    else void App.minimizeApp();
+  });
+}

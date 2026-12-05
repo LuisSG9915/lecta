@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@piper-plus/g2p": "0.4.2",
     "@zip.js/zip.js": "2.18.2",
