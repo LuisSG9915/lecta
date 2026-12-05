@@ -475,3 +475,23 @@ hoja da `AbortError`. Tras la revisión: solo se interceptan `blob:` y `data:` (
 caché no se borra al compartir (la app destino lee la URI después) sino al compartir de nuevo si tiene más de 10 min,
 y un fallo distinto de cancelar avisa con `alert` en vez de callar. **Sin probar:** guardar de verdad en Drive,
 archivos grandes (base64 en memoria, ~3-4 copias: pendiente escribir por trozos o poner tope) y los botones reales.
+
+### Portadas y retorno de Stripe (2026-12-05)
+
+- **`<img src="/api/…">` y `sendBeacon`** (`src/client/platform/assets.ts`, solo nativo): el WebView resolvía esas
+  rutas contra el servidor local de assets y devolvía el `index.html`. Se parchean el setter `HTMLImageElement.src`
+  y `setAttribute("src")`: las rutas `/api/…` se piden por el `fetch` envuelto (con el bearer, así también valen
+  las portadas de libros propios) y se pintan como blob, con caché por ruta; un fallo dispara `error`. `sendBeacon`
+  a `/api/…` pasa a `fetch` con `keepalive`. **Probado en el Z Flip5:** en Explora las 12 imágenes pasaron a `blob:`
+  y ninguna conserva `/api/` en el atributo. **Sin cubrir:** `srcset`, `background-image` en CSS y `<source>`;
+  tampoco comprobé una portada de libro propio (necesita sesión con libros en R2).
+- **Ciclo de vida** (`installLifecycle`): el WebView no emite `pagehide` ni `visibilitychange` en segundo plano. En
+  `pause` se simula `pagehide` (guarda posición y sincroniza lo pendiente); en `resume` se simula `online`, que
+  hace que App ejecute `runFullSync` (consulta `/api/account/state` y publica el plan; amortiguado a una por minuto)
+  y se repite una vez a los 65 s por si el webhook de Stripe tarda. Sin importar `idb`/`account-plan` desde nativo:
+  hacerlo movió módulos al arranque (+1,6 kB de JS inicial, medido). **Medido en el Z Flip5:** Inicio y volver
+  dispara `GET /api/account/state` al instante y otro a los ~65 s. **No probado con un pago real.**
+- **Pendiente de política:** el checkout de Stripe sigue siendo `location.assign` y en el WebView abre el
+  navegador; el `success_url` vuelve al navegador, no a la app (necesita App Links, hallazgo 4 del barrido). Google
+  Play prohíbe cobrar suscripciones digitales fuera de Play Billing: **bloquea publicar** hasta tener Play Billing
+  (fase 2) o esconder el cobro en nativo.

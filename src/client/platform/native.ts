@@ -4,6 +4,7 @@
 // sustituye por apiUrl() explícito con regla de lint.
 import { registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { hasOpenOverlay } from "../lib/history";
+import { installApiImages } from "./assets";
 import { installFiles } from "./files";
 
 export interface SecureSessionPlugin {
@@ -89,6 +90,7 @@ export async function install(): Promise<void> {
   document.documentElement.classList.add("native-shell");
   bridgeFullscreen();
   installFiles();
+  installApiImages();
   syncSystemBars();
   // Tema «auto»: el sistema cambia de esquema sin tocar el DOM; esperar a que acabe la transición.
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
@@ -100,6 +102,7 @@ export async function install(): Promise<void> {
   });
   stubSpeechSynthesis();
   void installBackButton();
+  void installLifecycle();
   token = (await SecureSession.get().catch(() => ({ token: null }))).token;
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
@@ -166,5 +169,24 @@ export async function installBackButton(): Promise<void> {
   await App.addListener("backButton", () => {
     if (hasOpenOverlay()) history.back();
     else void App.minimizeApp();
+  });
+}
+
+// Ciclo de vida. El WebView no emite `pagehide` ni `visibilitychange` en segundo plano: se simula
+// `pagehide` en `pause` (guarda posición y sincroniza lo pendiente). En `resume` se simula `online`:
+// App.tsx responde con runFullSync, que consulta /api/account/state y publica el plan (tras pagar en
+// el navegador con Stripe la app sigue abierta). Esa consulta se amortigua a una por minuto
+// (RESET_CHECK_MIN_MS), así que si el webhook tarda se repite una vez pasado ese minuto.
+// Sin importar idb ni account-plan desde aquí: cualquier import nuevo mueve módulos al arranque.
+export async function installLifecycle(): Promise<void> {
+  const { App } = await import("@capacitor/app");
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  await App.addListener("pause", () => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await App.addListener("resume", () => {
+    window.dispatchEvent(new Event("online"));
+    clearTimeout(retry);
+    retry = setTimeout(() => window.dispatchEvent(new Event("online")), 65_000);
   });
 }
