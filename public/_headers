@@ -92,6 +92,8 @@
 # genérica de /lexicon/* (los _headers de Cloudflare concatenan).
 /dict/*
   Cache-Control: public, max-age=31536000, immutable
+  # App nativa (WebView en https://localhost): lectura cruzada del paquete de diccionario.
+  Access-Control-Allow-Origin: https://localhost
 
 # Voces de Kitten TTS 0.8 (kitten-voices-v1.bin): descarga opcional con la voz
 # neural, versionada en el nombre, así que inmutable por URL. No va en /models/
@@ -99,6 +101,7 @@
 /tts/*
   Content-Type: application/octet-stream
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: https://localhost
 
 /lexicon/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

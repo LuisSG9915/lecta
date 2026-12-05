@@ -1097,3 +1097,15 @@ describe("isNativeAppRequest (set-auth-token solo para la app)", () => {
     expect(isNativeAppRequest(req({}))).toBe(false);
   });
 });
+
+describe("CORS de /models/* para la app nativa", () => {
+  const get = (origin: string) =>
+    app.request("/models/inexistente.onnx", { headers: { origin } });
+
+  it("permite GET desde el origen de la app y nada a un origen ajeno", async () => {
+    expect((await get("https://localhost")).headers.get("access-control-allow-origin")).toBe(
+      "https://localhost",
+    );
+    expect((await get("https://evil.example")).headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

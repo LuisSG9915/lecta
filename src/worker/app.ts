@@ -180,6 +180,17 @@ app.post("/kindle/*", async (context) => {
 
 app.route("/", ops);
 
+// App nativa: el modelo neural (~24 MB) se baja cruzando orígenes. Solo GET/HEAD, lista cerrada.
+app.use(
+  "/models/*",
+  cors({
+    origin: (origin) => (APP_ORIGINS.includes(origin) ? origin : null),
+    allowMethods: ["GET", "HEAD"],
+    exposeHeaders: ["Content-Length", "Content-Range", "ETag"],
+    maxAge: 600,
+  }),
+);
+
 app.on(["GET", "HEAD"], "/models/:filename", async (c) => {
   const filename = c.req.param("filename");
   if (!filename || filename.includes("..") || filename.includes("/")) {

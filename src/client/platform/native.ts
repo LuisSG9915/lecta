@@ -5,6 +5,7 @@
 import { registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { hasOpenOverlay } from "../lib/history";
 import { installApiImages } from "./assets";
+import { installPolyfills } from "./polyfills";
 import { installFiles } from "./files";
 
 export interface SecureSessionPlugin {
@@ -87,6 +88,7 @@ function bridgeFullscreen(): void {
 }
 
 export async function install(): Promise<void> {
+  installPolyfills();
   document.documentElement.classList.add("native-shell");
   bridgeFullscreen();
   installFiles();
@@ -111,8 +113,12 @@ export async function install(): Promise<void> {
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
-    if (token) headers.set("authorization", `Bearer ${token}`);
-    headers.set("x-lecta-client", "android/spike");
+    // Cabeceras propias solo hacia la API: en /dict, /tts y /models forzarían un preflight
+    // que los assets estáticos no atienden (y el bearer no debe viajar a donde no hace falta).
+    if (target.url.startsWith(API_BASE + "/api/")) {
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      headers.set("x-lecta-client", "android/spike");
+    }
     const base = input instanceof Request ? input : undefined;
     const res = await nativeFetch(new Request(target.url, base), {
       ...init,
