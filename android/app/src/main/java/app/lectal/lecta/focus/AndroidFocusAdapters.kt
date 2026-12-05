@@ -52,7 +52,8 @@ class AlarmSafetyScheduler(private val context: Context) : SafetyScheduler {
     )
 
     override fun schedule(atEpochMs: Long) {
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, intent())
+        // Ventana corta: setAndAllowWhileIdle deja hasta 1 h de margen, inútil para un Retiro de 25 min.
+        am.setWindow(AlarmManager.RTC_WAKEUP, atEpochMs, WINDOW_MS, intent())
     }
 
     override fun cancel() {
@@ -61,6 +62,7 @@ class AlarmSafetyScheduler(private val context: Context) : SafetyScheduler {
 
     companion object {
         const val ACTION = "app.lectal.lecta.FOCUS_SAFETY_OFF"
+        const val WINDOW_MS = 60_000L
     }
 }
 

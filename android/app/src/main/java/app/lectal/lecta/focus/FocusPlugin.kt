@@ -15,7 +15,8 @@ class FocusPlugin : Plugin() {
 
     @PluginMethod
     fun start(call: PluginCall) {
-        val dur = call.getLong("durationMs")
+        // getLong de Capacitor devuelve null si el número llega como Int: se lee del JSON.
+        val dur = call.data.optLong("durationMs", -1L).takeIf { it > 0 }
         val out = JSObject()
         when (val r = ctl.start(dur)) {
             is StartResult.Started -> out.put("state", "started").put("deadlineMs", r.deadlineMs)
