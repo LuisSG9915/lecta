@@ -3,6 +3,7 @@
 // la base remota y añadir el bearer guardado en el Keystore. En la v1 se
 // sustituye por apiUrl() explícito con regla de lint.
 import { registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { installFiles } from "./files";
 
 export interface SecureSessionPlugin {
   get(): Promise<{ token: string | null }>;
@@ -86,6 +87,7 @@ function bridgeFullscreen(): void {
 export async function install(): Promise<void> {
   document.documentElement.classList.add("native-shell");
   bridgeFullscreen();
+  installFiles();
   syncSystemBars();
   new MutationObserver(syncSystemBars).observe(document.documentElement, {
     attributes: true,

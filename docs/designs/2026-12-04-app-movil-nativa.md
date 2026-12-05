@@ -462,3 +462,17 @@ con Opus sobre toda la app.
    resuelve), maleta sin conexión (supone SW), filtro MIME de `.srt`, ActionMode del sistema sobre los tiradores
    propios, `100vh` → `100dvh`, `env(safe-area-inset-bottom)` sin respaldo para WebView < 140, bordes laterales
    en horizontal, pantalla externa y modo Flex del Flip, splash con el color del papel, doble «atrás» con aviso.
+
+### Descargas y Compartir (2026-12-05)
+
+`src/client/platform/files.ts` (cargado solo en nativo, sin tocar código web): el WebView no implementa
+`navigator.share` y `<a download>` sobre un blob no hace nada. `installFiles()` define `navigator.canShare/share`
+y envuelve `HTMLAnchorElement.click` (y el clic del usuario en `a[download]`): escribe el archivo en la
+caché de la app (`@capacitor/filesystem`, `share/<sello>/<nombre>`, sin permisos de almacenamiento), abre la
+hoja de compartir del sistema (`@capacitor/share`: «Guardar en Drive/Archivos», WhatsApp, Gmail…) y borra la
+carpeta después. Cancelar = `AbortError`, como la API web. Cubre respaldo y CSV (`export.ts`), «Exportar .md»,
+postales, ex libris y retrato del gato, que usan esos dos caminos. **Probado en el Z Flip5:** un CSV con el mismo
+patrón de `downloadText` y una imagen por `navigator.share({files})` abren la hoja con el nombre y la miniatura
+correctos; `canShare` es verdadero. **Sin probar:** que los botones reales de Cuenta/Cuaderno/postales lo
+disparen (solo el patrón), guardar de verdad en Drive, archivos grandes (la lectura a base64 va en memoria) y
+(la cancelación sí se probó: cerrar la hoja da `AbortError`).
