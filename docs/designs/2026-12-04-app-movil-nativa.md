@@ -1,0 +1,327 @@
+# App móvil nativa (Android e iOS)
+
+**Propuesta del 2026-12-04.** Decidido por Luis el mismo día: se empieza **solo con Android**,
+con una arquitectura y unos contratos que iOS pueda implementar después; la app debe cubrir
+todas las funciones de la web; y se prefiere cuidar la arquitectura (opción A, assets
+empaquetados). Las decisiones que siguen abiertas están al final.
+
+## Por qué Capacitor y no React Native ni nativo
+
+Luis ofreció React Native o nativo si hacía falta. Medido el 2026-12-04, el cliente tiene
+**~133 000 líneas de TS** (`src/client` + `src/shared`, sin pruebas), **~27 000 de CSS** y
+**115 archivos** que usan el DOM (`document`, `getSelection`, `createRange`,
+`IntersectionObserver`…). El lector es HTML por naturaleza: XHTML del EPUB, paginación por CSS
+(`pagination.ts`), tiradores de selección, subrayados y Kitten en un Web Worker con WASM.
+
+- **React Native** seguiría necesitando un WebView para el lector. Añadiría un segundo sistema de
+  UI sin quitar el primero, y la estantería, el Cuaderno, el Camino y la cuenta se reescribirían.
+- **Nativo** (Kotlin y Swift) es reescribir la app entera dos veces y mantener tres clientes.
+- **Capacitor** reutiliza el cliente tal cual y deja lo nativo en plugins pequeños con contrato
+  común. Es la opción que cumple «todas las funciones» desde el primer día.
+
+## Objetivo
+
+Publicar Lecta en Google Play y en la App Store con un envoltorio nativo sobre la app web
+actual (Capacitor). El motivo principal es el **«No molestar» nativo durante el Retiro**. El
+segundo es la **voz en segundo plano**, que la web no puede garantizar: en iOS se corta al
+bloquear la pantalla (`IS_IOS`, `ttsSpeech.ts`), y en Android depende del truco del `<audio>`
+silencioso (ver «Audio en segundo plano» en `AGENTS.md`).
+
+Sin reescribir la app: el React y el worker se reutilizan, con los cambios puntuales que se
+listan abajo (base de URL, sesión, CORS, superficie de pago y, si hay IAP, una migración). El
+portal Kindle (`/k`) no cambia.
+
+## Qué se puede hacer en cada plataforma
+
+### Android: «No molestar» completo
+
+- Las apps con `targetSdk` 35 o superior (Android 15) **ya no pueden cambiar el estado global
+  de «No molestar»**. `setInterruptionFilter` y `setNotificationPolicy` solo crean o actualizan
+  una regla implícita. Play exige un `targetSdk` reciente, así que el diseño usa
+  **`AutomaticZenRule`** y ninguna otra API. La regla aparece en «Modos» del sistema con nombre
+  propio («Lectura con Lecta»). El usuario decide ahí qué deja pasar (llamadas de favoritos,
+  alarmas). El sistema combina las reglas con «gana la más restrictiva».
+- Permiso: `ACCESS_NOTIFICATION_POLICY` en el manifiesto. El usuario lo concede una sola vez en
+  Ajustes (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`). Antes de cada Retiro se
+  comprueba con `isNotificationPolicyAccessGranted()`. Sin permiso, el Retiro funciona igual que
+  hoy y ofrece concederlo, sin bloquear la lectura (regla Zero-Friction 1).
+- Flujo: al empezar el Retiro, `addAutomaticZenRule` (si no existe) y
+  `setAutomaticZenRuleState(id, Condition STATE_TRUE)`. Al terminar o cancelar, `STATE_FALSE`.
+- **Seguridad ante cierre forzado.** Si el sistema mata la app a mitad del Retiro, la regla se
+  queda activa y el usuario sigue en silencio sin saber por qué. Hay tres defensas:
+  1. Al activarla, se programa su apagado con `AlarmManager`/`WorkManager` para la hora de fin
+     del Retiro, con un tope duro (por ejemplo 3 h) para los Retiros sin duración.
+  2. Al abrir la app, si la regla está activa y no hay Retiro en curso, se apaga.
+  3. La regla nunca usa «hasta que se apague manualmente» sin una de las dos anteriores.
+
+### iOS: no hay API para activar «No molestar»
+
+Apple no ofrece ninguna API pública para activar un Focus. Lo posible es:
+
+- **Focus Filter** (`SetFocusFilterIntent`, iOS 16). Funciona al revés que en Android: cuando
+  el usuario activa su Focus «Lectura», Lecta reacciona (por ejemplo, sugiere el Retiro o
+  esconde avisos). No activa el Focus.
+- **App Intent «Empezar Retiro» y una automatización guiada de Atajos.** Lecta explica cómo crear,
+  una sola vez, la automatización «Al abrir Lecta → Activar Focus Lectura». La configura el
+  usuario: la app no puede instalarla.
+- **`INFocusStatusCenter`** (con permiso) para saber si hay un Focus activo y no repetir el
+  consejo.
+- **Screen Time** (`FamilyControls`/`ManagedSettings`): permite bloquear otras apps durante el
+  Retiro (como Opal), pero necesita un entitlement que Apple aprueba a mano. **Queda fuera de la
+  v1.**
+
+**Conclusión honesta:** el motivo original, «No molestar» nativo, solo funciona completo en
+Android. En iOS el valor depende del audio en segundo plano (sin verificar, ver «Audio») y de
+estar en la tienda. Esa compensación es la decisión 1.
+
+## Arquitectura: dónde vive el HTML
+
+| | A. Assets empaquetados (recomendada) | B. URL remota (`server.url = https://lectal.app`) |
+|---|---|---|
+| Origen del WebView | `https://localhost` (Android) / `capacitor://localhost` (iOS) | `https://lectal.app` |
+| Rutas relativas | **Se rompen**: `fetch("/api/…")`, `/models/…` (`kittenModel.ts`), `/tts/…`, `/dict/…` y `/api/catalog/…/epub` resuelven al servidor local de assets, no al worker. Al 2026-12-04 hay **114 rutas** de ese tipo en **37 archivos** de `src/client` (sin pruebas). `accountFetch` (`account-fetch.ts`) solo centraliza una parte. Hace falta un `apiUrl()` y que la cabecera *bearer* se añada en ese mismo punto. | Sin cambios. |
+| Service worker | Hay que apagar `registerServiceWorker` (`main.tsx`) con `isNativeShell()`: Android WebView sí soporta SW y registraría `sw.js` en `https://localhost`, con su caché y las recargas `LECTA_NAV_STALE` dentro de la app. | Se queda como en la web. |
+| Sesión | Cookies de terceros bloqueadas en WKWebView. Hace falta el plugin `bearer` de Better Auth, `capacitor://localhost` en `trustedOrigins` y CORS en `/api/*` (el worker hoy no tiene CORS). | Sin cambios: cookies propias. |
+| Turnstile | **Se rompe**: el sitekey y `allowedHostnames` están atados a `lectal.app`, y `turnstileSiteKey()` (`TurnstileBox.tsx`) devuelve la clave de prueba en `localhost`, cuyo token el servidor rechaza. El alta y el enlace mágico darían 400/403 en producción. Hace falta otra prueba de humanidad en la app (Play Integrity / App Attest) o un dominio verificable. | Sin cambios. |
+| Sin conexión | Garantizado: los assets van dentro de la app. El service worker no se usa (en iOS ni siquiera registra sin `WKAppBoundDomains`). | Depende del SW. Android WebView lo soporta; iOS exige `WKAppBoundDomains` y hay que comprobar cómo convive con el puente de Capacitor. |
+| Desfase de versiones | **Riesgo serio**: Lecta despliega varias veces al día, y un paquete de hace meses habla con el worker de hoy. Hace falta una política de compatibilidad de la API o un mínimo de versión (`APP_VERSION` en una cabecera y un 426 «actualiza la app»), o bien **Live Updates** (bajar el paquete web nuevo sin pasar por la tienda; Apple lo permite si no cambia el propósito de la app). | No hay desfase: cada deploy llega a la app. |
+| Revisión de tienda | Menos riesgo de la guía 4.2 («solo una web envuelta»). | La documentación de Capacitor dice que `server.url` **no es para producción**. Apple puede rechazar una app que no sea autocontenida. |
+
+**Decidido: A.** Cuesta más que B (base de URL en 37 archivos, sesión *bearer*, CORS y
+Turnstile), pero B va contra la documentación de Capacitor y pone en riesgo la aprobación en iOS.
+Live Updates sigue abierto (decisión 2).
+
+## Reglas de arquitectura (Android ahora, iOS después)
+
+Regla general: **solo se eligen mecanismos que también sirvan en iOS.** Un atajo exclusivo de
+Android no se convierte en la arquitectura.
+
+- **Un puerto `Platform`** en `src/client/platform/`, con dos implementaciones: `web` (el
+  comportamiento actual) y `native` (llamadas a plugins de Capacitor). Capacidades: modo de
+  concentración, audio en segundo plano, enlaces entrantes, almacenamiento seguro de la sesión,
+  base de URL, versión del cliente y si se puede mostrar una compra. No hay terceras
+  implementaciones especulativas.
+- **Detección sin engordar la web.** El puente nativo inyecta `window.Capacitor` antes de cargar
+  la página, así que `isNativeShell()` lee `globalThis.Capacitor?.isNativePlatform?.()` sin
+  importar `@capacitor/core`. La implementación `native` se carga con `import()` dinámico detrás
+  de esa comprobación. **El JS inicial de la web no puede crecer** (`check:size`: 188,26 de
+  205 kB al 2026-12-04).
+- **Plugins locales, contrato en TS.** Cada capacidad es un plugin con su interfaz en TS
+  (`registerPlugin<…>`), pensada para que Swift la implemente igual más adelante. En Kotlin, la
+  clase puente solo traduce llamadas, y la lógica vive en una clase de dominio con pruebas JVM
+  (por ejemplo, el ciclo de vida de la `AutomaticZenRule` y su apagado de seguridad). **No se
+  crean stubs de Swift ni plugins de iOS vacíos ahora.**
+- **Sesión:** *bearer* de Better Auth guardado en almacenamiento del sistema (Keystore en
+  Android, Keychain en iOS) es el **único camino en las dos plataformas**. Nada de cookies en la
+  app, nunca en `localStorage`. `trustedOrigins` y CORS con lista cerrada de orígenes de la app.
+- **Base de URL:** `apiUrl()` en un solo módulo, y la cabecera *bearer* se añade en ese mismo
+  punto. Una regla de ESLint (`no-restricted-syntax`) rechaza fuera de ese módulo los `fetch` y
+  los literales que empiezan por `/api/`, `/models/`, `/dict/` o `/tts/`. Como lint tiene tope de
+  0 warnings, la regla se vigila sola. Los paquetes de diccionario y el modelo Kitten siguen
+  remotos (apuntan a `lectal.app`): son demasiado grandes para empaquetarlos.
+- **Mínimo de versión, obligatorio** se decida lo que se decida sobre Live Updates: el
+  envoltorio nativo tiene versiones propias. El cliente manda `x-lecta-client: android/<versión>`
+  y el worker responde 426 «actualiza la app» por debajo del mínimo. Si se adoptan Live Updates,
+  el paquete va firmado y su hash se verifica antes de usarlo, porque ese canal ejecuta código.
+- **Turnstile:** sigue abierto para las dos plataformas. La opción común es la atestación nativa
+  (Play Integrity en Android, App Attest en iOS), verificada por el worker fuera del plugin
+  `captcha` de Better Auth (decisión 6). El spike puede probar un `server.hostname` propio solo
+  para ver si Turnstile pasa, no como camino de sesión.
+- **Endurecimiento del WebView:** depuración remota solo en builds de depuración, sin tráfico en
+  claro (`network_security_config`), navegación limitada a `lectal.app`, R8 en release y firma
+  con Play App Signing. El keystore de subida nunca entra al repo.
+- **CI:** un trabajo nuevo de Android (`assembleDebug` + pruebas JVM de los plugins), separado de
+  los cuatro de `ci.yml`.
+
+## Pagos
+
+Lecta+ vende **funciones** (IA, sincronización, Kindle), no contenido comprado antes. Por eso
+**no aplica la excepción de «reader apps»** (3.1.3(a)), que además solo permite un enlace para
+gestionar la cuenta, no para vender.
+
+**Ninguna fuente consultada confirma reglas propias de México** en ninguna de las dos tiendas.
+Todo lo que sigue se marca **verificar** antes de decidir.
+
+### iOS
+
+- Fuera de EE. UU., una app no puede enlazar ni dirigir a un pago externo sin entitlement. Según
+  una fuente secundaria, el entitlement de enlace externo cubre UE, Japón y Brasil, no México
+  (**verificar** en App Store Connect).
+- La regla 3.1.3(b) («servicios multiplataforma») deja usar en la app lo comprado en la web, *si
+  también se ofrece como compra dentro de la app*. Hay hilos del foro de Apple que discuten si
+  una app gratis sin ningún mecanismo de compra puede apoyarse en ella. Son relatos de
+  desarrolladores, no postura oficial. **Supuesto de la v1: en iOS hace falta IAP.**
+
+### Android
+
+- Fuera de los mercados con «billing choice» (UE/EEE, Reino Unido, EE. UU., Australia y Japón
+  según el blog y la ayuda de Google; México no aparece, **verificar**), Play exige su sistema de
+  cobro para bienes digitales y prohíbe dirigir a pagos externos.
+- **Decidido por Luis (2026-12-04): Android v1 cobra Lecta+ con Google Play Billing.** Quien ya
+  paga en la web (Stripe) lo tiene en la app sin volver a pagar. La prueba inversa de 14 días
+  sigue igual, porque la concede el servidor.
+
+### Play Billing en Android v1
+
+- **Plugin `Billing`** en el puerto `Platform`, con contrato común para Play Billing y, más
+  adelante, StoreKit: `products()`, `purchase(productId)`, `restore()`, `manage()` (abre la
+  gestión de suscripciones de la tienda). Play Billing Library vigente en Kotlin; la clase de
+  dominio lleva pruebas JVM.
+- **Productos** en Play Console: Lecta+ mensual y anual, precio en MXN equivalente a Stripe
+  ($59 / $499, **verificar** puntos de precio con IVA). **Sin oferta de prueba de la tienda**: la
+  prueba inversa del servidor ya da Lecta+, y una oferta la duplicaría.
+- **Vínculo compra–cuenta:** `obfuscatedAccountId` = hash del `userId` de Lecta en cada compra.
+  El servidor rechaza un token cuya cuenta no coincida con la sesión.
+- **Verificación en el servidor, nunca en el cliente:** la app manda el `purchaseToken` a una
+  ruta nueva (`POST /api/billing/play/verify`). El worker lo consulta en la Google Play Developer
+  API (`purchases.subscriptionsv2`) con una cuenta de servicio (secret nuevo), escribe el plan y
+  **reconoce la compra** (`acknowledge`) antes de 3 días, o Google la reembolsa sola.
+- **Cambios de estado:** Real-time Developer Notifications por Pub/Sub con push a una ruta del
+  worker que verifica el JWT de Pub/Sub. Cada aviso se reconsulta en la API (renovación,
+  cancelación, periodo de gracia, retención de cuenta, revocación) con el mismo guardia de orden
+  que `stripe_event_created`.
+- **Proveedor:** integración directa (decisión 4), sin SDK de terceros, con el mismo estilo de
+  `billing.ts`/`stripe.ts`.
+- **Pruebas:** licencias de prueba en Play Console y la pista de prueba cerrada (la misma de los
+  12 testers).
+
+### Superficie de código que cambia dentro de la app
+
+Todo lo que muestra precio, botón de pago o invitación a comprar tiene que ramificar con un
+`isNativeShell()`: en la app, el botón abre la compra de Play y nunca Stripe ni un enlace a la
+web. Llamadas que usan `PlanNote`, `TrialEndSheet`,
+`TrialWarningNote`, `TrialStatusLine` o `CarneSheet` (al 2026-12-04):
+
+`App.tsx`, `Account.tsx`, `CarneSheet.tsx`, `TrialEndSheet.tsx`, `TrialWarningNote.tsx`,
+`TrialStatusLine.tsx`, `Shelf.tsx`, `Journey.tsx`, `GamePanel.tsx`, `CompanionCloset.tsx`,
+`SectionPreview.tsx`, `AttachBookSheet.tsx`, `WordPanel.tsx`, `ResumeSessionOverlay.tsx`,
+`reader/ReaderOverlays.tsx`, `reader/ReaderNotices.tsx`, `notebook/FreeModes.tsx`,
+`notebook/PracticeCard.tsx`.
+
+Llaman a `/api/billing/checkout` o `/portal`: `ReaderCard.tsx` y `TrialEndSheet.tsx`. También
+cambian los textos con precio («$59 MXN», «ahorras $209 al año», `ReaderCard.tsx`): en la app,
+el precio sale de `products()` de la tienda, nunca de una cifra fija. Una prueba debe fallar si
+aparece un `href`/`fetch` a `billing/checkout` o `billing/portal` con `isNativeShell()`
+verdadero.
+
+### Cambios en el servidor (Android v1 y, después, iOS)
+
+- **Migración nueva (038).** `lecta_user_plan` tiene forma de Stripe. Hacen falta columnas
+  `store` (`stripe`/`app_store`/`play`) y `store_original_transaction_id`. Se aplica con el
+  procedimiento de `AGENTS.md`: desbloquear `schema_locked`, `db:migrate`, volver a bloquear,
+  mirar `SHOW JOBS` antes, primero en `lecta_dev` y en `lecta` solo con autorización.
+- **Entrada de eventos:** RevenueCat (un webhook para ambas tiendas) o directo (App Store Server
+  Notifications v2 y Google RTDN por Pub/Sub). Ambas escriben con `upsertPlanFromStripe`
+  generalizado y el mismo guardia de orden de eventos (`stripe_event_created`).
+- **Doble suscripción** (Stripe y tienda a la vez): gana el vencimiento más lejano, y la app avisa
+  para que el usuario cancele una. Ninguna de las dos se cancela sola.
+- **Borrado de cuenta:** `cancelBillingForDeletion` no puede cancelar una suscripción de App
+  Store o Play desde el servidor. El flujo de borrado debe decir cómo cancelarla en Ajustes de la
+  tienda (Apple también lo pide).
+- **Prueba inversa contra oferta de la tienda:** la prueba de 14 días del servidor ya da Lecta+.
+  Una oferta introductoria de la tienda la duplicaría. Propuesta: sin oferta introductoria en la
+  tienda.
+- **Comisión:** 15 % en el Small Business Program de Apple. Google anunció en 2026 un 10 % de
+  servicio en suscripciones, con detalles por mercado pendientes (**verificar** ambas cifras para
+  México). Los precios de tienda en MXN incluyen IVA y la tienda lo entera. Si la comisión se
+  calcula sobre el precio sin IVA, $59 MXN al mes dejan unos 59 / 1,16 × 0,85 ≈ **$43 MXN**, no
+  $50 (**verificar** el manejo del IVA en cada tienda).
+
+## Sesión y enlaces del correo
+
+Problema de las dos arquitecturas: el enlace mágico y el de verificación abren el **navegador**,
+así que la sesión se queda en Safari/Chrome y no en la app.
+
+- **Universal Links (iOS) y App Links (Android)** sobre las rutas de verificación de
+  `/api/auth/*` y `/?abrir=`.
+- Archivos `apple-app-site-association` (sin extensión, `application/json`) y
+  `assetlinks.json` bajo `/.well-known/`. Cómo servirlos está **por comprobar**:
+  - `/.well-known/*` no está en los negativos de `run_worker_first` (`wrangler.jsonc`), así que
+    pasa primero por el worker y luego cae a `env.ASSETS`. Como con `!/tts/*`, para que una regla
+    de `public/_headers` aplique hay que añadir `!/.well-known/*`, o bien servir los dos archivos
+    desde el worker con `Content-Type` explícito.
+  - Comprobar que Vite y la subida de assets de Wrangler no se saltan un directorio que empieza
+    con punto.
+  - Comprobar que el fallback SPA no devuelve `index.html` si el archivo falta.
+  - `isProbePath` no lo toca. En workers.dev la ruta sin extensión recibe 301 a `lectal.app`,
+    que es el dominio que Apple y Google consultan.
+- Con A: la app recibe el enlace, llama ella misma a la verificación y guarda el token *bearer*.
+- **Sign in with Apple no hace falta:** Lecta solo usa correo y contraseña o enlace mágico, sin
+  inicio de sesión social (guía 4.8).
+- **El borrado de cuenta dentro de la app** (exigido por Apple) ya existe.
+
+## Audio en segundo plano (spike, sin garantía)
+
+- **iOS:** Kitten corre como WASM en un worker, movido por JS y Web Audio dentro de WKWebView.
+  **No está establecido** que WebKit lo mantenga vivo con la pantalla bloqueada aunque la app
+  declare `UIBackgroundModes: audio` y active `AVAudioSession` con categoría `playback`. El spike
+  mide si una sesión de voz neural sigue 5 minutos bloqueada. Respaldo si falla:
+  `AVSpeechSynthesizer` nativo para la voz del sistema en segundo plano. La neural quedaría solo
+  en primer plano. Si el spike sale bien, `IS_IOS` (`ttsSpeech.ts`), que hoy deshabilita
+  «Escuchar en segundo plano», necesita una excepción para `isNativeShell()`.
+- **Android:** con la Activity en segundo plano, el WebView puede pausar timers. Hace falta un
+  servicio en primer plano de tipo `mediaPlayback`, el permiso `FOREGROUND_SERVICE_MEDIA_PLAYBACK`
+  (Android 14) y su declaración en Play Console. Se mide igual que en el Z Flip5 (ver «Audio en
+  segundo plano» en `AGENTS.md`), comparando el RTF de Kitten con la app oculta.
+
+## Requisitos de las tiendas
+
+- **Google Play:** cuota única de $25 USD. Una **cuenta personal** creada después del
+  2023-11-13 necesita una **prueba cerrada con al menos 12 testers durante 14 días seguidos**
+  antes de pedir acceso a producción. Las cuentas de organización están exentas según fuentes
+  secundarias (**verificar**). Declaraciones de permisos (`ACCESS_NOTIFICATION_POLICY`, servicio
+  en primer plano) y ficha de seguridad de datos coherente con `LegalNotice`.
+- **App Store:** $99 USD al año. Etiquetas de privacidad, revisión de 3.1.1 (IAP), 4.2 (función
+  mínima) y 5.1.1(v) (borrado de cuenta). El entitlement de Screen Time no se pide en la v1.
+
+## Fases
+
+1. **Spike Android (1–2 días, en rama propia):** Capacitor con assets empaquetados en el Z Flip5.
+   Comprueba la sesión *bearer*, Turnstile (y si pasa con un `server.hostname` propio),
+   `AutomaticZenRule` con apagado programado y audio con servicio en primer plano. Sale con un sí
+   o un no por punto.
+2. **Android v1:** puerto `Platform`, `apiUrl()` con su regla de lint, sesión *bearer*, Retiro
+   con «No molestar», App Links, CORS/`trustedOrigins`, mínimo de versión, Play Billing con la migración
+   038 y sus rutas del worker, y la prueba cerrada de 14 días.
+3. **Spike iOS:** audio con pantalla bloqueada (decide si vale la pena), Universal Links y
+   sesión.
+4. **iOS v1:** StoreKit sobre el mismo plugin `Billing` y la misma migración 038, Focus Filter,
+   App Intent y guía de Atajos.
+5. **Después:** Screen Time en iOS.
+
+## Decisiones para Luis
+
+1. ~~¿iOS entra al plan?~~ **Decidido:** Android primero, contratos listos para iOS.
+2. **Live Updates** (paquete web firmado, servido desde R2) o solo publicaciones en la tienda con
+   mínimo de versión. La arquitectura A ya está decidida.
+3. ~~Solo consumo o Play Billing~~ **Decidido:** Play Billing en Android v1. Los eventos `app:*`
+   de la app llevan su propio `source` en `PLAN_SOURCES` para que `retention:stats` separe la
+   conversión en la tienda de la web.
+4. ~~Proveedor de IAP~~ **Decidido (2026-12-04):** integración directa con Google Play, sin
+   RevenueCat. StoreKit se integrará también directo cuando llegue iOS.
+5. **Cuentas de desarrollador.** Luis figura como persona física. Una cuenta de organización en
+   Play pide número D-U-N-S de una persona moral, así que el camino realista es la cuenta
+   personal con la prueba de 12 testers durante 14 días. En la App Store, una cuenta individual
+   muestra su nombre legal como vendedor.
+6. **Turnstile en la app:** atestación nativa (Play Integrity / App Attest, igual en las dos
+   plataformas, con una verificación propia en el worker) o la alternativa que salga del spike.
+
+## Fuentes
+
+- Android 15, cambios de comportamiento («No molestar» y reglas implícitas):
+  https://developer.android.com/about/versions/15/behavior-changes-15
+- `AutomaticZenRule`: https://developer.android.com/reference/android/app/AutomaticZenRule
+- App Review Guidelines (3.1.1, 3.1.3): https://developer.apple.com/app-store/review/guidelines/
+- Foros de Apple sobre 3.1.3(b), relatos de desarrolladores y no postura oficial:
+  https://developer.apple.com/forums/thread/828238 ·
+  https://developer.apple.com/forums/thread/825551
+- Entitlement de enlace externo por país (fuente secundaria):
+  https://newly.app/how-to/app-store-external-purchase-link
+- Billing choice de Google Play: https://support.google.com/googleplay/android-developer/answer/16497028 ·
+  https://android-developers.googleblog.com/2026/06/play-expanded-billing.html
+- Prueba cerrada de 12 testers: https://support.google.com/googleplay/android-developer/answer/14151465
+- Capacitor, `server.url` no es para producción: https://capacitorjs.com/docs/config ·
+  https://capawesome.io/blog/the-right-way-to-update-your-capacitor-app-remotely/ (proveedor)
+- Better Auth en Capacitor (`bearer`, `trustedOrigins`; fuente secundaria):
+  https://capgo.app/blog/how-to-use-better-auth-in-capacitor-apps/
+- Service workers en WKWebView y `WKAppBoundDomains`: https://developer.apple.com/forums/thread/781744
