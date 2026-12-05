@@ -52,3 +52,18 @@ export async function install(): Promise<void> {
     return res;
   };
 }
+
+// Contrato común de «No molestar» durante el Retiro (Android: AutomaticZenRule;
+// iOS lo implementará más adelante con otra técnica, el contrato no cambia).
+export interface FocusPlugin {
+  start(options: { durationMs?: number }): Promise<{
+    state: "started" | "no-permission" | "failed";
+    deadlineMs?: number;
+  }>;
+  stop(): Promise<void>;
+  cleanup(options: { retreatRunning: boolean }): Promise<{ cleaned: boolean }>;
+  hasPermission(): Promise<{ granted: boolean }>;
+  openPermissionSettings(): Promise<void>;
+}
+
+export const Focus = registerPlugin<FocusPlugin>("Focus");
