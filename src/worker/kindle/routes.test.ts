@@ -54,6 +54,7 @@ vi.mock("../auth", () => {
     closePool: () => Promise.resolve(),
   };
   return {
+    APP_ORIGINS: ["https://localhost"],
     createAuth: () => authObj,
     createScopedAuth: () => ({ auth: authObj, closePool: () => Promise.resolve() }),
     closePoolSafe: (closePool: () => Promise<void>) => closePool(),

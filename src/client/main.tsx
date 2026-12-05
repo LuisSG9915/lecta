@@ -5,12 +5,11 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { initCssGuard } from "./lib/css-guard";
 import { installClientErrorReporting } from "./lib/client-errors";
 import { applyTheme, loadTheme } from "./lib/settings";
-import {
-  clearForeignServiceWorker,
-  registerServiceWorker,
-} from "./lib/sw-register";
+import { clearForeignServiceWorker, registerServiceWorker } from "./lib/sw-register";
 import { installNative, isNativeShell } from "./platform";
 import "./styles.css";
+
+const native = isNativeShell();
 
 initCssGuard();
 installClientErrorReporting();
@@ -18,7 +17,7 @@ applyTheme(loadTheme());
 
 // Solo en producción: en dev el SW rompería HMR y enmascararía
 // errores. Se registra tras load para no competir con el arranque.
-if (import.meta.env.PROD && !isNativeShell() && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !native && "serviceWorker" in navigator) {
   if (document.readyState === "complete") {
     void registerServiceWorker();
   } else {
@@ -32,8 +31,7 @@ if (import.meta.env.PROD && !isNativeShell() && "serviceWorker" in navigator) {
   void clearForeignServiceWorker();
 }
 
-async function boot(): Promise<void> {
-  if (isNativeShell()) await installNative().catch(() => undefined);
+const render = () =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ErrorBoundary>
@@ -41,5 +39,5 @@ async function boot(): Promise<void> {
       </ErrorBoundary>
     </StrictMode>,
   );
-}
-void boot();
+if (native) void installNative().then(render, render);
+else render();

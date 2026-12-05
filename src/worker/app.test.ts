@@ -1057,3 +1057,29 @@ describe("GET /api/error-reports", () => {
     expect(body.rows[0]?.hits).toBe(3);
   });
 });
+
+describe("CORS de /api/* para la app nativa", () => {
+  const preflight = (origin: string) =>
+    app.request("/api/positions", {
+      method: "OPTIONS",
+      headers: {
+        origin,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization,x-lecta-user-id",
+      },
+    });
+
+  it("responde al preflight del origen de la app con las cabeceras permitidas", async () => {
+    const res = await preflight("https://localhost");
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe("https://localhost");
+    expect(res.headers.get("access-control-allow-headers")).toContain("authorization");
+    expect(res.headers.get("access-control-allow-headers")).toContain("x-lecta-reset");
+    expect(res.headers.get("access-control-expose-headers")).toContain("set-auth-token");
+  });
+
+  it("no concede ningún origen ajeno", async () => {
+    const res = await preflight("https://evil.example");
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

@@ -10,6 +10,9 @@ export default tseslint.config(
       "mcp/dist/**",
       ".wrangler/**",
       "artifacts/**",
+      // Proyecto Android (Gradle, assets copiados por cap sync) y sondas CDP del spike.
+      "android/**",
+      "scripts/android-spike/**",
       "coverage/**",
       // Skills de agentes instaladas (código de terceros, no de Lecta).
       ".agents/**",

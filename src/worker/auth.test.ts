@@ -24,7 +24,10 @@ vi.mock("better-auth/api", () => ({
     }
   },
 }));
-vi.mock("better-auth/plugins", () => ({ magicLink: mocks.magicLink }));
+vi.mock("better-auth/plugins", () => ({
+  magicLink: mocks.magicLink,
+  bearer: () => ({ id: "bearer" }),
+}));
 vi.mock("kysely", () => ({ Kysely: class {}, PostgresDialect: class {} }));
 vi.mock("pg", () => ({
   default: {
@@ -65,12 +68,13 @@ type AuthConfig = {
   };
 };
 
-const lastAuthConfig = () =>
-  mocks.betterAuth.mock.calls.at(-1)?.[0] as unknown as AuthConfig;
+const lastAuthConfig = () => mocks.betterAuth.mock.calls.at(-1)?.[0] as unknown as AuthConfig;
 const lastSendMagicLink = () =>
-  (mocks.magicLink.mock.calls.at(-1)?.[0] as {
-    sendMagicLink: (args: { email: string; url: string }) => Promise<void>;
-  }).sendMagicLink;
+  (
+    mocks.magicLink.mock.calls.at(-1)?.[0] as {
+      sendMagicLink: (args: { email: string; url: string }) => Promise<void>;
+    }
+  ).sendMagicLink;
 
 const envWithDb = { DATABASE_URL: "postgres://lecta:test@localhost/lecta_dev" };
 const envWithResend = {
@@ -109,8 +113,7 @@ describe("correo de autenticación", () => {
       config.emailAndPassword.sendResetPassword({ user, url: FAKE_URL }),
       config.user.deleteUser.sendDeleteAccountVerification({ user, url: FAKE_URL }),
     ];
-    for (const send of sends)
-      await expect(send).rejects.toThrow("correo no está configurado");
+    for (const send of sends) await expect(send).rejects.toThrow("correo no está configurado");
 
     // Nada de «el enlace quedó en el log»: ni la URL con token ni el
     // correo pueden aparecer en la salida.
@@ -129,9 +132,7 @@ describe("correo de autenticación", () => {
     );
 
     createAuth(envWithResend, "https://lecta.test");
-    await expect(
-      lastSendMagicLink()({ email: FAKE_EMAIL, url: FAKE_URL }),
-    ).rejects.toThrow("401");
+    await expect(lastSendMagicLink()({ email: FAKE_EMAIL, url: FAKE_URL })).rejects.toThrow("401");
 
     expect(error).toHaveBeenCalledTimes(1);
     const message = String(error.mock.calls[0]?.[0]);
@@ -151,9 +152,7 @@ describe("correo de autenticación", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.resend.com/emails");
-    expect((init.headers as Record<string, string>).Authorization).toBe(
-      "Bearer re_ficticio",
-    );
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer re_ficticio");
     const body = JSON.parse(String(init.body)) as {
       to: string[];
       subject: string;
@@ -179,7 +178,10 @@ describe("alta: alias y desechables (F12)", () => {
     await expect(
       hooks().databaseHooks.user.create.before({ email: "Ab+promo@Gmail.com" }),
     ).rejects.toMatchObject({
-      body: { code: "ACCOUNT_EXISTS", message: "Ya hay una cuenta con este correo. Inicia sesión." },
+      body: {
+        code: "ACCOUNT_EXISTS",
+        message: "Ya hay una cuenta con este correo. Inicia sesión.",
+      },
     });
     const [sql, params] = dbQueryMock.mock.calls[0];
     expect(String(sql)).toContain('FROM "user"');
@@ -224,7 +226,9 @@ describe("gestión del ciclo de vida del pool pg", () => {
 
   it("createAuth adjunta closePool y funciona igual", async () => {
     poolEndMock.mockClear();
-    const auth = createAuth(envWithDb, "https://lecta.test") as unknown as { closePool: () => Promise<void> };
+    const auth = createAuth(envWithDb, "https://lecta.test") as unknown as {
+      closePool: () => Promise<void>;
+    };
     expect(typeof auth.closePool).toBe("function");
     await auth.closePool();
     expect(poolEndMock).toHaveBeenCalledTimes(1);
@@ -262,10 +266,7 @@ describe("purga total al borrar la cuenta", () => {
       cursor: "next",
       limit: 1000,
     });
-    expect(remove).toHaveBeenNthCalledWith(1, [
-      "books/u1/a.epub",
-      "books/u1/b.epub",
-    ]);
+    expect(remove).toHaveBeenNthCalledWith(1, ["books/u1/a.epub", "books/u1/b.epub"]);
     expect(remove).toHaveBeenNthCalledWith(2, ["books/u1/c.epub"]);
   });
 
@@ -297,9 +298,9 @@ describe("purga total al borrar la cuenta", () => {
     const list = vi.fn();
     const bucket = { list, delete: vi.fn() } as unknown as R2Bucket;
     createAuth({ ...envWithDb, BOOKS: bucket }, "https://lecta.test");
-    await expect(
-      lastAuthConfig().user.deleteUser.beforeDelete({ id: "u1" }),
-    ).rejects.toThrow("No se pudo cancelar");
+    await expect(lastAuthConfig().user.deleteUser.beforeDelete({ id: "u1" })).rejects.toThrow(
+      "No se pudo cancelar",
+    );
     expect(list).not.toHaveBeenCalled();
     cancel.mockRestore();
   });
@@ -316,22 +317,15 @@ describe("purga total al borrar la cuenta", () => {
     createAuth({ ...envWithDb, BOOKS: bucket }, "https://lecta.test");
     await lastAuthConfig().user.deleteUser.beforeDelete({ id: "u1" });
 
-    expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({ prefix: "books/u1/" }),
-    );
-    expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({ prefix: "user-books/u1/" }),
-    );
-    expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({ prefix: "coach/v1/u1/" }),
-    );
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ prefix: "books/u1/" }));
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ prefix: "user-books/u1/" }));
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ prefix: "coach/v1/u1/" }));
     expect(remove).toHaveBeenCalledWith(["coach/v1/u1/a.epub"]);
     expect(remove).toHaveBeenCalledWith(["books/u1/a.epub"]);
     expect(remove).toHaveBeenCalledWith(["user-books/u1/a.epub"]);
-    expect(dbQueryMock).toHaveBeenCalledWith(
-      expect.stringContaining("DELETE FROM user_books"),
-      ["u1"],
-    );
+    expect(dbQueryMock).toHaveBeenCalledWith(expect.stringContaining("DELETE FROM user_books"), [
+      "u1",
+    ]);
     expect(dbQueryMock).toHaveBeenCalledWith(
       expect.stringContaining("DELETE FROM kindle_link_codes"),
       ["u1", expect.any(Number)],

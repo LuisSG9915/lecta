@@ -325,3 +325,89 @@ así que la sesión se queda en Safari/Chrome y no en la app.
 - Better Auth en Capacitor (`bearer`, `trustedOrigins`; fuente secundaria):
   https://capgo.app/blog/how-to-use-better-auth-in-capacitor-apps/
 - Service workers en WKWebView y `WKAppBoundDomains`: https://developer.apple.com/forums/thread/781744
+
+## Resultado del spike (2026-12-05)
+
+Rama `feat/android-spike`, un commit por punto. Dispositivo: Z Flip5 (SM-F731B), Android 17,
+WebView 158.0.8127.92, APK **debug** con assets empaquetados (`webDir: dist/client`, origen
+`https://localhost`). Capacitor **8** (la 9.1 exige `compileSdk` 37 y el SDK local llega a 36).
+Capturas y trazas en `artifacts/android-spike/` (carpeta ignorada por git). Sondas reproducibles en
+`scripts/android-spike/`.
+
+**No se hizo deploy, ni migración, ni secrets.** Todo lo que toca la API se probó contra un
+`vite preview` local (base `lecta_dev`) con `adb reverse tcp:5188`, no contra `lectal.app`: el
+worker de producción aún no tiene CORS ni `bearer()`.
+
+| # | Punto | Resultado | Evidencia |
+|---|---|---|---|
+| 1 | Arranque con assets empaquetados | **Sí**, con una excepción | Bienvenida, estantería, importar EPUB (`scroll.epub`), abrir y leer: ok. `p1-shelf.png`, `p1-reader.png`. **Voz del sistema: NO.** El WebView de Android no trae `speechSynthesis` (`typeof speechSynthesis === "undefined"`), así que `isTtsSupported()` es falso y el controlador no arranca. |
+| 2 | Sesión bearer, CORS, `trustedOrigins` | **Sí** (contra worker local) | `POST /api/auth/sign-in/email` desde `https://localhost` devuelve `set-auth-token`; el token se guarda cifrado (AES-GCM, clave en Android Keystore; `shared_prefs/lecta_session.xml` solo tiene texto cifrado) y tras `force-stop` la sesión sigue (`document.cookie` vacío, `localStorage` sin token). Preflight: `https://localhost` → 204 con `authorization, x-lecta-user-id, x-lecta-reset, x-captcha-response, x-lecta-client`; `https://evil.com` → sin `access-control-allow-origin`. Pruebas: 2 en `app.test.ts`. |
+| 3 | Turnstile | **No con la clave real en `https://localhost`; sí con `server.hostname = "lectal.app"`** | `localhost` + sitekey real → error `110200` (dominio no permitido) en 0,7 s; sitekey de prueba → token de 21 caracteres que el servidor rechaza. Con `server.hostname: "lectal.app"` + sitekey real → **token de 858 caracteres en 3,4 s**. No se verificó el token contra `siteverify` (no hay secret). |
+| 4 | «No molestar» | **Sí**, con límites | `AutomaticZenRule` «Lectura con Lecta» (`ZenRule … STATE_TRUE`, `zen_mode=1`), sin tocar el filtro global. Permiso `ACCESS_NOTIFICATION_POLICY` concedido por ti en Ajustes. Sin permiso: `{"state":"no-permission"}`, nada se activa. **Matar el proceso a mitad** (`kill -9`, app en Inicio): la alarma de seguridad apagó la regla a las 00:17:16 con plazo 00:16:15 (ventana de ~2 min). **`force-stop`**: Android borra las alarmas y la regla **se queda activa** (zen=1); `cleanup()` al abrir la apaga (`cleaned:true`, zen=0). 10 pruebas JVM de `FocusRuleController`. |
+| 5 | Voz neural en segundo plano | **Sí el servicio; la velocidad, no** | `PlaybackService` (`foregroundServiceType=mediaPlayback`): `isForeground=true`, tipo `0x2`. Con la app en Inicio 100 s, el renderer pasa a `foreground-boost` (no a `background`) y la sesión de medios sigue. Kitten (libro en inglés): RTF mediano **1,28 en primer plano y 1,22 en segundo**, ~1,8 frases/10 s en segundo plano. **No degrada en segundo plano, pero RTF >1 supera `NEURAL_SLOW_RTF` (1,0): la app se pasaría sola a la voz del sistema** y en el Chrome del mismo móvil `AGENTS.md` midió 4,5 frases/10 s. |
+
+### Hallazgos que cambian la fase 2
+
+1. **Voz del sistema nativa.** Hace falta un plugin `TextToSpeech` (Kotlin) para `speak`/`getVoices`,
+   o decidir que en la app solo hay voz neural. Sin eso, `speakWord`, el repaso en audio y el
+   respaldo por velocidad (`neuralSlowDemoted`) no tienen a dónde caer. El spike deja un
+   `speechSynthesis` inerte en `native.ts` solo para poder medir; no es camino de v1.
+2. **Rendimiento de Kitten en WebView** (RTF ~1,25 frente a ~0,3 en Chrome): causa **sin
+   investigar** (frases de ~10 palabras, móvil cargando al 50 %, WebView 158 sin hilos WASM
+   comprobados). Hay que repetir la medición contra Chrome en el mismo momento antes de
+   comprometer la voz neural en la v1. Si el WebView no alcanza, el respaldo es el plugin del punto 1.
+3. **Turnstile.** Dos caminos probados solo en el cliente: (a) `server.hostname = "lectal.app"`
+   pasa el widget, pero Capacitor intercepta **todo** `https://lectal.app/*` como asset local, así
+   que la API tendría que ir a otro host (`lecta.luis-sg9915.workers.dev`, que hoy redirige solo
+   páginas), el origen de la app pasaría a ser `https://lectal.app` y `trustedOrigins`/CORS lo
+   tendrían que admitir, y suplanta el dominio de producción dentro del WebView. (b) **Play
+   Integrity**: la app pide un token con `IntegrityManager.requestIntegrityToken(nonce)` (Google Play
+   Services, `cloudProjectNumber` de un proyecto de Google Cloud con la API activada) y lo manda en
+   una cabecera; el worker lo manda a `playintegrity.googleapis.com/…:decodeIntegrityToken` con una
+   cuenta de servicio (secret nuevo) y comprueba `appIntegrity`, `deviceIntegrity` y el nonce. Sustituye
+   al plugin `captcha` de Better Auth solo para el cliente nativo. No se implementó.
+4. **Rutas relativas que no pasan por `fetch`.** El envoltorio de `window.fetch` del spike cubre
+   `fetch`/`accountFetch`, pero las portadas son `<img src="/api/catalog/…/cover">` y devuelven
+   el `index.html` del asset loader (200, no imagen). `apiUrl()` explícito de la fase 2 tiene que
+   cubrir también `src`, `href` y `Worker`/`importScripts`.
+5. **`customFetchImpl` en `authClient`.** `better-auth` captura `fetch` al crear el cliente, antes de
+   que `native.ts` cargue. Se resolvió con `fetchOptions.customFetchImpl: (...a) => window.fetch(...a)`.
+6. **`/models/*` y `/tts/*` sin CORS.** Remotos desde `https://localhost` fallarían. El spike los
+   empaquetó en los assets del APK solo para medir. Fase 2: CORS también en `/models/*` y cabecera
+   en `_headers` para `/tts/*`, o empaquetarlos.
+7. **Alarma de seguridad.** `setAndAllowWhileIdle` deja hasta 1 h de margen; `setWindow(…, 60 s)`
+   quedó en ~2 min reales. Sin permiso de alarmas exactas no hay mejor. Tras `force-stop` la regla
+   solo la limpia el siguiente arranque: el Retiro debe llamar `cleanup()` en cada apertura.
+8. **Plugin `Focus` aún no conectado** al Retiro de `Reader.tsx`; el spike lo llama por CDP.
+9. **Registro de plugins en debug**: Capacitor escribe en logcat el resultado de `SecureSession.get`
+   (el token). Poner `loggingBehavior: "none"` en `capacitor.config.ts` de release.
+10. **JS inicial: 188,26 → 188,38 kB** (+0,12 kB, margen 16,62 kB). Por la regla de «no crecer» queda
+    pendiente recuperar ~0,12 kB en la fase 2 (el coste es la comprobación nativa de `main.tsx` y
+    `customFetchImpl`).
+11. **Android 17 / `targetSdk` 36**: el spike compila con `compileSdk`/`targetSdk` 36 (≥ 35 exigido para
+    `AutomaticZenRule`). Un `targetSdk` 37 exigirá platform 37 en el SDK.
+12. **Notificación del servicio.** No se pidió `POST_NOTIFICATIONS` en ejecución; el servicio corre
+    igual pero la notificación puede quedar oculta en Android 13+. La v1 debe pedir el permiso.
+
+### Sin probar
+
+- Controles de bloqueo de pantalla y pantalla bloqueada (exige tu PIN; `AGENTS.md` ya dice que la
+  neural aguantó ~90 s en Inicio y que bloquear quedó sin repetir).
+- Reinicio del teléfono con la regla activa.
+- Release firmado, R8, App Links, Play Integrity real, Play Billing.
+- Que el audio **se oiga**: el spike midió síntesis y reproducción por `AudioContext`, no escucha humana.
+- El token de Turnstile contra `siteverify`, y todo contra `lectal.app` real (CORS/bearer sin deploy).
+- Importar un libro de la cuenta (R2) y el sync completo; solo se probaron sesión, estantería, EPUB local y lectura.
+
+### Lo que necesito de ti para la fase 2
+
+1. **Cuenta de Play Console** (personal, $25 USD) y decisión de la prueba cerrada de 12 testers × 14 días.
+2. **Cuenta de servicio de Google** (Play Developer API + Play Integrity) y su secret en el worker
+   (`wrangler secret put`, tuyo), más el proyecto de Google Cloud con Play Integrity activado.
+3. **Autorización de deploy** del worker con CORS + `bearer()` + `APP_ORIGINS` (hoy solo en la rama).
+4. **Decisión de Turnstile** en la app: Play Integrity (recomendada, común a iOS con App Attest) o
+   `server.hostname` propio (descartada aquí por suplantar el dominio).
+5. **Decisión de Live Updates** (sigue abierta, decisión 2) o solo tienda + mínimo de versión.
+6. **Voz**: ¿plugin `TextToSpeech` nativo o solo voz neural en la app? Depende de repetir la medición
+   de Kitten (hallazgo 2).
+7. **Autorización de la migración 038** en `lecta_dev` y, después, en `lecta`.
