@@ -56,7 +56,7 @@ export async function shareNative({ files = [], title, text, url }: ShareInput):
   const written: string[] = [];
   for (const [i, file] of files.entries()) {
     const { uri } = await Filesystem.writeFile({
-      path: `share/${stamp}/${i}-${safeFileName(file.name)}`,
+      path: `share/${stamp}/${i}/${safeFileName(file.name)}`,
       data: await toBase64(file),
       directory: Directory.Cache,
       recursive: true,

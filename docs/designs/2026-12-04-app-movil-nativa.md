@@ -495,3 +495,29 @@ archivos grandes (base64 en memoria, ~3-4 copias: pendiente escribir por trozos 
   navegador; el `success_url` vuelve al navegador, no a la app (necesita App Links, hallazgo 4 del barrido). Google
   Play prohíbe cobrar suscripciones digitales fuera de Play Billing: **bloquea publicar** hasta tener Play Billing
   (fase 2) o esconder el cobro en nativo.
+
+### Calor (2026-12-05, Opus + medición)
+
+Luis sintió el móvil caliente al leer mucho rato. Medido en el Z Flip5 con la estantería quieta (`top`):
+**renderer 63–72 %, proceso de la app 69–80 %, SurfaceFlinger ~40 %**. Desactivar todas las animaciones CSS bajó
+el renderer a 4,5 %; la causa son las animaciones infinitas del gato (respiración, cola, parpadeo, paseo) sobre
+hijos de SVG, que este WebView no compone en la GPU. Con el arreglo (`html.native-shell`, `game.css`): **app 4,7 %,
+renderer 3,6 %, SF 3,3 %** en reposo. En el lector el renderer ya estaba en ~3,5 % (no hay animaciones activas).
+Además, el WebView nunca pasaba a `hidden` (los temporizadores del lector, latidos de la voz y wake lock seguían
+con la app en segundo plano): `installLifecycle` ahora simula `document.hidden`/`visibilityState` y despacha
+`visibilitychange` en `pause`/`resume` (medido: `hidden=true` en Inicio, `false` al volver).
+**Sin medir / sospechas de Opus que quedan:** voz neural con RTF > 1 (CPU al máximo toda la sesión, y sin
+`speechSynthesis` nativo no hay respaldo audible), `backdrop-filter` del dock del lector y del gato mini,
+`--grain` (feTurbulence) del `body` al desplazar, instalación del diccionario en el hilo principal (ahora que
+CORS la deja pasar: 4,8 MB, 126 905 lemas), wake lock durante toda la lectura (diseño de la web), y los dos
+`runFullSync` por `resume`. La medición del LMR-LX9 (Huawei, el móvil de Luis) queda pendiente: no estaba conectado.
+
+### Pendiente de probar, revisado (2026-12-05)
+
+Probado: CORS de `/dict` (SHA-256 `516f010b…` igual al de `DICTIONARY_PACKS`), `/tts` (3 276 800 bytes) y
+`/models` (24 369 971 bytes) desde el origen de la app; el botón real «Descargar mis datos (JSON)» de Tú abre la
+hoja de compartir con `lecta-respaldo-2026-12-05.json`; insets en Herbario y Tú.
+Sigue sin probar: Retiro con «No molestar» (`Focus` no está conectado a `Reader.tsx`), `AudioService` conectado
+a `useReaderTts`, reinicio con la regla activa, guardar de verdad en Drive, archivos grandes, pantalla bloqueada,
+lector en modo páginas con `padding-top`, Dialog/Sheet a pantalla completa, modo Flex y pantalla externa del
+Flip, giro a horizontal, portada de libro propio en R2, pago real de Stripe, y todo en el LMR-LX9.
