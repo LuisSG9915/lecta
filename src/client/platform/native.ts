@@ -13,8 +13,14 @@ export interface SecureSessionPlugin {
 export const SecureSession = registerPlugin<SecureSessionPlugin>("SecureSession");
 
 // Spike: VITE_NATIVE_API_BASE apunta a un worker local (adb reverse) para probar sin deploy.
-const API_BASE = (import.meta.env.VITE_NATIVE_API_BASE as string | undefined) ?? "https://lectal.app";
-const REMOTE_PREFIXES = ["/api/", "/models/", "/dict/", "/tts/"];
+const API_BASE =
+  (import.meta.env.VITE_NATIVE_API_BASE as string | undefined) ?? "https://lectal.app";
+// Spike de audio: VITE_NATIVE_BUNDLED_MODEL=1 deja /models y /tts en los assets del APK
+// (el worker no tiene CORS para ellos todavía).
+const BUNDLED_MODEL = import.meta.env.VITE_NATIVE_BUNDLED_MODEL === "1";
+const REMOTE_PREFIXES = BUNDLED_MODEL
+  ? ["/api/", "/dict/"]
+  : ["/api/", "/models/", "/dict/", "/tts/"];
 
 let token: string | null = null;
 
@@ -27,13 +33,38 @@ function rewrite(input: RequestInfo | URL): { url: string; remote: boolean } | n
   return { url: API_BASE + path, remote: true };
 }
 
+// SPIKE: Android WebView NO trae speechSynthesis (verificado en el Z Flip5, WebView 158).
+// Este stub inerte solo deja pasar los chequeos de soporte para probar la voz neural;
+// la voz del sistema necesita un plugin nativo de TextToSpeech (fase 2).
+function stubSpeechSynthesis(): void {
+  if ("speechSynthesis" in window) return;
+  const noop = () => undefined;
+  Object.defineProperty(window, "speechSynthesis", {
+    value: {
+      speak: noop,
+      cancel: noop,
+      pause: noop,
+      resume: noop,
+      getVoices: () => [],
+      speaking: false,
+      pending: false,
+      paused: false,
+      addEventListener: noop,
+      removeEventListener: noop,
+    },
+  });
+}
+
 export async function install(): Promise<void> {
+  stubSpeechSynthesis();
   token = (await SecureSession.get().catch(() => ({ token: null }))).token;
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const target = rewrite(input);
     if (!target) return nativeFetch(input, init);
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
     if (token) headers.set("authorization", `Bearer ${token}`);
     headers.set("x-lecta-client", "android/spike");
     const res = await nativeFetch(target.url, {
@@ -67,3 +98,11 @@ export interface FocusPlugin {
 }
 
 export const Focus = registerPlugin<FocusPlugin>("Focus");
+
+// Servicio en primer plano mediaPlayback: voz neural viva con la app oculta.
+export interface AudioServicePlugin {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export const AudioService = registerPlugin<AudioServicePlugin>("AudioService");
