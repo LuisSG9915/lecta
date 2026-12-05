@@ -3,6 +3,7 @@
 // la base remota y añadir el bearer guardado en el Keystore. En la v1 se
 // sustituye por apiUrl() explícito con regla de lint.
 import { registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { hasOpenOverlay } from "../lib/history";
 import { installFiles } from "./files";
 
 export interface SecureSessionPlugin {
@@ -89,6 +90,10 @@ export async function install(): Promise<void> {
   bridgeFullscreen();
   installFiles();
   syncSystemBars();
+  // Tema «auto»: el sistema cambia de esquema sin tocar el DOM; esperar a que acabe la transición.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
+    setTimeout(syncSystemBars, 400),
+  );
   new MutationObserver(syncSystemBars).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-theme", "class"],
@@ -159,8 +164,7 @@ export const AudioService = registerPlugin<AudioServicePlugin>("AudioService");
 export async function installBackButton(): Promise<void> {
   const { App } = await import("@capacitor/app");
   await App.addListener("backButton", () => {
-    const st = history.state as { lecta?: number } | null;
-    if (st?.lecta) history.back();
+    if (hasOpenOverlay()) history.back();
     else void App.minimizeApp();
   });
 }

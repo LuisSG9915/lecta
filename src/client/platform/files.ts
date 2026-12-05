@@ -31,12 +31,32 @@ export interface ShareInput {
   url?: string;
 }
 
+/** La app destino lee la URI después de elegirla: se purga lo viejo, nunca al compartir. */
+export async function purgeOldShares(maxAgeMs = 10 * 60 * 1000): Promise<void> {
+  try {
+    const { files } = await Filesystem.readdir({ path: "share", directory: Directory.Cache });
+    for (const entry of files) {
+      const stamp = Number(entry.name.split("-")[0]);
+      if (!Number.isFinite(stamp) || Date.now() - stamp > maxAgeMs) {
+        await Filesystem.rmdir({
+          path: `share/${entry.name}`,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+      }
+    }
+  } catch {
+    // Sin carpeta todavía: nada que purgar.
+  }
+}
+
 export async function shareNative({ files = [], title, text, url }: ShareInput): Promise<void> {
-  const stamp = Date.now();
+  void purgeOldShares();
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const written: string[] = [];
   for (const [i, file] of files.entries()) {
     const { uri } = await Filesystem.writeFile({
-      path: `share/${stamp}-${i}/${safeFileName(file.name)}`,
+      path: `share/${stamp}/${i}-${safeFileName(file.name)}`,
       data: await toBase64(file),
       directory: Directory.Cache,
       recursive: true,
@@ -51,15 +71,18 @@ export async function shareNative({ files = [], title, text, url }: ShareInput):
       throw new DOMException("Share canceled", "AbortError");
     }
     throw err;
-  } finally {
-    for (const path of written) {
-      void Filesystem.rmdir({
-        path: path.replace(/^.*\/share\//, "share/").replace(/\/[^/]*$/, ""),
-        directory: Directory.Cache,
-        recursive: true,
-      }).catch(() => undefined);
-    }
   }
+}
+
+/** Solo archivos generados en la propia app: nada de /api/ ni de URLs ajenas. */
+export function isInlineHref(href: string): boolean {
+  return /^(blob|data):/i.test(href);
+}
+
+/** Cancelar es normal; cualquier otro fallo no puede ser silencioso (un respaldo perdido). */
+function reportFailure(err: unknown): void {
+  if ((err as { name?: string })?.name === "AbortError") return;
+  window.alert("No se pudo guardar el archivo. Inténtalo de nuevo.");
 }
 
 /** Guarda un archivo descargado ofreciendo la hoja del sistema. */
@@ -90,8 +113,8 @@ export function installFiles(): void {
   // como el del usuario en enlaces de descarga.
   const origClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-    if (this.hasAttribute("download") && this.href) {
-      void saveDownload(this.href, this.download).catch(() => undefined);
+    if (this.hasAttribute("download") && isInlineHref(this.href)) {
+      void saveDownload(this.href, this.download).catch(reportFailure);
       return;
     }
     origClick.call(this);
@@ -100,9 +123,9 @@ export function installFiles(): void {
     "click",
     (e) => {
       const a = (e.target as Element | null)?.closest?.("a[download]") as HTMLAnchorElement | null;
-      if (!a?.href) return;
+      if (!a || !isInlineHref(a.href)) return;
       e.preventDefault();
-      void saveDownload(a.href, a.download).catch(() => undefined);
+      void saveDownload(a.href, a.download).catch(reportFailure);
     },
     true,
   );

@@ -16,6 +16,7 @@
     "deploy": "vite build && wrangler deploy",
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && pnpm mcp:typecheck",
     "lint": "eslint . --max-warnings 0",
+    "cap:sync": "vite build && node scripts/cap-sync.mjs",
     "check:size": "node scripts/check-bundle-budget.mjs",
     "gate": "pnpm typecheck && pnpm lint && node scripts/test-trace.mjs && pnpm run build && pnpm run check:size",
     "symbols": "node --env-file=.env scripts/symbolicate.mjs",

@@ -383,7 +383,7 @@ worker de producción aún no tiene CORS ni `bearer()`.
 8. **Plugin `Focus` aún no conectado** al Retiro de `Reader.tsx`; el spike lo llama por CDP.
 9. **Registro de plugins en debug**: Capacitor escribe en logcat el resultado de `SecureSession.get`
    (el token). Poner `loggingBehavior: "none"` en `capacitor.config.ts` de release.
-10. **JS inicial: 188,26 → 188,38 kB** (+0,12 kB, margen 16,62 kB). Por la regla de «no crecer» queda
+10. **JS inicial: 188,26 → 188,57 kB** (+0,31 kB, margen 16,43 kB; `hasOpenOverlay` de `history.ts` sacó ese módulo a un chunk compartido de arranque). Por la regla de «no crecer» queda
     pendiente recuperar ~0,12 kB en la fase 2 (el coste es la comprobación nativa de `main.tsx` y
     `customFetchImpl`).
 11. **Android 17 / `targetSdk` 36**: el spike compila con `compileSdk`/`targetSdk` 36 (≥ 35 exigido para
@@ -438,10 +438,9 @@ con Opus sobre toda la app.
   (`history.state.lecta`) hace `history.back()` y su `popstate` la cierra; en la raíz la app pasa a segundo
   plano (`minimizeApp`, la voz y la posición siguen vivas). Medido: lector → atrás → estantería → atrás →
   launcher con el proceso vivo.
-- **Edge-to-edge**: `viewport-fit=cover` en `index.html` (con él SystemBars inyecta
-  `--safe-area-inset-*`: top 31 px, bottom 15 px medidos), clase `native-shell` en `<html>`, padding superior
+- **Edge-to-edge**: `viewport-fit=cover` **solo en el `index.html` empaquetado en la app** (`scripts/cap-sync.mjs`, `pnpm cap:sync`: en la web cambiaría `env(safe-area-inset-*)` en iOS y Chrome edge-to-edge, y inyectarla en ejecución no sirve porque SystemBars la lee al cargar; medido: 0 px inyectada tarde, top 31 px / bottom 15 px con la meta empaquetada), clase `native-shell` en `<html>`, padding superior
   en `body` y `.reader-bar`, y un velo bajo la barra de estado para que el texto no se mezcle con sus iconos.
-  En la web las variables no existen y las reglas no cambian nada.
+  En la web las variables no existen y las reglas `.native-shell` no actúan.
 - **Pantalla completa**: `BridgeWebChromeClient` cancelaba `requestFullscreen` al instante. `native.ts` lo
   puentea a `SystemBars.hide()/show()` (barras transitorias), con `document.fullscreenElement` y
   `fullscreenchange` coherentes, así que el control del lector y el Retiro funcionan sin tocar código web.
@@ -455,8 +454,7 @@ con Opus sobre toda la app.
    sin `resume` que refresque el plan, y **Play prohíbe cobrar fuera de Play Billing** (bloquea publicar).
 3. *Alta.* Voz del sistema muda (stub inerte, sin `SpeechSynthesisUtterance`): plugin `TextToSpeech`.
 4. *Alta.* `<img src="/api/…">` (portadas de Explora) y `sendBeacon` no pasan por el wrapper de `fetch`: `apiUrl()`.
-5. *Alta.* Descargas por blob/`<a download>` (respaldo, CSV, `.md`, postales, retrato) y Web Share no existen en
-   el WebView: `@capacitor/filesystem` + `@capacitor/share`. **Riesgo de perder el respaldo.**
+5. ~~Descargas y Web Share~~ **resuelto** (sección siguiente).
 6. *Alta.* «Ver con mi libro» del Kindle abre `localhost/k/preview` dentro del WebView: URL absoluta + `@capacitor/browser`.
 7. *Media.* Wake lock (la pantalla se apaga en el Retiro), recordatorios de hábito (`serviceWorker.ready` no
    resuelve), maleta sin conexión (supone SW), filtro MIME de `.srt`, ActionMode del sistema sobre los tiradores
@@ -470,9 +468,10 @@ con Opus sobre toda la app.
 y envuelve `HTMLAnchorElement.click` (y el clic del usuario en `a[download]`): escribe el archivo en la
 caché de la app (`@capacitor/filesystem`, `share/<sello>/<nombre>`, sin permisos de almacenamiento), abre la
 hoja de compartir del sistema (`@capacitor/share`: «Guardar en Drive/Archivos», WhatsApp, Gmail…) y borra la
-carpeta después. Cancelar = `AbortError`, como la API web. Cubre respaldo y CSV (`export.ts`), «Exportar .md»,
-postales, ex libris y retrato del gato, que usan esos dos caminos. **Probado en el Z Flip5:** un CSV con el mismo
-patrón de `downloadText` y una imagen por `navigator.share({files})` abren la hoja con el nombre y la miniatura
-correctos; `canShare` es verdadero. **Sin probar:** que los botones reales de Cuenta/Cuaderno/postales lo
-disparen (solo el patrón), guardar de verdad en Drive, archivos grandes (la lectura a base64 va en memoria) y
-(la cancelación sí se probó: cerrar la hoja da `AbortError`).
+carpeta después. Cancelar = `AbortError`, como la API web. Debería cubrir respaldo y CSV (`export.ts`), «Exportar .md», postales, ex libris y retrato del gato, que usan esos dos
+caminos (**no verificado con los botones reales, solo con el mismo patrón**). Probado en el Z Flip5: un CSV y una imagen
+por `navigator.share({files})` abren la hoja con nombre y miniatura correctos, `canShare` es verdadero y cerrar la
+hoja da `AbortError`. Tras la revisión: solo se interceptan `blob:` y `data:` (nunca `/api/…`), la carpeta de
+caché no se borra al compartir (la app destino lee la URI después) sino al compartir de nuevo si tiene más de 10 min,
+y un fallo distinto de cancelar avisa con `alert` en vez de callar. **Sin probar:** guardar de verdad en Drive,
+archivos grandes (base64 en memoria, ~3-4 copias: pendiente escribir por trozos o poner tope) y los botones reales.
