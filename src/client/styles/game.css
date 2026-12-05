@@ -5770,3 +5770,19 @@
     animation-play-state: paused !important;
   }
 }
+
+/* App nativa: el WebView (Chrome 114 en algunos móviles) no compone las animaciones de
+   hijos de SVG en la GPU: respiración, cola, parpadeo y paseo infinitos mantenían ~70 % de CPU
+   en el renderer, otro ~70 % en el proceso de la app y ~40 % en SurfaceFlinger con la
+   estantería quieta (medido en el Z Flip5: 63 % → 4,5 % sin ellas). El gato queda quieto en
+   reposo; las animaciones de un solo disparo (celebrar, evolucionar) no cambian. */
+html.native-shell .cat--awake .cat-body,
+html.native-shell .cat--f-reading .cat-body,
+html.native-shell .cat--f-curious .cat-body,
+html.native-shell .cat--awake .cat-tail,
+html.native-shell .cat--f-reading .cat-tail,
+html.native-shell .cat .cat-eyes--open,
+html.native-shell .cat .cat-eyes--blink,
+html.native-shell .cat--p-walk .cat-figure {
+  animation: none;
+}

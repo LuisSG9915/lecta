@@ -187,10 +187,25 @@ export async function installBackButton(): Promise<void> {
 export async function installLifecycle(): Promise<void> {
   const { App } = await import("@capacitor/app");
   let retry: ReturnType<typeof setTimeout> | undefined;
+  // El WebView nunca pasa a «hidden»: sin esto las guardas por document.hidden (temporizadores del
+  // lector, latidos de la voz, wake lock) siguen trabajando con la app en segundo plano, que es
+  // calor y batería. Se simula la visibilidad real de la actividad.
+  let hidden = false;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (hidden ? "hidden" : "visible"),
+  });
+  const setHidden = (next: boolean) => {
+    hidden = next;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
   await App.addListener("pause", () => {
+    setHidden(true);
     window.dispatchEvent(new Event("pagehide"));
   });
   await App.addListener("resume", () => {
+    setHidden(false);
     window.dispatchEvent(new Event("online"));
     clearTimeout(retry);
     retry = setTimeout(() => window.dispatchEvent(new Event("online")), 65_000);
