@@ -2,7 +2,7 @@
 // Atajo solo del spike: envuelve window.fetch para reescribir rutas /api/… a
 // la base remota y añadir el bearer guardado en el Keystore. En la v1 se
 // sustituye por apiUrl() explícito con regla de lint.
-import { registerPlugin } from "@capacitor/core";
+import { registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 
 export interface SecureSessionPlugin {
   get(): Promise<{ token: string | null }>;
@@ -55,7 +55,42 @@ function stubSpeechSynthesis(): void {
   });
 }
 
+// Barras del sistema: el estilo sigue al tema de la app (no al uiMode del sistema) y la
+// «pantalla completa» web (Fullscreen API, que el WebView cancela solo) oculta las barras.
+function syncSystemBars(): void {
+  const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g);
+  if (!rgb) return;
+  const [r, g, b] = rgb.map(Number);
+  const dark = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
+  void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+}
+
+function bridgeFullscreen(): void {
+  let on = false;
+  const emit = () => document.dispatchEvent(new Event("fullscreenchange"));
+  const set = async (next: boolean) => {
+    if (next) await SystemBars.hide();
+    else await SystemBars.show();
+    on = next;
+    emit();
+  };
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    get: () => (on ? document.documentElement : null),
+  });
+  Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+  Element.prototype.requestFullscreen = () => set(true);
+  Document.prototype.exitFullscreen = () => set(false);
+}
+
 export async function install(): Promise<void> {
+  document.documentElement.classList.add("native-shell");
+  bridgeFullscreen();
+  syncSystemBars();
+  new MutationObserver(syncSystemBars).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class"],
+  });
   stubSpeechSynthesis();
   void installBackButton();
   token = (await SecureSession.get().catch(() => ({ token: null }))).token;

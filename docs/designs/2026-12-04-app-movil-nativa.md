@@ -426,3 +426,39 @@ el servicio muerto lanzan excepciones en Android 12+; `installNative` sin timeou
 6. **Voz**: ¿plugin `TextToSpeech` nativo o solo voz neural en la app? Depende de repetir la medición
    de Kitten (hallazgo 2).
 7. **Autorización de la migración 038** en `lecta_dev` y, después, en `lecta`.
+
+## Barrido de usabilidad del envoltorio (2026-12-05, Opus)
+
+Luis reportó: sin pantalla completa y «atrás» cierra la app desde el lector. Barrido de solo lectura
+con Opus sobre toda la app.
+
+**Corregido y probado en el Z Flip5** (commits de la rama):
+- **Atrás** (`@capacitor/app`, `installBackButton` en `native.ts`): sin listener, Capacitor cerraba la
+  actividad en **todas** las pantallas aunque `lib/history.ts` tuviera capas abiertas. Ahora una capa
+  (`history.state.lecta`) hace `history.back()` y su `popstate` la cierra; en la raíz la app pasa a segundo
+  plano (`minimizeApp`, la voz y la posición siguen vivas). Medido: lector → atrás → estantería → atrás →
+  launcher con el proceso vivo.
+- **Edge-to-edge**: `viewport-fit=cover` en `index.html` (con él SystemBars inyecta
+  `--safe-area-inset-*`: top 31 px, bottom 15 px medidos), clase `native-shell` en `<html>`, padding superior
+  en `body` y `.reader-bar`, y un velo bajo la barra de estado para que el texto no se mezcle con sus iconos.
+  En la web las variables no existen y las reglas no cambian nada.
+- **Pantalla completa**: `BridgeWebChromeClient` cancelaba `requestFullscreen` al instante. `native.ts` lo
+  puentea a `SystemBars.hide()/show()` (barras transitorias), con `document.fullscreenElement` y
+  `fullscreenchange` coherentes, así que el control del lector y el Retiro funcionan sin tocar código web.
+  Medido: `fullscreenElement` verdadero y barras ocultas.
+- **Color de los iconos de las barras** sigue al tema de la app (luminancia del fondo), no al modo del sistema.
+
+**Pendiente (orden de la revisión):**
+1. *Bloqueante.* Registro y enlace mágico fallan: `localhost` usa la sitekey de prueba y el servidor la rechaza
+   (hallazgo 3 del spike); solo entra quien tiene contraseña.
+2. *Alta.* Correos abren el navegador, no la app (sin App Links ni `appUrlOpen`); retorno del pago de Stripe
+   sin `resume` que refresque el plan, y **Play prohíbe cobrar fuera de Play Billing** (bloquea publicar).
+3. *Alta.* Voz del sistema muda (stub inerte, sin `SpeechSynthesisUtterance`): plugin `TextToSpeech`.
+4. *Alta.* `<img src="/api/…">` (portadas de Explora) y `sendBeacon` no pasan por el wrapper de `fetch`: `apiUrl()`.
+5. *Alta.* Descargas por blob/`<a download>` (respaldo, CSV, `.md`, postales, retrato) y Web Share no existen en
+   el WebView: `@capacitor/filesystem` + `@capacitor/share`. **Riesgo de perder el respaldo.**
+6. *Alta.* «Ver con mi libro» del Kindle abre `localhost/k/preview` dentro del WebView: URL absoluta + `@capacitor/browser`.
+7. *Media.* Wake lock (la pantalla se apaga en el Retiro), recordatorios de hábito (`serviceWorker.ready` no
+   resuelve), maleta sin conexión (supone SW), filtro MIME de `.srt`, ActionMode del sistema sobre los tiradores
+   propios, `100vh` → `100dvh`, `env(safe-area-inset-bottom)` sin respaldo para WebView < 140, bordes laterales
+   en horizontal, pantalla externa y modo Flex del Flip, splash con el color del papel, doble «atrás» con aviso.
