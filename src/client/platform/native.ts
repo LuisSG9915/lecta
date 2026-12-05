@@ -67,14 +67,21 @@ export async function install(): Promise<void> {
     );
     if (token) headers.set("authorization", `Bearer ${token}`);
     headers.set("x-lecta-client", "android/spike");
-    const res = await nativeFetch(target.url, {
-      ...(input instanceof Request ? {} : {}),
-      method: init?.method ?? (input instanceof Request ? input.method : "GET"),
-      body: init?.body ?? undefined,
-      signal: init?.signal ?? undefined,
+    const base = input instanceof Request ? input : undefined;
+    const res = await nativeFetch(new Request(target.url, base), {
+      ...init,
       headers,
       credentials: "omit",
     });
+    // Sesión terminada: fuera del Keystore y de la memoria.
+    const path = target.url.slice(API_BASE.length);
+    if (
+      (res.ok && /^\/api\/auth\/(sign-out|delete-user)/.test(path)) ||
+      (res.status === 401 && path.startsWith("/api/auth/get-session"))
+    ) {
+      token = null;
+      void SecureSession.clear();
+    }
     const fresh = res.headers.get("set-auth-token");
     if (fresh && fresh !== token) {
       token = fresh;

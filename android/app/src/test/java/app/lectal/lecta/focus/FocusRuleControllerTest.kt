@@ -13,7 +13,10 @@ private class FakeZen(var access: Boolean = true) : ZenApi {
 
     override fun hasPolicyAccess() = access
 
+    var failCreate = false
+
     override fun createRule(): String {
+        if (failCreate) throw SecurityException("tope")
         created++
         return "rule-$created".also { active[it] = false }
     }
@@ -125,5 +128,38 @@ class FocusRuleControllerTest {
         ctl.onSafetyDeadline()
         assertFalse(zen.active["rule-1"]!!)
         assertFalse(store.active)
+    }
+
+    @Test
+    fun createRuleFailureReturnsFailedWithoutThrowing() {
+        zen.failCreate = true
+        assertEquals(StartResult.Failed, ctl.start(1000))
+        assertNull(sched.at)
+    }
+
+    @Test
+    fun reconcileTurnsOffExpiredRule() {
+        ctl.start(1000)
+        sched.cancel()
+        clock = 10_000
+        ctl.reconcile()
+        assertFalse(zen.active["rule-1"]!!)
+        assertFalse(store.active)
+    }
+
+    @Test
+    fun reconcileReschedulesPendingDeadline() {
+        val r = ctl.start(60_000) as StartResult.Started
+        sched.cancel()
+        clock = 2_000
+        ctl.reconcile()
+        assertEquals(r.deadlineMs, sched.at)
+        assertTrue(zen.active["rule-1"]!!)
+    }
+
+    @Test
+    fun reconcileDoesNothingWhenInactive() {
+        ctl.reconcile()
+        assertNull(sched.at)
     }
 }

@@ -49,7 +49,10 @@ class FocusRuleController(
 ) {
     fun start(durationMs: Long?): StartResult {
         if (!api.hasPolicyAccess()) return StartResult.NoPermission
-        val id = store.ruleId?.takeIf { api.ruleExists(it) } ?: api.createRule() ?: return StartResult.Failed
+        val id =
+            store.ruleId?.takeIf { api.ruleExists(it) }
+                ?: runCatching { api.createRule() }.getOrNull()
+                ?: return StartResult.Failed
         store.ruleId = id
         val wanted = durationMs?.takeIf { it > 0 } ?: MAX_DURATION_MS
         val deadline = now() + minOf(wanted, MAX_DURATION_MS)
@@ -79,6 +82,15 @@ class FocusRuleController(
         if (!store.active || retreatRunning) return false
         stop()
         return true
+    }
+
+    /**
+     * El sistema enlazó el servicio de condición (arranque, reinicio, proceso nuevo): si el plazo
+     * ya venció se apaga; si no, se reagenda la alarma (se pierde con el reinicio y con force-stop).
+     */
+    fun reconcile() {
+        if (!store.active) return
+        if (now() >= store.deadlineMs) stop() else scheduler.schedule(store.deadlineMs)
     }
 
     /** Llegó la alarma de seguridad (puede ser en un proceso recién creado). */

@@ -341,10 +341,10 @@ worker de producción aún no tiene CORS ni `bearer()`.
 | # | Punto | Resultado | Evidencia |
 |---|---|---|---|
 | 1 | Arranque con assets empaquetados | **Sí**, con una excepción | Bienvenida, estantería, importar EPUB (`scroll.epub`), abrir y leer: ok. `p1-shelf.png`, `p1-reader.png`. **Voz del sistema: NO.** El WebView de Android no trae `speechSynthesis` (`typeof speechSynthesis === "undefined"`), así que `isTtsSupported()` es falso y el controlador no arranca. |
-| 2 | Sesión bearer, CORS, `trustedOrigins` | **Sí** (contra worker local) | `POST /api/auth/sign-in/email` desde `https://localhost` devuelve `set-auth-token`; el token se guarda cifrado (AES-GCM, clave en Android Keystore; `shared_prefs/lecta_session.xml` solo tiene texto cifrado) y tras `force-stop` la sesión sigue (`document.cookie` vacío, `localStorage` sin token). Preflight: `https://localhost` → 204 con `authorization, x-lecta-user-id, x-lecta-reset, x-captcha-response, x-lecta-client`; `https://evil.com` → sin `access-control-allow-origin`. Pruebas: 2 en `app.test.ts`. |
+| 2 | Sesión bearer, CORS, `trustedOrigins` | **Sí, solo `sign-in/email`** (contra worker local; el enlace mágico abre Chrome, no la app, no hay App Links, y en producción alta y enlace mágico exigen captcha: hoy solo entra quien ya tiene cuenta verificada con contraseña) | `POST /api/auth/sign-in/email` desde `https://localhost` devuelve `set-auth-token`; el token se guarda cifrado (AES-GCM, clave en Android Keystore; `shared_prefs/lecta_session.xml` solo tiene texto cifrado) y tras `force-stop` la sesión sigue (`document.cookie` vacío, `localStorage` sin token). Preflight: `https://localhost` → 204 con `authorization, x-lecta-user-id, x-lecta-reset, x-captcha-response, x-lecta-client`; `https://evil.com` → sin `access-control-allow-origin`. Pruebas: 2 en `app.test.ts`. |
 | 3 | Turnstile | **No con la clave real en `https://localhost`; sí con `server.hostname = "lectal.app"`** | `localhost` + sitekey real → error `110200` (dominio no permitido) en 0,7 s; sitekey de prueba → token de 21 caracteres que el servidor rechaza. Con `server.hostname: "lectal.app"` + sitekey real → **token de 858 caracteres en 3,4 s**. No se verificó el token contra `siteverify` (no hay secret). |
 | 4 | «No molestar» | **Sí**, con límites | `AutomaticZenRule` «Lectura con Lecta» (`ZenRule … STATE_TRUE`, `zen_mode=1`), sin tocar el filtro global. Permiso `ACCESS_NOTIFICATION_POLICY` concedido por ti en Ajustes. Sin permiso: `{"state":"no-permission"}`, nada se activa. **Matar el proceso a mitad** (`kill -9`, app en Inicio): la alarma de seguridad apagó la regla a las 00:17:16 con plazo 00:16:15 (ventana de ~2 min). **`force-stop`**: Android borra las alarmas y la regla **se queda activa** (zen=1); `cleanup()` al abrir la apaga (`cleaned:true`, zen=0). 10 pruebas JVM de `FocusRuleController`. |
-| 5 | Voz neural en segundo plano | **Sí el servicio; la velocidad, no** | `PlaybackService` (`foregroundServiceType=mediaPlayback`): `isForeground=true`, tipo `0x2`. Con la app en Inicio 100 s, el renderer pasa a `foreground-boost` (no a `background`) y la sesión de medios sigue. Kitten (libro en inglés): RTF mediano **1,28 en primer plano y 1,22 en segundo**, ~1,8 frases/10 s en segundo plano. **No degrada en segundo plano, pero RTF >1 supera `NEURAL_SLOW_RTF` (1,0): la app se pasaría sola a la voz del sistema** y en el Chrome del mismo móvil `AGENTS.md` midió 4,5 frases/10 s. |
+| 5 | Voz neural en segundo plano | **Sí el servicio; la velocidad, no** | `PlaybackService` (`foregroundServiceType=mediaPlayback`; arrancado por CDP, **no** conectado a `useReaderTts`): `isForeground=true`, tipo `0x2`. Con la app en Inicio 100 s, el renderer pasa a `foreground-boost` (no a `background`) y la sesión de medios sigue. Kitten (libro en inglés): RTF mediano **1,28 en primer plano y 1,22 en segundo**, ~1,8 frases/10 s en segundo plano. **No degrada en segundo plano, pero RTF >1 supera `NEURAL_SLOW_RTF` (1,0): la app se pasaría sola a la voz del sistema** y en el Chrome del mismo móvil `AGENTS.md` midió 4,5 frases/10 s. |
 
 ### Hallazgos que cambian la fase 2
 
@@ -372,12 +372,14 @@ worker de producción aún no tiene CORS ni `bearer()`.
    cubrir también `src`, `href` y `Worker`/`importScripts`.
 5. **`customFetchImpl` en `authClient`.** `better-auth` captura `fetch` al crear el cliente, antes de
    que `native.ts` cargue. Se resolvió con `fetchOptions.customFetchImpl: (...a) => window.fetch(...a)`.
-6. **`/models/*` y `/tts/*` sin CORS.** Remotos desde `https://localhost` fallarían. El spike los
+6. **`/models/*`, `/tts/*` y `/dict/*` sin CORS** (y `authorization`/`x-lecta-client` fuerzan preflight que los assets no atienden: fuera de `/api/` no mandar cabeceras propias). Remotos desde `https://localhost` fallarían. El spike los
    empaquetó en los assets del APK solo para medir. Fase 2: CORS también en `/models/*` y cabecera
    en `_headers` para `/tts/*`, o empaquetarlos.
 7. **Alarma de seguridad.** `setAndAllowWhileIdle` deja hasta 1 h de margen; `setWindow(…, 60 s)`
-   quedó en ~2 min reales. Sin permiso de alarmas exactas no hay mejor. Tras `force-stop` la regla
-   solo la limpia el siguiente arranque: el Retiro debe llamar `cleanup()` en cada apertura.
+   quedó en ~2 min reales **con `kill -9` y sin Doze**; en Doze puede diferirse más (sin medir). Tras
+   `force-stop` o reinicio la alarma se pierde: segunda defensa, `LectaConditionService.onConnected`
+   reconcilia el plazo (apaga si venció, reagenda si no; con pruebas JVM, **sin probar en el teléfono**),
+   y el Retiro debe llamar `cleanup()` en cada apertura.
 8. **Plugin `Focus` aún no conectado** al Retiro de `Reader.tsx`; el spike lo llama por CDP.
 9. **Registro de plugins en debug**: Capacitor escribe en logcat el resultado de `SecureSession.get`
    (el token). Poner `loggingBehavior: "none"` en `capacitor.config.ts` de release.
@@ -388,6 +390,19 @@ worker de producción aún no tiene CORS ni `bearer()`.
     `AutomaticZenRule`). Un `targetSdk` 37 exigirá platform 37 en el SDK.
 12. **Notificación del servicio.** No se pidió `POST_NOTIFICATIONS` en ejecución; el servicio corre
     igual pero la notificación puede quedar oculta en Android 13+. La v1 debe pedir el permiso.
+
+### Revisión con Opus (2026-12-05)
+
+Aplicado: `bearer({ requireSignature: true })`; `set-auth-token` solo para peticiones de la app
+(`isNativeAppRequest`: origen de `APP_ORIGINS` + `x-lecta-client: android/…`), porque `bearer()` lo añade
+a toda respuesta que fija cookie y la web no debe poder leerlo desde JS; borrado del token en sign-out,
+delete-user y 401; wrapper de `fetch` que conserva `body`/`signal` de un `Request`; `createRule()` sin
+excepciones al puente; `SessionStore` limpia un cifrado corrupto. **`bearer()` cambia el modelo de sesión
+de la web (cabecera extra en respuestas, aunque ya filtrada): tenerlo presente al autorizar el deploy.**
+Para la fase 2, sin aplicar: `trustedOrigins`/CORS con `https://localhost` en producción no identifica a
+Lecta (limitarlo por variable de entorno; la identidad de la app es Play Integrity); `cors` va después del
+`bodyLimit` de `/api/ai/*` (el 413 sale sin ACAO); `startForegroundService` desde segundo plano y `stop()` con
+el servicio muerto lanzan excepciones en Android 12+; `installNative` sin timeout; reformateo ajeno.
 
 ### Sin probar
 

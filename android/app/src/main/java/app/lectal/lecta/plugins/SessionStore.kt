@@ -23,6 +23,8 @@ class SessionStore(context: Context) {
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
             String(c.doFinal(bytes, IV_LEN, bytes.size - IV_LEN), Charsets.UTF_8)
         } catch (e: Exception) {
+            // Clave invalidada o dato corrupto: no se deja el cifrado inservible.
+            clear()
             null
         }
     }

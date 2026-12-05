@@ -54,6 +54,14 @@ export const API_BODY_MAX_BYTES = 4 * 1024 * 1024;
 export const LEXICON_BATCH_MAX_BYTES = 128 * 1024;
 const BOOK_COVER_MAX_BYTES = 300_000;
 
+/** Petición de la app nativa: origen de la lista cerrada y cabecera propia del cliente. */
+export function isNativeAppRequest(req: Request): boolean {
+  return (
+    APP_ORIGINS.includes(req.headers.get("origin") ?? "") &&
+    (req.headers.get("x-lecta-client") ?? "").startsWith("android/")
+  );
+}
+
 export function apiBodyLimitFor(path: string): number {
   if (path === "/api/lexicon/batch") return LEXICON_BATCH_MAX_BYTES;
   if (/^\/api\/books\/[^/]+\/cover$/.test(path)) return BOOK_COVER_MAX_BYTES;
@@ -231,7 +239,15 @@ app.on(["GET", "POST"], "/api/auth/*", async (context) => {
   const baseURL = context.env.BETTER_AUTH_URL ?? new URL(context.req.url).origin;
   const { auth, closePool } = createScopedAuth(context.env, baseURL);
   try {
-    return await auth.handler(context.req.raw);
+    const res = await auth.handler(context.req.raw);
+    // bearer() añade set-auth-token a toda respuesta que fija la cookie; la web no debe
+    // poder leerlo desde JS (un XSS lo usaría como bearer). Solo la app nativa lo recibe.
+    if (res.headers.has("set-auth-token") && !isNativeAppRequest(context.req.raw)) {
+      const clean = new Response(res.body, res);
+      clean.headers.delete("set-auth-token");
+      return clean;
+    }
+    return res;
   } finally {
     await closePoolSafe(closePool, context);
   }

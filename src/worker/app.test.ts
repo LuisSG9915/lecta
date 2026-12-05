@@ -6,6 +6,7 @@ import {
   apiBodyLimitFor,
   app,
   computeAiCacheKey,
+  isNativeAppRequest,
   getCachedAiText,
   setCachedAiText,
 } from "./app";
@@ -1081,5 +1082,18 @@ describe("CORS de /api/* para la app nativa", () => {
   it("no concede ningún origen ajeno", async () => {
     const res = await preflight("https://evil.example");
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("isNativeAppRequest (set-auth-token solo para la app)", () => {
+  const req = (h: Record<string, string>) =>
+    new Request("https://x/api/auth/sign-in/email", { headers: h });
+
+  it("exige origen de la lista cerrada y cabecera android/", () => {
+    const ok = { origin: "https://localhost", "x-lecta-client": "android/1.0" };
+    expect(isNativeAppRequest(req(ok))).toBe(true);
+    expect(isNativeAppRequest(req({ ...ok, origin: "https://lectal.app" }))).toBe(false);
+    expect(isNativeAppRequest(req({ origin: "https://localhost" }))).toBe(false);
+    expect(isNativeAppRequest(req({}))).toBe(false);
   });
 });

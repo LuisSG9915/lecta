@@ -5,7 +5,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { initCssGuard } from "./lib/css-guard";
 import { installClientErrorReporting } from "./lib/client-errors";
 import { applyTheme, loadTheme } from "./lib/settings";
-import { clearForeignServiceWorker, registerServiceWorker } from "./lib/sw-register";
+import {
+  clearForeignServiceWorker,
+  registerServiceWorker,
+} from "./lib/sw-register";
 import { installNative, isNativeShell } from "./platform";
 import "./styles.css";
 

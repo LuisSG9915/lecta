@@ -308,7 +308,8 @@ export function createScopedAuth(env: WorkerEnv, baseURL: string) {
       },
     },
     plugins: [
-      bearer(),
+      // requireSignature: el token de sesión crudo (p. ej. filtrado de la base) no basta; hace falta el firmado.
+      bearer({ requireSignature: true }),
       ...captchaPlugins(env),
       magicLink({
         expiresIn: 600,

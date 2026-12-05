@@ -5,7 +5,7 @@ import android.service.notification.ConditionProviderService
 
 /** Propietario de la regla: Android lo exige. El estado lo fija la app con setAutomaticZenRuleState. */
 class LectaConditionService : ConditionProviderService() {
-    override fun onConnected() = Unit
+    override fun onConnected() = focusController(applicationContext).reconcile()
 
     override fun onSubscribe(conditionId: Uri?) = Unit
 
