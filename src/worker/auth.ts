@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { captcha, magicLink } from "better-auth/plugins";
+import { bearer, captcha, magicLink } from "better-auth/plugins";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 import {
@@ -112,6 +112,13 @@ async function sendViaResend(
  * `TURNSTILE_SECRET_KEY` no se exige: así el cliente que manda el token
  * se despliega antes y el secret enciende la exigencia.
  */
+/**
+ * Orígenes del envoltorio nativo (Capacitor Android, assets empaquetados).
+ * Lista cerrada: la usan CORS de /api/* y trustedOrigins de Better Auth.
+ * iOS añadirá capacitor://localhost cuando toque.
+ */
+export const APP_ORIGINS = ["https://localhost"];
+
 export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/sign-in/magic-link"];
 
 function captchaPlugins(env: WorkerEnv) {
@@ -194,6 +201,7 @@ export function createScopedAuth(env: WorkerEnv, baseURL: string) {
     },
     secret: env.BETTER_AUTH_SECRET,
     baseURL,
+    trustedOrigins: APP_ORIGINS,
     advanced: {
       database: {
         // La instancia vive una petición, así que la validación de esquema
@@ -300,6 +308,7 @@ export function createScopedAuth(env: WorkerEnv, baseURL: string) {
       },
     },
     plugins: [
+      bearer(),
       ...captchaPlugins(env),
       magicLink({
         expiresIn: 600,

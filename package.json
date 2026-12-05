@@ -50,6 +50,8 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "@piper-plus/g2p": "0.4.2",
     "@zip.js/zip.js": "2.18.2",
     "better-auth": "1.7.6",
@@ -66,6 +68,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
+    "@capacitor/cli": "^8.6.3",
     "@cloudflare/vite-plugin": "1.60.2",
     "@cloudflare/workers-types": "5.20260925.2",
     "@eslint/js": "10.0.1",

@@ -9,6 +9,7 @@ import {
   clearForeignServiceWorker,
   registerServiceWorker,
 } from "./lib/sw-register";
+import { installNative, isNativeShell } from "./platform";
 import "./styles.css";
 
 initCssGuard();
@@ -17,7 +18,7 @@ applyTheme(loadTheme());
 
 // Solo en producción: en dev el SW rompería HMR y enmascararía
 // errores. Se registra tras load para no competir con el arranque.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !isNativeShell() && "serviceWorker" in navigator) {
   if (document.readyState === "complete") {
     void registerServiceWorker();
   } else {
@@ -31,10 +32,14 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void clearForeignServiceWorker();
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+async function boot(): Promise<void> {
+  if (isNativeShell()) await installNative().catch(() => undefined);
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}
+void boot();

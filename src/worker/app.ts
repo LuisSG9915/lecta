@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
 import { getConnectionString, type WorkerEnv } from "./db";
 import { requireLectaPlus } from "./plan-middleware";
 import { billing } from "./billing";
@@ -13,7 +14,7 @@ import { reengage } from "./reengage";
 import { studyPlan } from "./study-plan";
 import { fluencyForecast } from "./fluency-forecast";
 import { coach } from "./coach";
-import { createScopedAuth, closePoolSafe } from "./auth";
+import { APP_ORIGINS, createScopedAuth, closePoolSafe } from "./auth";
 import { checkAuthRateLimit, isLimitedAuthRequest } from "./auth-rate-limit";
 import { EPUB_MAX_BYTES } from "../shared/epub-check";
 import { SessionInfraError } from "./session";
@@ -60,6 +61,24 @@ export function apiBodyLimitFor(path: string): number {
     return EPUB_MAX_BYTES;
   return API_BODY_MAX_BYTES;
 }
+
+app.use(
+  "/api/*",
+  cors({
+    origin: (origin) => (APP_ORIGINS.includes(origin) ? origin : null),
+    allowHeaders: [
+      "authorization",
+      "content-type",
+      "x-lecta-user-id",
+      "x-lecta-reset",
+      "x-captcha-response",
+      "x-lecta-client",
+    ],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    exposeHeaders: ["set-auth-token"],
+    maxAge: 600,
+  }),
+);
 
 app.use("/api/*", (c, next) =>
   bodyLimit({
