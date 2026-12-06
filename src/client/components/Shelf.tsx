@@ -1538,8 +1538,8 @@ export default function Shelf({
             )}
 
           <section aria-label="Tu estantería">
-            <div className="shelf-header-row">
-              <h2 className="eyebrow shelf-eyebrow">Tu estantería</h2>
+            <h2 className="eyebrow shelf-eyebrow">Tu estantería</h2>
+            <div className="shelf-toolbar">
               <div className="shelf-filters" role="tablist" aria-label="Filtrar libros">
                 <button
                   type="button"
@@ -1588,42 +1588,55 @@ export default function Shelf({
                     Artículos ({articleCount})
                   </button>
                 ) : null}
+              </div>
+
+              <div className="shelf-toolbar-right">
+                <div className="shelf-search-wrap">
+                  <svg
+                    className="shelf-search-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    type="search"
+                    className="shelf-search-input"
+                    placeholder="Buscar por título o autor…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Buscar libros por título o autor"
+                  />
+                </div>
+                <div className="shelf-sort-wrap">
+                  <label htmlFor="shelf-sort-select" className="shelf-sort-label">
+                    Ordenar:
+                  </label>
+                  <select
+                    id="shelf-sort-select"
+                    className="shelf-sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as ShelfSortBy)}
+                    aria-label="Ordenar estantería"
+                  >
+                    <option value="recent">Recientes</option>
+                    <option value="title">Título</option>
+                    <option value="progress">Progreso</option>
+                  </select>
+                </div>
                 <button
                   type="button"
-                  className="shelf-filter-pill shelf-filter-pill--import"
+                  className="shelf-import-btn"
                   onClick={pickFile}
                 >
                   + Importar EPUB
                 </button>
-              </div>
-            </div>
-
-            <div className="shelf-controls-bar">
-              <div className="shelf-search-wrap">
-                <input
-                  type="search"
-                  className="shelf-search-input"
-                  placeholder="Buscar por título o autor…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Buscar libros por título o autor"
-                />
-              </div>
-              <div className="shelf-sort-wrap">
-                <label htmlFor="shelf-sort-select" className="shelf-sort-label">
-                  Ordenar:
-                </label>
-                <select
-                  id="shelf-sort-select"
-                  className="shelf-sort-select"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as ShelfSortBy)}
-                  aria-label="Ordenar estantería"
-                >
-                  <option value="recent">Recientes</option>
-                  <option value="title">Título</option>
-                  <option value="progress">Progreso</option>
-                </select>
               </div>
             </div>
 

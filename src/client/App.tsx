@@ -779,6 +779,15 @@ export default function App() {
         ? "account"
         : "shelf";
 
+  const activeNavLabel =
+    activeNav === "journey"
+      ? "Recorrido"
+      : activeNav === "vocabulary"
+        ? "Herbario"
+        : activeNav === "account"
+          ? "Cuenta"
+          : "Biblioteca";
+
   useLayoutEffect(() => {
     if (book) return;
     const targetY = scrollPositions.current[activeNav] ?? 0;
@@ -2658,6 +2667,8 @@ export default function App() {
           </a>
           <header className="app-header">
             <span className="brand">Lecta</span>
+            <span className="app-header-sep" aria-hidden="true">/</span>
+            <span className="app-header-section">{activeNavLabel}</span>
           </header>
           <ViewTransition name="app-main">
             <main id="contenido" tabIndex={-1} className="app-main">

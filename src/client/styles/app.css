@@ -13,8 +13,33 @@
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
-  padding: var(--s-4) var(--s-5);
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--rule);
   transition: margin-left var(--dur-2) var(--ease-out);
+}
+
+.app-header .brand {
+  font-family: var(--font-book);
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.app-header-sep {
+  color: var(--rule-strong);
+  font-size: var(--fs-sm);
+  user-select: none;
+}
+
+.app-header-section {
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-soft);
 }
 
 .app-main {
@@ -76,6 +101,7 @@
   position: relative;
   transition:
     color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
     transform var(--dur-1) var(--ease-out);
 }
 
@@ -246,6 +272,7 @@ button.app-nav-sync-indicator:focus-visible {
     right: auto;
     width: 5rem;
     height: 100vh;
+    background: var(--paper-sunken);
     flex-direction: column;
     justify-content: space-between;
     padding-top: var(--s-7);
@@ -279,6 +306,12 @@ button.app-nav-sync-indicator:focus-visible {
     flex: none;
     min-width: 4rem;
     min-height: 52px;
+    border-radius: var(--r-2);
+  }
+
+  .app-nav-item.is-active,
+  .app-nav-item[aria-current="page"] {
+    background: var(--vermilion-wash);
   }
 
   .app-nav-item.is-active::after,

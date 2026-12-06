@@ -22,8 +22,8 @@
   block-size: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
-  border-radius: var(--r-1);
-  box-shadow: var(--shadow-cover);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
   container-type: inline-size;
   position: relative;
   overflow: hidden;
@@ -63,19 +63,18 @@
   z-index: 2;
 }
 
-/* Cinta marcapáginas corta en la esquina superior junto al lomo: nunca
-   cruza la ilustración ni queda recortada por overflow: hidden. */
+/* Cinta marcapáginas corta en la esquina superior derecha (sello Folio Editorial). */
 .cover-bookmark-ribbon {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-start: 14px;
-  inline-size: 9px;
-  block-size: 1.5rem;
+  inset-inline-end: 12px;
+  inline-size: 12px;
+  block-size: 22px;
   background: var(--vermilion);
-  border-radius: 0 0 1px 1px;
   pointer-events: none;
-  z-index: 3;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 5px), 0 100%);
+  z-index: 4;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 
 .cover--generated {
@@ -139,31 +138,32 @@
 
 .shelf-reading-table {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr);
   gap: var(--s-6);
-  align-items: stretch;
-  background: var(--paper-raised);
-  border: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
-  border-radius: var(--r-2);
+  align-items: center;
+  background: linear-gradient(180deg, var(--paper-raised) 0%, var(--paper) 100%);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: var(--shadow-1);
   padding: var(--s-5);
-  margin-block-end: var(--s-6);
+  margin-block-end: var(--s-5);
 }
 
 .shelf-hero-left {
   display: flex;
   gap: var(--s-5);
-  align-items: flex-start;
+  align-items: center;
   min-inline-size: 0;
 }
 
 .shelf-hero-cover {
   flex: none;
-  inline-size: 9.5rem;
-  block-size: 14.25rem;
+  inline-size: 7.5rem;
+  block-size: 11.25rem;
   padding: 0;
   border: none;
   background: none;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
   position: relative;
   touch-action: manipulation;
   user-select: none;
@@ -177,15 +177,15 @@
 /* Contenedor de portada encuadernada con elevación táctil (el pliegue vive solo en .cover-spine-fold). */
 .shelf-book-spine {
   position: relative;
-  box-shadow: var(--shadow-cover);
-  border-radius: 2px var(--r-1) var(--r-1) 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
+  border-radius: 2px 6px 6px 2px;
   overflow: hidden;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .shelf-book-spine:hover {
     transform: translateY(-3px) scale(1.015);
-    box-shadow: var(--shadow-cover), var(--shadow-2);
+    box-shadow: var(--shadow-book, var(--shadow-2)), var(--shadow-2);
   }
 }
 
@@ -200,16 +200,16 @@
 .shelf-hero-summary {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
   min-inline-size: 0;
 }
 
 .shelf-hero-title {
-  font-size: var(--fs-xl);
-  font-weight: 500;
-  letter-spacing: -0.015em;
+  font-size: 1.56rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   margin: 0;
-  line-height: 1.25;
+  line-height: 1.18;
 }
 
 .shelf-hero-progress {
@@ -219,8 +219,17 @@
 }
 
 .shelf-hero-thread {
-  max-inline-size: 20rem;
-  margin-block: var(--s-2) var(--s-3);
+  max-inline-size: 24rem;
+  block-size: 5px;
+  border-radius: var(--r-pill);
+  background: var(--paper-sunken);
+  overflow: hidden;
+  margin-block: var(--s-1) var(--s-2);
+}
+
+.shelf-hero-thread .thread-fill {
+  border-radius: inherit;
+  background: var(--vermilion);
 }
 
 .shelf-hero-eyebrow-row {
@@ -232,6 +241,8 @@
 
 .shelf-hero-eyebrow-row .eyebrow {
   margin: 0;
+  color: var(--vermilion);
+  font-weight: 600;
 }
 
 .shelf-affinity-badge {
@@ -264,9 +275,9 @@
 
 .shelf-strategy-selector {
   display: flex;
-  gap: var(--s-2);
+  gap: var(--s-1);
   flex-wrap: wrap;
-  margin-block: var(--s-2);
+  margin-block: var(--s-1);
   min-inline-size: 0;
   max-inline-size: 100%;
   overscroll-behavior-inline: contain;
@@ -275,10 +286,11 @@
 .shelf-strategy-pill {
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--rule, rgba(120, 95, 70, 0.2));
-  background: var(--paper);
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--r-2);
+  border: 1px solid var(--rule);
+  background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
   touch-action: manipulation;
@@ -307,30 +319,30 @@
    el color sólido de acento queda reservado al botón principal
    «Continuar leyendo», que antes competía con «Lectura Limpia». */
 .shelf-strategy-pill--active {
-  background: var(--chip-active-bg);
-  color: var(--chip-active-ink);
-  border-color: var(--chip-active-border);
-  font-weight: 600;
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
+  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
 }
 
 .shelf-strategy-pill--active:hover {
-  background: var(--chip-active-bg);
-  color: var(--chip-active-ink);
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
 }
 
 .shelf-hero-info .actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-  margin-block-start: var(--s-2);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-block-start: var(--s-1);
 }
 
 .btn--pre-train {
   font-size: var(--fs-xs);
   font-weight: 600;
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--r-pill);
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--r-2);
   color: var(--ink-soft);
 }
 
@@ -340,9 +352,9 @@
 
 .btn--hero-continue {
   padding: 0.65rem 1.25rem;
-  font-weight: 600;
+  font-weight: 700;
   font-size: var(--fs-sm);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-2);
   background: var(--vermilion);
   color: var(--on-accent);
   border: none;
@@ -474,21 +486,23 @@
 }
 
 .btn--quick-practice {
-  background: var(--action-tint-bg);
-  color: var(--vermilion);
-  border: 1px solid var(--action-tint-border);
+  background: var(--paper-sunken);
+  color: var(--ink);
+  border: 1px solid var(--rule);
   font-size: var(--fs-xs);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
+  min-height: 2.75rem;
   padding: 0.4rem 0.85rem;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-2);
   cursor: pointer;
   touch-action: manipulation;
   transition:
     background-color var(--dur-1) var(--ease-out),
     border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
     transform var(--dur-1) var(--ease-out);
 }
 
@@ -496,6 +510,7 @@
   .btn--quick-practice:hover {
     background: var(--paper-raised);
     border-color: var(--vermilion);
+    color: var(--vermilion);
     transform: translateY(-1px);
   }
 }
@@ -504,24 +519,30 @@
   transform: scale(0.98);
 }
 
-/* ---------- Repisa ---------- */
+/* ---------- Repisa (Toolbar unificada + rejilla Folio Editorial) ---------- */
 
-.shelf-header-row {
+.shelf-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  margin-block-end: var(--s-3);
+  gap: var(--s-3) var(--s-4);
+  margin-block-end: var(--s-4);
 }
 
-.shelf-header-row .shelf-eyebrow {
-  margin-block-end: 0;
+.shelf-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  flex: 1 1 18rem;
+  justify-content: flex-end;
+  min-inline-size: 0;
 }
 
 .shelf-filters {
   display: flex;
-  gap: var(--s-2);
+  gap: var(--s-1);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
@@ -552,12 +573,13 @@
 
 .shelf-filter-pill {
   font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  padding: 0.25rem 0.65rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  padding: 0 0.85rem;
   min-height: 2.75rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--rule, rgba(120, 95, 70, 0.2));
-  background: var(--paper-raised);
+  border-radius: var(--r-2);
+  border: 1px solid var(--rule);
+  background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
   white-space: nowrap;
@@ -573,59 +595,85 @@
 
 @media (hover: hover) and (pointer: fine) {
   .shelf-filter-pill:hover {
-    background: var(--paper);
+    background: var(--paper-raised);
     color: var(--ink);
   }
 }
 
 .shelf-filter-pill:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .shelf-filter-pill--active {
-  background: var(--chip-active-bg);
-  color: var(--chip-active-ink);
-  border-color: var(--chip-active-border);
-  font-weight: 600;
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
+  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
 }
 
 .shelf-filter-pill--active:hover {
-  background: var(--chip-active-bg);
-  color: var(--chip-active-ink);
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
 }
 
-.shelf-filter-pill--import {
-  border-style: dashed;
-  color: var(--accent-primary);
+.shelf-import-btn {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border-radius: var(--r-2);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.shelf-filter-pill--import:hover {
-  background: color-mix(in srgb, var(--accent-primary) 12%, var(--paper));
+@media (hover: hover) and (pointer: fine) {
+  .shelf-import-btn:hover {
+    border-color: var(--vermilion);
+    color: var(--vermilion);
+  }
+}
+
+.shelf-import-btn:active {
+  transform: scale(0.97);
 }
 
 .shelf-eyebrow {
   margin-block-end: var(--s-3);
 }
 
-.shelf-controls-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  margin-block-end: var(--s-4);
+.shelf-search-wrap {
+  position: relative;
+  flex: 1 1 12rem;
+  max-inline-size: 18rem;
+  min-inline-size: 0;
 }
 
-.shelf-search-wrap {
-  flex: 1 1 14rem;
-  min-inline-size: 0;
+.shelf-search-icon {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  color: var(--ink-faint);
+  pointer-events: none;
 }
 
 .shelf-search-input {
   inline-size: 100%;
-  max-inline-size: 24rem;
   min-height: 2.75rem;
-  padding: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3) var(--s-2) 2.25rem;
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--ink);
@@ -692,31 +740,33 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   gap: var(--s-5) var(--s-4);
-  align-items: end;
+  align-items: start;
   /* Repisa de imprenta (Bloque 3): filete firme bajo los lomos. */
   border-block-end: 1px solid var(--rule-strong);
-  padding-block-end: var(--s-4);
+  padding-block-end: var(--s-5);
 }
 
 .shelf-book {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
-  inline-size: 8rem;
+  inline-size: 100%;
   min-inline-size: 0;
   justify-items: start;
 }
 
 .shelf-book-cover {
-  inline-size: 8rem;
-  block-size: 12rem;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
   padding: 0;
   border: none;
   background: none;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
   position: relative;
   touch-action: manipulation;
   user-select: none;
@@ -732,7 +782,7 @@
   .shelf-book-cover:hover,
   .shelf-book:hover .shelf-book-cover {
     transform: translateY(-4px) rotate(-0.75deg);
-    box-shadow: var(--shadow-cover), var(--shadow-2);
+    box-shadow: var(--shadow-book, var(--shadow-2)), var(--shadow-2);
   }
 }
 
@@ -820,31 +870,39 @@
 
 .shelf-lang-badge {
   position: absolute;
-  inset-block-start: var(--s-2);
-  inset-inline-end: var(--s-2);
-  padding: 0.1em 0.4em;
-  border-radius: var(--r-1);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
+  inset-block-start: 8px;
+  inset-inline-start: 14px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--night) 68%, transparent);
+  color: var(--night-ink);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-ui);
-  font-size: var(--fs-xs);
+  font-size: 0.625rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  box-shadow: var(--shadow-cover);
+  letter-spacing: 0.07em;
+  line-height: 1.2;
   text-transform: uppercase;
+  z-index: 3;
 }
 
 .shelf-cloud-badge {
   position: absolute;
-  inset-block-end: var(--s-2);
-  inset-inline-start: var(--s-2);
-  padding: 0.15em 0.4em;
-  border-radius: var(--r-1);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
+  inset-block-end: 8px;
+  inset-inline-end: 8px;
+  inline-size: 22px;
+  block-size: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--night) 70%, transparent);
+  color: var(--night-ink);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  box-shadow: var(--shadow-cover);
   z-index: 4;
 }
 
@@ -855,26 +913,28 @@
 
 .shelf-cloud-badge--loading {
   animation: pulse-badge 0.9s infinite alternate ease-in-out;
-  color: var(--vermilion);
-  background: var(--paper-sunken);
+  color: var(--moon);
+  background: color-mix(in srgb, var(--night) 82%, transparent);
 }
 
 /* Sello de estado (Papel / Artículo / Serie / Película): esquina inferior
-   izquierda para limitar la portada a 2 esquinas limpias (idioma + estado). */
+   derecha translúcida para limitar la portada a 2 esquinas limpias. */
 .shelf-paperonly-badge {
   position: absolute;
-  inset-block-end: var(--s-2);
-  inset-inline-start: var(--s-2);
-  padding: 0.12em 0.5em;
-  border-radius: var(--r-1);
-  background: var(--vermilion);
-  color: var(--on-accent);
+  inset-block-end: 8px;
+  inset-inline-end: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--night) 74%, transparent);
+  color: var(--night-ink);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
   text-transform: uppercase;
-  box-shadow: var(--shadow-cover);
   z-index: 4;
 }
 
@@ -1338,11 +1398,12 @@
 .add-slot {
   display: grid;
   place-items: center;
+  align-content: center;
   gap: var(--s-3);
-  inline-size: 8rem;
-  block-size: 12rem;
+  inline-size: 100%;
+  aspect-ratio: 2 / 3;
   border: 1.5px dashed var(--rule-strong);
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
   background: none;
   color: var(--ink-soft);
   font-family: var(--font-ui);
@@ -1487,6 +1548,8 @@
 .add-slot--wide {
   inline-size: 100%;
   block-size: 4.5rem;
+  aspect-ratio: auto;
+  border-radius: var(--r-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2159,15 +2222,17 @@
     margin-block-end: 0;
   }
 
-  .shelf-book,
-  .shelf-book-cover,
-  .add-slot:not(.add-slot--wide) {
-    inline-size: 6.5rem;
+  .shelf-row {
+    grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
+    gap: var(--s-4) var(--s-3);
   }
 
-  .shelf-book-cover,
-  .add-slot:not(.add-slot--wide) {
-    block-size: 9.75rem;
+  .shelf-toolbar-right {
+    justify-content: flex-start;
+  }
+
+  .shelf-search-wrap {
+    max-inline-size: none;
   }
 }
 
