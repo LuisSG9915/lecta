@@ -4639,6 +4639,593 @@
   color: var(--ink-soft);
 }
 
+/* ========================================================================= */
+/* Camino — Propuesta 1 («Anillos y Píldoras»)                               */
+/* ========================================================================= */
+
+.journey-content--pilled {
+  flex: 1 0 auto;
+  padding-bottom: var(--s-5);
+}
+
+.journey-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.journey-card {
+  background: var(--paper-raised);
+  border: var(--border);
+  border-radius: var(--radius-m);
+  padding: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.journey-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.journey-card-eyebrow {
+  margin: 0;
+}
+
+.journey-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  color: var(--vermilion);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.journey-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* Tarjeta «Seguir leyendo» y listado de libros en curso */
+.journey-book-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.journey-pager-btn {
+  appearance: none;
+  border: var(--border);
+  background: var(--paper);
+  color: var(--ink-soft);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.journey-pager-btn:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.journey-pager-count {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  min-width: 2.2rem;
+  text-align: center;
+}
+
+.journey-book-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.journey-book-row--compact {
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+
+.journey-book-row--compact:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.journey-books-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.journey-book-cover {
+  width: 68px;
+  height: 98px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-cover);
+  background: var(--paper-sunken);
+}
+
+.journey-book-cover--sm {
+  width: 48px;
+  height: 70px;
+}
+
+.journey-book-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+}
+
+.journey-book-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.journey-book-title {
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.journey-book-author {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
+.journey-progress-bar {
+  height: 6px;
+  background: var(--paper-sunken);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.journey-progress-fill {
+  height: 100%;
+  background: var(--vermilion);
+  border-radius: var(--r-pill);
+  transition: inline-size var(--dur-3) var(--ease-out);
+}
+
+.journey-book-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+.journey-book-stats strong {
+  color: var(--ink);
+}
+
+.journey-book-cta {
+  margin-top: var(--s-2);
+}
+
+.journey-btn-primary {
+  background: var(--vermilion);
+  color: var(--paper-raised);
+  border: 1px solid var(--vermilion);
+  border-radius: var(--r-pill);
+  padding: 8px 18px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.journey-btn-primary:hover {
+  filter: brightness(1.07);
+}
+
+.journey-btn-sm {
+  padding: 6px 13px;
+  font-size: var(--fs-xs);
+  flex-shrink: 0;
+}
+
+.journey-btn-sage {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--sage) 35%, transparent);
+  background: color-mix(in srgb, var(--sage) 13%, transparent);
+  color: var(--sage);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.journey-btn-sage:hover {
+  background: color-mix(in srgb, var(--sage) 22%, transparent);
+}
+
+.journey-empty-continue p {
+  margin: 0;
+}
+
+/* Par de tarjetas «Hoy» + «Esta semana» (apiladas en móvil, lado a lado ≥640px) */
+.journey-today-pair {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s-4);
+}
+
+@media (min-width: 640px) {
+  .journey-today-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Anillos concéntricos de Hoy */
+.journey-rings-layout {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.journey-rings-svg {
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+.journey-ring-track-outer {
+  stroke: color-mix(in srgb, var(--vermilion) 16%, transparent);
+}
+
+.journey-ring-fill-outer {
+  stroke: var(--vermilion);
+  transition: stroke-dashoffset var(--dur-4) var(--ease-out);
+}
+
+.journey-ring-track-inner {
+  stroke: color-mix(in srgb, var(--sage) 18%, transparent);
+}
+
+.journey-ring-fill-inner {
+  stroke: var(--sage);
+  transition: stroke-dashoffset var(--dur-4) var(--ease-out);
+}
+
+.journey-rings-pct {
+  fill: currentColor;
+  font-family: var(--font-book);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.journey-ring-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.journey-ring-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+
+.journey-ring-stat strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.journey-ring-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+}
+
+.journey-ring-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+}
+
+.journey-ring-dot--read {
+  background: var(--vermilion);
+}
+
+.journey-ring-dot--vocab {
+  background: var(--sage);
+}
+
+.journey-today-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--rule);
+}
+
+/* 7 mini-anillos de Esta semana */
+.journey-week-rings {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: var(--s-2) 0;
+  text-align: center;
+}
+
+.journey-day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.journey-mini-ring {
+  display: block;
+}
+
+.journey-mini-track {
+  fill: none;
+  stroke: var(--rule);
+}
+
+.journey-mini-track--future {
+  stroke: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.journey-mini-track--done {
+  fill: color-mix(in srgb, var(--sage) 11%, transparent);
+}
+
+.journey-mini-stroke--today {
+  stroke: var(--vermilion);
+}
+
+.journey-mini-stroke--done {
+  stroke: var(--sage);
+}
+
+.journey-mini-stroke--partial {
+  stroke: var(--ochre);
+}
+
+.journey-mini-check {
+  stroke: var(--sage);
+}
+
+.journey-mini-today-dot {
+  fill: var(--vermilion);
+}
+
+.journey-day-label {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.journey-day-label--today {
+  color: var(--vermilion);
+}
+
+.journey-week-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--rule);
+}
+
+.journey-week-days-count {
+  font-family: var(--font-book);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.journey-week-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.journey-shield-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--sage) 14%, transparent);
+  color: var(--sage);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* Nota discreta del compañero en Hoy */
+.journey-cat-strip {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--radius-m);
+  background: var(--paper-sunken);
+  border: var(--border);
+  color: var(--ink);
+  text-align: left;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-soft);
+}
+
+.journey-cat-strip:hover {
+  border-color: var(--rule-strong);
+}
+
+.journey-cat-strip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--paper-raised);
+  color: var(--vermilion);
+  flex-shrink: 0;
+}
+
+.journey-cat-strip-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+
+.journey-cat-strip-text strong {
+  color: var(--ink);
+}
+
+.journey-cat-strip-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+/* Píldora Vocabulario: cabecera Herbario */
+.journey-vocab-cta-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.journey-vocab-cta-title {
+  margin: 2px 0 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Contenedor de ReadingActivity dentro de Mes y ritmo */
+.journey-activity-wrap {
+  gap: var(--s-3);
+}
+
+/* Barra inferior fija de 5 píldoras */
+.journey-pill-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-top: var(--border);
+  padding: var(--s-2) var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.journey-pill-dock::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .journey-pill-dock {
+    justify-content: center;
+    gap: var(--s-2);
+  }
+}
+
+.journey-dock-pill {
+  position: relative;
+  appearance: none;
+  border: var(--border);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    background var(--dur-1) var(--ease-soft),
+    color var(--dur-1) var(--ease-soft),
+    border-color var(--dur-1) var(--ease-soft);
+}
+
+.journey-dock-pill:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.journey-dock-pill--active {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-border);
+}
+
+.journey-dock-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--vermilion);
+}
+
 /* 7. Taller con el Gato IA (AI Workshop) */
 .game-ai-workshop {
   display: flex;

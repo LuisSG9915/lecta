@@ -15,6 +15,7 @@ import type {
 } from "../lib/idb";
 
 import { emptyGameState, type GameState } from "../../shared/gamification";
+import { READING_GOAL_KEY, serializeReadingGoal } from "../lib/reading-goal";
 
 // Mocks de idb
 let mockIntervals: SavedInterval[] = [];
@@ -90,7 +91,7 @@ vi.mock("../lib/account-plan", () => ({
   useUserPlan: vi.fn(() => mockUserPlan),
 }));
 
-describe("Journey (Camino sereno)", () => {
+describe("Journey (Camino — Anillos y Píldoras)", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
@@ -178,28 +179,250 @@ describe("Journey (Camino sereno)", () => {
     },
   ];
 
-  it("renderiza el título, métricas de resumen, dosis diaria amable y etapas de vocabulario", async () => {
-    const onClose = vi.fn();
+  const clickPill = async (label: string) => {
+    const tabs = Array.from(
+      container?.querySelectorAll<HTMLButtonElement>(".journey-pill-dock [role='tab']") ?? [],
+    );
+    const target = tabs.find((btn) => btn.textContent?.trim() === label);
+    expect(target, `No se encontró la píldora «${label}»`).toBeTruthy();
     await act(async () => {
-      root?.render(h(Journey, { onClose, books: sampleBooks }));
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+
+  it("muestra en vista inicial Hoy: Seguir leyendo, anillos Hoy y 7 mini-anillos Esta semana", async () => {
+    mockSession[READING_GOAL_KEY] = serializeReadingGoal(5, Date.now(), 1, null, 15 * 60_000);
+    mockPositions = [
+      {
+        bookHash: "book-active",
+        sectionIndex: 4,
+        progress: 0.64,
+        scrollTop: 0,
+        updatedAt: Date.now(),
+      },
+      {
+        bookHash: "book-second",
+        sectionIndex: 2,
+        progress: 0.28,
+        scrollTop: 0,
+        updatedAt: Date.now() - 10_000,
+      },
+    ];
+    mockIntervals = [
+      {
+        id: "int-today",
+        bookHash: "book-active",
+        startedAt: Date.now() - 12 * 60_000,
+        endedAt: Date.now(),
+      },
+    ];
+
+    const booksWithActive: typeof sampleBooks = [
+      ...sampleBooks,
+      {
+        hash: "book-active",
+        name: "great-gatsby.epub",
+        title: "The Great Gatsby",
+        author: "F. Scott Fitzgerald",
+        language: "en",
+      },
+      {
+        hash: "book-second",
+        name: "soledad.epub",
+        title: "Cien años de soledad",
+        author: "Gabriel García Márquez",
+        language: "es",
+      },
+    ];
+
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: booksWithActive }));
     });
     await act(async () => {
       await Promise.resolve();
     });
 
-    const text = container?.textContent ?? "";
-    expect(text).toContain("Camino");
-    expect(text).toContain("Lectura y palabras");
-    expect(text).toContain("Tiempo leído");
-    expect(text).toContain("Libro terminado");
-    expect(text).toContain("Palabras guardadas");
+    // Barra inferior de 5 píldoras con «Hoy» activa por defecto
+    const dockTabs = Array.from(
+      container?.querySelectorAll(".journey-pill-dock [role='tab']") ?? [],
+    );
+    expect(dockTabs.map((t) => t.textContent?.trim())).toEqual([
+      "Hoy",
+      "Mes y ritmo",
+      "Vocabulario",
+      "Libros",
+      "Compañero",
+    ]);
+    expect(dockTabs[0]?.getAttribute("aria-selected")).toBe("true");
 
-    // Vocabulario por etapas sin jerga de repasos vencidos alarmantes
-    expect(text).toContain("Vocabulario por etapas");
-    expect(text).toContain("Asentada");
-    expect(text).toContain("Aprendiendo");
-    expect(text).toContain("Nueva");
-    expect(text).not.toContain("repasos vencidos");
+    // Tarjeta 1: Seguir leyendo + alternador 1/2
+    const continueCard = container?.querySelector(".journey-continue-card");
+    expect(continueCard?.textContent).toContain("Seguir leyendo");
+    expect(continueCard?.textContent).toContain("The Great Gatsby");
+    expect(continueCard?.textContent).toContain("64%");
+    expect(continueCard?.textContent).toContain("1/2");
+
+    // Alternar al segundo libro en curso
+    const nextBookBtn = container?.querySelector("button[aria-label='Siguiente libro en curso']");
+    await act(async () => {
+      nextBookBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(continueCard?.textContent).toContain("Cien años de soledad");
+    expect(continueCard?.textContent).toContain("2/2");
+
+    // Tarjeta 2: Hoy con anillos concéntricos SVG
+    const todayCard = container?.querySelector(".journey-today");
+    expect(todayCard?.querySelector(".journey-rings-svg")).toBeTruthy();
+    expect(todayCard?.textContent).toContain("Meta: 15 min");
+    expect(todayCard?.textContent).toContain("Lectura");
+    expect(todayCard?.textContent).toContain("Herbario");
+    expect(todayCard?.textContent).toContain("Racha");
+
+    // Tarjeta 3: Esta semana con 7 mini-anillos L M X J V S D y Escudo de Ronroneo
+    const weekCard = container?.querySelector(".journey-week-card");
+    const dayLabels = Array.from(weekCard?.querySelectorAll(".journey-day-label") ?? []).map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(dayLabels).toEqual(["L", "M", "X", "J", "V", "S", "D"]);
+    expect(weekCard?.querySelectorAll(".journey-mini-ring").length).toBe(7);
+    expect(weekCard?.textContent).toContain("Escudo de Ronroneo");
+    expect(weekCard?.textContent).toContain("de 5 días");
+    expect(weekCard?.textContent).toContain("Media");
+  });
+
+  it("navega entre las 5 píldoras y muestra el contenido correcto en cada una", async () => {
+    mockUserPlan = { plan: "free" };
+    const baseState = emptyGameState();
+    mockCompanionContext = {
+      enabled: true,
+      name: "Michi",
+      stage: 2,
+      mood: "awake",
+      state: { ...baseState, xp: 120 },
+    };
+
+    await act(async () => {
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container?.querySelector("[data-pane='today']")).toBeTruthy();
+    expect(container?.querySelector("[data-pane='month']")).toBeNull();
+
+    // Mes y ritmo
+    await clickPill("Mes y ritmo");
+    expect(container?.querySelector("[data-pane='month']")).toBeTruthy();
+    expect(container?.querySelector("[data-testid='journey-insights']")).toBeTruthy();
+    expect(container?.textContent).toContain("Récords personales");
+    expect(container?.querySelector("[data-testid='journey-plus-note']")).toBeTruthy();
+
+    // Vocabulario
+    await clickPill("Vocabulario");
+    expect(container?.querySelector("[data-pane='vocab']")).toBeTruthy();
+    expect(container?.textContent).toContain("Vocabulario por etapas");
+    expect(container?.textContent).toContain("Asentada");
+    expect(container?.textContent).toContain("Aprendiendo");
+    expect(container?.textContent).toContain("Nueva");
+    expect(container?.querySelector("[data-testid='flowing-words-evidence']")).toBeTruthy();
+    expect(container?.textContent).not.toContain("repasos vencidos");
+
+    // Libros
+    await clickPill("Libros");
+    expect(container?.querySelector("[data-pane='books']")).toBeTruthy();
+    expect(container?.textContent).toContain("Tiempo leído");
+    expect(container?.textContent).toContain("Libro terminado");
+    expect(container?.textContent).toContain("Libros concluidos");
+    expect(container?.textContent).toContain("Don Quijote");
+
+    // Compañero
+    await clickPill("Compañero");
+    expect(container?.querySelector("[data-pane='companion']")).toBeTruthy();
+    expect(container?.textContent).toContain("Compañero · Michi");
+    expect(container?.textContent).toContain("Pasaporte de Sellos");
+  });
+
+  it("ejecuta 1-toque en Continuar (onOpenBook) y Repasar (onOpenVocab)", async () => {
+    const onOpenBook = vi.fn();
+    const onOpenVocab = vi.fn();
+
+    mockPositions = [
+      {
+        bookHash: "book-active",
+        sectionIndex: 3,
+        progress: 0.42,
+        scrollTop: 0,
+        updatedAt: Date.now(),
+      },
+    ];
+    mockWords = [
+      {
+        key: "es:alba",
+        form: "alba",
+        lemma: "alba",
+        language: "es",
+        card: { state: 2, reps: 1, lapses: 0, stability: 2, difficulty: 5, due: 1, last_review: 1 },
+        savedAt: 1_000,
+        bookHash: "book-active",
+      } as unknown as SavedWord,
+    ];
+
+    const booksWithActive: typeof sampleBooks = [
+      {
+        hash: "book-active",
+        name: "pedro-paramo.epub",
+        title: "Pedro Páramo",
+        author: "Juan Rulfo",
+        language: "es",
+      },
+    ];
+
+    await act(async () => {
+      root?.render(
+        h(Journey, {
+          onClose: vi.fn(),
+          books: booksWithActive,
+          onOpenBook,
+          onOpenVocab,
+        }),
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const continueBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
+      (b) => b.textContent?.trim() === "Continuar",
+    );
+    expect(continueBtn).toBeTruthy();
+    await act(async () => {
+      continueBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onOpenBook).toHaveBeenCalledWith("book-active");
+
+    const reviewBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
+      (b) => b.textContent?.trim() === "Repasar",
+    );
+    expect(reviewBtn).toBeTruthy();
+    await act(async () => {
+      reviewBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onOpenVocab).toHaveBeenCalledTimes(1);
+
+    // También desde la píldora Libros
+    await clickPill("Libros");
+    const booksContinueBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
+      (b) => b.textContent?.trim() === "Continuar",
+    );
+    await act(async () => {
+      booksContinueBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onOpenBook).toHaveBeenCalledTimes(2);
+    expect(onOpenBook).toHaveBeenLastCalledWith("book-active");
   });
 
   it("acota la dosis de hoy a 5 palabras (~2 min) cuando hay backlog grande", async () => {
@@ -267,7 +490,7 @@ describe("Journey (Camino sereno)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("no muestra la sección del compañero cuando está deshabilitado", async () => {
+  it("respeta companionEnabled = false (oculta nota en Hoy y Santuario en Compañero)", async () => {
     mockCompanionContext = {
       enabled: false,
       name: "Michi",
@@ -283,7 +506,14 @@ describe("Journey (Camino sereno)", () => {
       await Promise.resolve();
     });
 
+    // En Hoy no hay nota del compañero
+    expect(container?.querySelector(".journey-cat-strip")).toBeNull();
+    expect(container?.textContent).not.toContain("Michi");
+
+    // En Compañero no se renderiza santuario ni sellos
+    await clickPill("Compañero");
     expect(container?.textContent).not.toContain("Compañero · Michi");
+    expect(container?.querySelector(".journey-sanctuary")).toBeNull();
     expect(container?.querySelector(".journey-companion-section")).toBeNull();
   });
 
@@ -312,12 +542,18 @@ describe("Journey (Camino sereno)", () => {
       await Promise.resolve();
     });
 
+    // Nota discreta en Hoy lleva a la píldora Compañero
+    const catStrip = container?.querySelector(".journey-cat-strip");
+    expect(catStrip).toBeTruthy();
+    await act(async () => {
+      catStrip?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
     const text = container?.textContent ?? "";
     expect(text).toContain("Compañero · Michi");
     expect(text).toContain("Nivel del compañero");
     expect(container?.querySelector(".journey-companion-section")).toBeTruthy();
     expect(container?.querySelectorAll(".journey-seal-item").length).toBe(8);
-    // Sin segunda economía duplicada de Rangos Literarios / Sendero de Tinta
     expect(text).not.toContain("Rango Literario");
     expect(text).not.toContain("El Sendero de Tinta");
     expect(text).not.toContain("pts de tinta");
@@ -339,6 +575,7 @@ describe("Journey (Camino sereno)", () => {
       await act(async () => {
         await Promise.resolve();
       });
+      await clickPill("Compañero");
       return container?.querySelector(".journey-sanctuary-sun") ?? null;
     };
 
@@ -391,6 +628,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Vocabulario");
 
     const flowing = container?.querySelector("[data-testid='flowing-words-evidence']");
     expect(flowing?.textContent).toContain("Antes te detuvo, hoy fluye");
@@ -398,7 +636,6 @@ describe("Journey (Camino sereno)", () => {
     expect(flowing?.textContent).toContain("Reencontrada sin pausa");
     expect(flowing?.textContent).toContain("Don Quijote");
 
-    // Evidencia real en Horizonte de Palabras, SIN curva sintética ni jerga de nivel 0-100
     expect(container?.querySelector(".journey-lexical-curve")).toBeNull();
     expect(container?.textContent).not.toContain("Nivel léxico ·");
     expect(container?.textContent).toContain("Absorbidas de corrido (2)");
@@ -421,6 +658,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
+    await clickPill("Vocabulario");
 
     expect(container?.textContent).toContain("Seguiste el hilo en 1 de 2 capítulos (50%)");
     expect(container?.querySelector("[data-testid='real-lookup-trend']")?.textContent).toContain(
@@ -465,6 +703,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Vocabulario");
 
     const pills = container?.querySelectorAll(".journey-lang-pill");
     expect(pills?.length).toBeGreaterThanOrEqual(2);
@@ -482,39 +721,6 @@ describe("Journey (Camino sereno)", () => {
     expect(filteredCards?.[0].textContent).toContain("Inglés");
   });
 
-  it("mantiene plegado «Ver estadísticas detalladas» también en escritorio (≥64rem)", async () => {
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) =>
-      ({
-        matches: true,
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      }) as unknown as MediaQueryList) as typeof window.matchMedia;
-
-    try {
-      await act(async () => {
-        root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
-      });
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      const fold = container?.querySelector("[data-testid='detailed-stats-fold'] details.journey-fold");
-      expect(fold).toBeTruthy();
-      expect(fold?.hasAttribute("open")).toBe(false);
-      expect(fold?.textContent).toContain("Ver estadísticas detalladas");
-      expect(fold?.textContent).toContain("Récords personales");
-      expect(fold?.querySelector("[data-testid='journey-insights']")).toBeTruthy();
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
-  });
-
   it("Buzón del Gato muestra cartas vivas con hechos reales (libro concluido y palabra dominada)", async () => {
     mockCompanionContext = {
       enabled: true,
@@ -530,6 +736,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Compañero");
 
     const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
     expect(inboxBtn).toBeTruthy();
@@ -561,6 +768,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Compañero");
 
     const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
     await act(async () => {
@@ -579,6 +787,7 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Libros");
 
     const colophonBtn = [...(container?.querySelectorAll("button.exlibris-action-btn") ?? [])].find((b) =>
       b.textContent?.includes("Ver colofón"),
@@ -597,7 +806,6 @@ describe("Journey (Camino sereno)", () => {
     expect(document.body.textContent).toContain("Colofón");
     expect(document.body.textContent).toContain("Don Quijote");
 
-    // Cerrar Colofón y abrir Exlibris
     const closeColophon = [...document.body.querySelectorAll(".colophon-sheet button")].find((b) =>
       b.textContent?.includes("Cerrar"),
     );
@@ -625,38 +833,6 @@ describe("Journey (Camino sereno)", () => {
     expect(document.body.textContent).toContain("30 min");
   });
 
-  it("organiza el recorrido en 3 actos claros con orden DOM esperado", async () => {
-    mockUserPlan = { plan: "free" };
-    await act(async () => {
-      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const acts = Array.from(container?.querySelectorAll("section.journey-act") ?? []);
-    expect(acts.map((el) => el.getAttribute("data-act"))).toEqual([
-      "today",
-      "evolution",
-      "collection",
-    ]);
-    expect(acts.map((el) => el.querySelector(".journey-act-title")?.textContent?.trim())).toEqual([
-      "Hoy",
-      "Tu evolución",
-      "Tu colección",
-    ]);
-
-    const todaySection = container?.querySelector(".journey-today");
-    const flowingSection = container?.querySelector("[data-testid='flowing-words-evidence']");
-    const detailsFold = container?.querySelector("[data-testid='detailed-stats-fold'] details.journey-fold");
-    const finishedEl = container?.querySelector("section[aria-label='Libros concluidos']");
-
-    expect(acts[0].contains(todaySection!)).toBe(true);
-    expect(acts[1].contains(flowingSection!)).toBe(true);
-    expect(acts[1].contains(detailsFold!)).toBe(true);
-    expect(acts[2].contains(finishedEl!)).toBe(true);
-  });
-
   it("tocar un sello abre su detalle y «atrás» lo cierra", async () => {
     mockCompanionContext = {
       enabled: true,
@@ -671,6 +847,8 @@ describe("Journey (Camino sereno)", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    await clickPill("Compañero");
+
     const seal = container?.querySelector<HTMLButtonElement>("button.journey-seal-item");
     expect(seal).toBeTruthy();
     await act(async () => {

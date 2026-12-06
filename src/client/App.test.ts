@@ -785,6 +785,11 @@ describe("App · navegación principal (Fase 2)", () => {
 
     expect(host.querySelector(".journey-sheet")).toBeTruthy();
 
+    const companionTab = host.querySelector<HTMLButtonElement>("#journey-tab-companion");
+    expect(companionTab).toBeTruthy();
+    await act(async () => companionTab!.click());
+    await flush();
+
     const closetBtn = host.querySelector<HTMLButtonElement>(
       "button[aria-label='Abrir vestidor del gato']",
     );

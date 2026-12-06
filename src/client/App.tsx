@@ -2975,6 +2975,15 @@ export default function App() {
             key={sessionUserId ?? "anon"}
             onClose={closeJourney}
             books={library}
+            onOpenBook={(hash) => {
+              closeJourney();
+              const item = library.find((entry) => entry.hash === hash);
+              if (item) openShelfItem(item);
+            }}
+            onOpenVocab={() => {
+              closeJourney();
+              navigateTo("vocab");
+            }}
           />
         </Suspense>
       ) : null}
