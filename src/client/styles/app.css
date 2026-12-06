@@ -2,6 +2,7 @@
 
 .app {
   min-height: 100vh;
+  min-height: 100dvh;
   min-inline-size: 0;
   overflow-x: clip;
   display: flex;
@@ -21,13 +22,13 @@
   min-inline-size: 0;
   inline-size: min(72rem, calc(100% - 2.5rem));
   margin-inline: auto;
-  padding-block-end: calc(56px + env(safe-area-inset-bottom) + var(--s-4));
+  padding-block-end: calc(56px + env(safe-area-inset-bottom, 0px) + var(--s-4));
   animation: fade-in var(--dur-2) var(--ease-out);
   transition: margin-left var(--dur-2) var(--ease-out);
 }
 
 .app:has(.mini-reader-bar) .app-main {
-  padding-block-end: calc(124px + env(safe-area-inset-bottom) + var(--s-4));
+  padding-block-end: calc(124px + env(safe-area-inset-bottom, 0px) + var(--s-4));
 }
 
 /* ---------- Barra de navegación principal (AppNav) ---------- */
@@ -73,11 +74,19 @@
   font-weight: 500;
   cursor: pointer;
   position: relative;
-  transition: color var(--dur-1) var(--ease-out);
+  transition:
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.app-nav-item:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .app-nav-item:hover {
+    color: var(--ink);
+  }
+}
+
+.app-nav-item:active {
+  transform: scale(0.97);
 }
 
 .app-nav-item.is-active,
@@ -110,7 +119,7 @@
   color: var(--ink-soft);
   font-family: var(--font-ui);
   background: var(--paper-sunken);
-  border-bottom: 1px solid var(--rule-faint, rgba(0, 0, 0, 0.05));
+  border-bottom: 1px solid var(--rule);
   pointer-events: none;
   white-space: nowrap;
   overflow: hidden;
@@ -146,7 +155,7 @@
    la misma píldora, solo se restauran el toque y el foco visible. */
 button.app-nav-sync-indicator {
   border: 0;
-  border-bottom: 1px solid var(--rule-faint, rgba(0, 0, 0, 0.05));
+  border-bottom: 1px solid var(--rule);
   width: 100%;
   pointer-events: auto;
   cursor: pointer;
@@ -431,8 +440,10 @@ button.app-nav-sync-indicator:focus-visible {
   transition: opacity var(--dur-1) var(--ease-out);
 }
 
-.app-notice-close:hover {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .app-notice-close:hover {
+    opacity: 1;
+  }
 }
 
 .app-notice-action {
@@ -448,11 +459,18 @@ button.app-nav-sync-indicator:focus-visible {
   margin-inline-start: var(--s-1);
   transition:
     opacity var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.app-notice-action:hover {
-  background-color: rgba(255, 255, 255, 0.15);
+@media (hover: hover) and (pointer: fine) {
+  .app-notice-action:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+  }
+}
+
+.app-notice-action:active {
+  transform: scale(0.97);
 }
 
 .notebook .app-notices {
@@ -511,9 +529,16 @@ button.app-nav-sync-indicator:focus-visible {
     box-shadow var(--dur-1) var(--ease-out);
 }
 
-.account-journey-btn:hover {
-  border-color: var(--vermilion);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .account-journey-btn:hover {
+    border-color: var(--vermilion);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-1);
+  }
+}
+
+.account-journey-btn:active {
+  transform: scale(0.99);
 }
 
 .account-journey-btn-icon {
@@ -879,8 +904,10 @@ button.app-nav-sync-indicator:focus-visible {
   transition: border-color var(--dur-1) var(--ease-out);
 }
 
-.account-fold:hover {
-  border-color: var(--vermilion);
+@media (hover: hover) and (pointer: fine) {
+  .account-fold:hover {
+    border-color: var(--vermilion);
+  }
 }
 
 .account-fold-summary {
@@ -964,11 +991,18 @@ button.app-nav-sync-indicator:focus-visible {
   cursor: pointer;
   transition:
     color var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.auth-tab-btn:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .auth-tab-btn:hover {
+    color: var(--ink);
+  }
+}
+
+.auth-tab-btn:active {
+  transform: scale(0.97);
 }
 
 .auth-tab-btn[aria-selected="true"] {
@@ -1006,11 +1040,18 @@ button.app-nav-sync-indicator:focus-visible {
   text-underline-offset: 0.3em;
   transition:
     color var(--dur-1) var(--ease-out),
-    text-decoration-color var(--dur-1) var(--ease-out);
+    text-decoration-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.theme-option:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .theme-option:hover {
+    color: var(--ink);
+  }
+}
+
+.theme-option:active {
+  transform: scale(0.97);
 }
 
 .theme-option[data-active] {
@@ -1087,6 +1128,7 @@ button.app-nav-sync-indicator:focus-visible {
   color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   padding: 2px 5px;
   border-radius: var(--r-pill);
@@ -1130,6 +1172,7 @@ button.app-nav-sync-indicator:focus-visible {
   background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
   padding: 6px 8px 6px 6px;
   display: flex;
   align-items: center;
@@ -1169,7 +1212,7 @@ button.app-nav-sync-indicator:focus-visible {
 }
 
 .mini-reader-title {
-  font-family: var(--font-title, Georgia, serif);
+  font-family: var(--font-book);
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--ink);
@@ -1180,6 +1223,7 @@ button.app-nav-sync-indicator:focus-visible {
 
 .mini-reader-progress {
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
 
@@ -1192,14 +1236,13 @@ button.app-nav-sync-indicator:focus-visible {
   white-space: nowrap;
 }
 
-/* Espaciado inferior seguro frente a MiniReaderBar + AppNav (OBJ-07) */
+/* Espaciado inferior seguro frente a MiniReaderBar + AppNav (OBJ-07).
+   Las vistas de página dentro de .app-main (.shelf, .notebook--page,
+   .account-page) heredan el espacio de .app-main; aquí solo se reservan
+   los paneles superpuestos fuera de .app-main. */
 @media (max-width: 768px) {
-  .shelf,
   .vocab,
-  .notebook,
-  .notebook--page,
-  .account,
-  .account-page {
+  .notebook:not(.notebook--page) {
     padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -1302,6 +1345,14 @@ button.app-nav-sync-indicator:focus-visible {
   font: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.coat-choice__option:active {
+  transform: scale(0.97);
 }
 .coat-choice__option[aria-pressed="true"] {
   background: var(--chip-active-bg);
@@ -1352,6 +1403,14 @@ button.app-nav-sync-indicator:focus-visible {
   color: var(--ink);
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.reader-card__period:active {
+  transform: scale(0.97);
 }
 .reader-card__period[aria-pressed="true"] {
   background: var(--chip-active-bg);

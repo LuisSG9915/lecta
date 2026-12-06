@@ -156,7 +156,7 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
     expect(host.textContent).not.toContain("palabras nuevas");
   });
 
-  it("las filas muestran el mismo encuadre «% vocabulario conocido», sin botón", async () => {
+  it("las filas muestran el título visible y exponen la cobertura en el tooltip sin duplicar chips bajo la portada", async () => {
     await act(async () => {
       root.render(
         h(Shelf, {
@@ -171,10 +171,14 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
       for (let i = 0; i < 5; i++) await Promise.resolve();
     });
 
-    const rowChip = host.querySelector(".shelf-difficulty-preflight-item");
-    expect(rowChip).not.toBeNull();
-    expect(rowChip?.textContent).toContain("~92% vocabulario conocido");
-    expect(rowChip?.querySelector("button")).toBeNull();
+    await vi.waitFor(() => {
+      const coverBtn = host.querySelector(".shelf-row .shelf-book-cover");
+      expect(coverBtn?.getAttribute("title")).toContain("~92% vocabulario conocido");
+    });
+    expect(host.querySelector(".shelf-difficulty-preflight-item")).toBeNull();
+    expect(host.querySelector(".shelf-row .shelf-book-title")?.textContent).toBe(
+      "Cien Años de Soledad",
+    );
   });
 
   it("tocar el libro abre el lector en 0 segundos sin modales bloqueantes", async () => {

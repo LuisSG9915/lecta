@@ -12,6 +12,7 @@ import {
 import { CALIBRATION_DONE_KEY } from "../lib/calibration-keys";
 import { triggerHaptic } from "../lib/haptics";
 import {
+  bookDisplayName,
   displayTitle,
   isHashLikeIdentifier,
   languageName,
@@ -22,7 +23,6 @@ import type { CatalogBook } from "../lib/catalog";
 import {
   coverageAffinity,
   coverageIsReliable,
-  COVERAGE_ESTIMATE_LABEL,
   COVERAGE_UNMEASURED_LABEL,
   type RatedCoverage,
 } from "../lib/coverage-display";
@@ -1068,7 +1068,7 @@ export default function Shelf({
                 </button>
                 <button
                   type="button"
-                  className="btn btn--secondary shelf-welcome-hero-btn-secondary"
+                  className="btn shelf-welcome-hero-btn-secondary"
                   onClick={pickFile}
                 >
                   Traer mi archivo EPUB
@@ -1104,7 +1104,7 @@ export default function Shelf({
                 <div className="shelf-welcome-hero-actions">
                   <button
                     type="button"
-                    className="btn btn--secondary shelf-welcome-hero-btn-secondary"
+                    className="btn shelf-welcome-hero-btn-secondary"
                     onClick={pickFile}
                   >
                     Traer mi archivo EPUB
@@ -1204,7 +1204,7 @@ export default function Shelf({
                 </button>
                 <button
                   type="button"
-                  className="reader-return-dismiss"
+                  className="shelf-tip-dismiss"
                   onClick={() => setTip(null)}
                   aria-label="Descartar consejo"
                 >
@@ -1393,9 +1393,6 @@ export default function Shelf({
               </div>
 
               <div className="shelf-hero-right">
-                <div className="shelf-hero-lamp" aria-hidden="true" title="Rincón cálido con el gato">
-                  <span className="shelf-lamp-icon"><Icon name="sparkles" size={16} /></span>
-                </div>
                 {showCompanion && companion.state ? (
                   <div
                     className="shelf-hero-companion shelf__desk-companion"
@@ -1441,17 +1438,6 @@ export default function Shelf({
                   </div>
                 ) : null}
 
-                {effectiveDueWordsCount > 0 ? (
-                  <div className="shelf-cat-pending-note" role="status">
-                    <span className="cat-note-icon" aria-hidden="true"><Icon name="notebook" size={14} /></span>
-                    <span className="cat-note-text">
-                      {effectiveDueWordsCount > 5
-                        ? "Tu dosis de hoy: 5 palabras listas en tu Herbario (~2 min)"
-                        : `Tienes ${effectiveDueWordsCount} palabra${effectiveDueWordsCount === 1 ? "" : "s"} ${effectiveDueWordsCount === 1 ? "lista" : "listas"} en tu Herbario`}
-                    </span>
-                  </div>
-                ) : null}
-
                 <div className="shelf-hero-activity-bar">
                   {goalProgress ? (
                     <div
@@ -1494,13 +1480,13 @@ export default function Shelf({
                         else if (onOpenJourney) onOpenJourney();
                       }}
                     >
-                      <Icon name="sparkles" size={16} />
+                      <Icon name="notebook" size={15} />
                       <span>
                         {effectiveDueWordsCount > 5
-                          ? "Repasar 5 palabras (~2 min)"
+                          ? "Herbario · Repasar 5 palabras (~2 min)"
                           : effectiveDueWordsCount === 1
-                            ? "Repasar 1 palabra"
-                            : `Repasar ${effectiveDueWordsCount} palabras (~2 min)`}
+                            ? "Herbario · Repasar 1 palabra"
+                            : `Herbario · Repasar ${effectiveDueWordsCount} palabras (~2 min)`}
                       </span>
                     </button>
                   ) : null}
@@ -1527,7 +1513,7 @@ export default function Shelf({
                 <div className="shelf-calibration-callout-actions">
                   <button
                     type="button"
-                    className="btn btn-primary btn--primary"
+                    className="btn btn--primary"
                     onClick={() => {
                       const targetLang =
                         (current?.language || library[0]?.language || "es")
@@ -1541,7 +1527,7 @@ export default function Shelf({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn--quiet"
+                    className="btn--quiet"
                     onClick={dismissCalibrationBanner}
                     aria-label="Ocultar sugerencia de personalización"
                   >
@@ -1658,9 +1644,11 @@ export default function Shelf({
                 const chapter = position ? position.sectionIndex : -1;
                 const isDownloading = downloadingHash === book.hash;
                 const cov = bookCoverages.get(book.hash);
-                const covAffinity = cov
-                  ? coverageAffinity(cov.percent, cov.confidence)
-                  : null;
+                const bookTitle = bookDisplayName(book);
+                const coverTooltip =
+                  cov && coverageIsReliable(cov)
+                    ? `${bookTitle} · ~${cov.percent}% vocabulario conocido`
+                    : bookTitle;
                 return (
                   <li
                     key={book.hash}
@@ -1672,8 +1660,8 @@ export default function Shelf({
                       className="shelf-book-cover"
                       disabled={isDownloading}
                       onClick={() => handleBookClick(book)}
-                      aria-label={`Abrir ${displayTitle(book.name, book.title)}`}
-                      title={displayTitle(book.name, book.title)}
+                      aria-label={`Abrir ${bookTitle}`}
+                      title={coverTooltip}
                     >
                       <BookCover
                         book={book}
@@ -1683,15 +1671,6 @@ export default function Shelf({
                       <span className="shelf-lang-badge" title={`Idioma: ${languageName(book.language || "es")}`}>
                         {(book.language || "es").toUpperCase()}
                       </span>
-                      {book.remoteOnly ? (
-                        <span
-                          className={`shelf-cloud-badge${isDownloading ? " shelf-cloud-badge--loading" : ""}`}
-                          title={isDownloading ? "Descargando libro…" : "Disponible en la nube · Toca para descargar"}
-                          aria-label={isDownloading ? "Descargando" : "En la nube"}
-                        >
-                          <Icon name={isDownloading ? "clock" : "cloud"} size={13} />
-                        </span>
-                      ) : null}
                       {book.mediaKind ? (
                         <span
                           className="shelf-paperonly-badge"
@@ -1722,29 +1701,19 @@ export default function Shelf({
                         >
                           Artículo
                         </span>
-                      ) : null}
-                      {cov ? (
-                        coverageIsReliable(cov) ? (
-                          <span
-                            className={`shelf-affinity-badge${covAffinity ? ` shelf-affinity-badge--${covAffinity.tier}` : ""}`}
-                            title={`${covAffinity ? covAffinity.description : "Tu nivel aún se está midiendo: el porcentaje es aproximado"} · ~${cov.percent}%${
-                              cov.reencuentrosCount
-                                ? ` · Repite ${cov.reencuentrosCount} de tu Herbario`
-                                : ""
-                            }`}
-                          >
-                            {covAffinity ? covAffinity.label : COVERAGE_ESTIMATE_LABEL}
-                          </span>
-                        ) : (
-                          <span
-                            className="shelf-affinity-badge"
-                            title="El catálogo aún no puede medir la mayoría de las palabras de este libro"
-                          >
-                            {COVERAGE_UNMEASURED_LABEL}
-                          </span>
-                        )
+                      ) : book.remoteOnly ? (
+                        <span
+                          className={`shelf-cloud-badge${isDownloading ? " shelf-cloud-badge--loading" : ""}`}
+                          title={isDownloading ? "Descargando libro…" : "Disponible en la nube · Toca para descargar"}
+                          aria-label={isDownloading ? "Descargando" : "En la nube"}
+                        >
+                          <Icon name={isDownloading ? "clock" : "cloud"} size={13} />
+                        </span>
                       ) : null}
                     </button>
+                    <p className="shelf-book-title" title={bookTitle}>
+                      {bookTitle}
+                    </p>
                     {total > 0 && total <= 8 ? (
                       <span className="dots shelf-book-dots" aria-hidden="true">
                         {Array.from({ length: total }, (_, i) => (
@@ -1765,15 +1734,6 @@ export default function Shelf({
                           }
                         />
                       </span>
-                    ) : null}
-                    {cov ? (
-                      <div className="shelf-difficulty-preflight-item">
-                        <span>
-                          {coverageIsReliable(cov)
-                            ? `~${cov.percent}% vocabulario conocido`
-                            : COVERAGE_UNMEASURED_LABEL}
-                        </span>
-                      </div>
                     ) : null}
                     <div className="shelf-book-footer">
                       <span className={`shelf-book-meta meta${isDownloading ? " shelf-book-meta--downloading" : ""}`}>
@@ -1799,7 +1759,7 @@ export default function Shelf({
                         type="button"
                         className="btn--quiet shelf-book-more"
                         disabled={isDownloading}
-                        aria-label={`Opciones de ${displayTitle(book.name, book.title)}`}
+                        aria-label={`Opciones de ${bookTitle}`}
                         title="Opciones del libro"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1829,29 +1789,27 @@ export default function Shelf({
                   Añadir libro
                 </button>
               </li>
+            </ul>
+            <div className="shelf-utility-actions" aria-label="Acciones de biblioteca">
               {onImportArticle ? (
-                <li>
-                  <button
-                    type="button"
-                    className="add-slot"
-                    onClick={() => setArticleSheetOpen(true)}
-                  >
-                    <Icon name="book" size={16} />
-                    <span>Leer artículo por enlace</span>
-                  </button>
-                </li>
-              ) : null}
-              <li>
                 <button
                   type="button"
-                  className="add-slot"
-                  onClick={() => setOfflineKitOpen(true)}
+                  className="btn shelf-utility-btn"
+                  onClick={() => setArticleSheetOpen(true)}
                 >
-                  <Icon name="download" size={16} />
-                  <span>Preparar para leer sin conexión</span>
+                  <Icon name="book" size={15} />
+                  <span>Leer artículo por enlace</span>
                 </button>
-              </li>
-            </ul>
+              ) : null}
+              <button
+                type="button"
+                className="btn shelf-utility-btn"
+                onClick={() => setOfflineKitOpen(true)}
+              >
+                <Icon name="download" size={15} />
+                <span>Preparar para leer sin conexión</span>
+              </button>
+            </div>
           </section>
 
           {optionsBook ? (

@@ -57,10 +57,6 @@ export default function BookCover({
 
   const effectiveCoverUrl = book.cover ? coverUrlFor(book.cover) : remoteCoverUrl;
   const hasRibbon = showRibbon ?? (progress !== undefined && progress > 0);
-  const ribbonOffset =
-    progress !== undefined
-      ? Math.min(85, Math.max(15, Math.round(progress * 100)))
-      : 50;
 
   if (effectiveCoverUrl) {
     return (
@@ -77,11 +73,7 @@ export default function BookCover({
         <span className="cover-spine-fold" aria-hidden="true" />
         <span className="cover-paper-texture" aria-hidden="true" />
         {hasRibbon ? (
-          <span
-            className="cover-bookmark-ribbon"
-            style={{ "--ribbon-x": `${ribbonOffset}%` } as CSSProperties}
-            aria-hidden="true"
-          />
+          <span className="cover-bookmark-ribbon" aria-hidden="true" />
         ) : null}
       </div>
     );
@@ -109,11 +101,7 @@ export default function BookCover({
       <span className="cover-spine-fold" aria-hidden="true" />
       <span className="cover-paper-texture" aria-hidden="true" />
       {hasRibbon ? (
-        <span
-          className="cover-bookmark-ribbon"
-          style={{ "--ribbon-x": `${ribbonOffset}%` } as CSSProperties}
-          aria-hidden="true"
-        />
+        <span className="cover-bookmark-ribbon" aria-hidden="true" />
       ) : null}
     </div>
   );

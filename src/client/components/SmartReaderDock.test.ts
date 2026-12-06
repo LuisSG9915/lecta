@@ -728,6 +728,63 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       expect(pill?.classList.contains("is-hidden")).toBe(true);
     });
 
+    it("mantiene oculta la píldora tras hacer scroll y la muestra al revelar el chrome o cambiar de capítulo", () => {
+      vi.useFakeTimers();
+      try {
+        render({
+          progressText: "Cap. 2 de 8 · ~10 min",
+          bookProgressPct: 25,
+          weeklyWordsCount: 5,
+          isPureCanvas: false,
+        });
+
+        act(() => {
+          window.dispatchEvent(new Event("scroll"));
+          vi.advanceTimersByTime(3000);
+        });
+        expect(
+          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
+        ).toBe(true);
+
+        // Cambio de capítulo vuelve a revelar la píldora
+        render({
+          progressText: "Cap. 3 de 8 · ~12 min",
+          bookProgressPct: 38,
+          weeklyWordsCount: 5,
+          isPureCanvas: false,
+        });
+        expect(
+          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
+        ).toBe(false);
+
+        // Nuevo scroll la oculta; salir de lienzo puro la vuelve a revelar
+        act(() => {
+          window.dispatchEvent(new Event("scroll"));
+        });
+        expect(
+          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
+        ).toBe(true);
+
+        render({
+          progressText: "Cap. 3 de 8 · ~12 min",
+          bookProgressPct: 38,
+          weeklyWordsCount: 5,
+          isPureCanvas: true,
+        });
+        render({
+          progressText: "Cap. 3 de 8 · ~12 min",
+          bookProgressPct: 38,
+          weeklyWordsCount: 5,
+          isPureCanvas: false,
+        });
+        expect(
+          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
+        ).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("muestra el toast sutil de récord mensual cuando recordToast está presente", () => {
       render({
         recordToast: "Nuevo récord: tu lectura más larga este mes",

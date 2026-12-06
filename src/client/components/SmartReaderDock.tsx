@@ -242,19 +242,24 @@ export default function SmartReaderDock({
   };
   useEffect(() => () => releaseModeOverlay(), []);
 
-  // Auto-ocultamiento de la píldora al hacer scroll / leer activamente (Fase 1)
+  // Ocultamiento silencioso de la píldora al desplazarse: no reaparece
+  // sola tras una pausa de scroll; vuelve al mostrar el chrome o al cambiar de capítulo.
   const [isScrollHidden, setIsScrollHidden] = useState(false);
-  const scrollTimerRef = useRef<number | null>(null);
+  const chapterKey = progressText.match(/^Cap\.\s*\d+/i)?.[0] ?? null;
+  const [prevPureCanvas, setPrevPureCanvas] = useState(isPureCanvas);
+  const [prevChapterKey, setPrevChapterKey] = useState(chapterKey);
+  if (prevPureCanvas !== isPureCanvas) {
+    setPrevPureCanvas(isPureCanvas);
+    if (prevPureCanvas && !isPureCanvas) setIsScrollHidden(false);
+  }
+  if (prevChapterKey !== chapterKey) {
+    setPrevChapterKey(chapterKey);
+    if (prevChapterKey !== null && chapterKey !== null) setIsScrollHidden(false);
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleScroll = () => {
-      setIsScrollHidden(true);
-      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = window.setTimeout(() => {
-        setIsScrollHidden(false);
-      }, 1800);
-    };
+    const handleScroll = () => setIsScrollHidden(true);
 
     window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("touchmove", handleScroll, { passive: true });
@@ -263,7 +268,6 @@ export default function SmartReaderDock({
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("touchmove", handleScroll);
       window.removeEventListener("wheel", handleScroll);
-      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     };
   }, []);
 

@@ -290,11 +290,11 @@
   padding-inline: var(--s-5);
 }
 
-/* En pantalla ancha el riel del margen derecho existe siempre:
-   la ficha aparece ahí sin mover ni estrechar el texto. Debe vivir
+/* En pantalla ancha el libro se centra en el lienzo; el riel derecho
+   solo reserva espacio cuando la ficha de palabra está abierta. Debe vivir
    aquí, después de padding-inline, o la regla base lo pisa. */
 @media (min-width: 64rem) {
-  .reader-body {
+  .reader[data-inspector-open="true"] .reader-body {
     padding-inline-end: calc(min(24rem, 34vw) + var(--s-6));
   }
 }
@@ -324,7 +324,7 @@
 .chapter-title {
   max-inline-size: var(--read-measure);
   margin: 0 auto var(--s-6);
-  font-family: var(--font-book);
+  font-family: var(--read-font);
   font-weight: 400;
   font-size: var(--fs-3xl);
   letter-spacing: -0.015em;
@@ -975,38 +975,76 @@
 
 /* ---------- Pasajes marcados en el texto (3 tonos) ---------- */
 
+:root {
+  --hl-default: color-mix(in srgb, var(--vermilion) 20%, transparent);
+  --hl-amber: color-mix(in srgb, var(--tone-amber) 24%, transparent);
+  --hl-salvia: color-mix(in srgb, var(--tone-sage) 22%, transparent);
+  --hl-dario: color-mix(in srgb, var(--tone-dario) 22%, transparent);
+}
+
+:root[data-theme="blanco"] {
+  --hl-default: color-mix(in srgb, var(--vermilion) 17%, transparent);
+  --hl-amber: color-mix(in srgb, var(--tone-amber) 21%, transparent);
+  --hl-salvia: color-mix(in srgb, var(--tone-sage) 19%, transparent);
+  --hl-dario: color-mix(in srgb, var(--tone-dario) 19%, transparent);
+}
+
+:root[data-theme="noche"],
+:root[data-theme="night"] {
+  --hl-default: color-mix(in srgb, var(--vermilion) 26%, transparent);
+  --hl-amber: color-mix(in srgb, var(--tone-amber) 26%, transparent);
+  --hl-salvia: color-mix(in srgb, var(--tone-sage) 24%, transparent);
+  --hl-dario: color-mix(in srgb, var(--tone-dario) 26%, transparent);
+}
+
+:root[data-theme="oled"] {
+  --hl-default: color-mix(in srgb, var(--vermilion) 24%, transparent);
+  --hl-amber: color-mix(in srgb, var(--tone-amber) 23%, transparent);
+  --hl-salvia: color-mix(in srgb, var(--tone-sage) 21%, transparent);
+  --hl-dario: color-mix(in srgb, var(--tone-dario) 23%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --hl-default: color-mix(in srgb, var(--vermilion) 26%, transparent);
+    --hl-amber: color-mix(in srgb, var(--tone-amber) 26%, transparent);
+    --hl-salvia: color-mix(in srgb, var(--tone-sage) 24%, transparent);
+    --hl-dario: color-mix(in srgb, var(--tone-dario) 26%, transparent);
+  }
+}
+
 mark.saved-passage {
-  background: var(--vermilion-wash);
+  background: var(--hl-default);
   color: inherit;
   border-radius: 2px;
 }
 
 mark.saved-passage--amber {
-  background: rgba(217, 119, 6, 0.24);
+  background: var(--hl-amber);
 }
 
 mark.saved-passage--salvia {
-  background: rgba(16, 185, 129, 0.24);
+  background: var(--hl-salvia);
 }
 
 mark.saved-passage--dario {
-  background: rgba(59, 130, 246, 0.26);
+  background: var(--hl-dario);
 }
 
 ::highlight(lecta-passage) {
-  background-color: var(--vermilion-wash);
+  background-color: var(--hl-default);
 }
 
 ::highlight(lecta-passage-amber) {
-  background-color: rgba(217, 119, 6, 0.24);
+  background-color: var(--hl-amber);
 }
 
 ::highlight(lecta-passage-salvia) {
-  background-color: rgba(16, 185, 129, 0.24);
+  background-color: var(--hl-salvia);
 }
 
 ::highlight(lecta-passage-dario) {
-  background-color: rgba(59, 130, 246, 0.26);
+  background-color: var(--hl-dario);
 }
 
 /* Destello al saltar a un resultado: el ojo encuentra el bloque. */
@@ -1469,7 +1507,7 @@ mark.saved-passage--dario {
   font-size: var(--fs-xs);
   border: var(--border);
   border-radius: var(--r-pill);
-  box-shadow: var(--shadow-sheet);
+  box-shadow: var(--shadow-1);
   animation: fade-in var(--dur-2) var(--ease-out);
   pointer-events: none;
 }
@@ -1504,7 +1542,7 @@ mark.saved-passage--dario {
   font-weight: 500;
   border: var(--border);
   border-radius: var(--r-pill);
-  box-shadow: var(--shadow-sheet);
+  box-shadow: var(--shadow-1);
   animation: fade-in var(--dur-2) var(--ease-out);
   pointer-events: none;
 }
@@ -2278,7 +2316,7 @@ mark.resolved-word:hover,
   text-decoration: underline solid var(--accent-primary);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
-  background: rgba(224, 138, 88, 0.12);
+  background: color-mix(in srgb, var(--vermilion) 12%, transparent);
   border-radius: 3px;
   padding-inline: 1px;
   transition:
@@ -2287,7 +2325,7 @@ mark.resolved-word:hover,
 }
 
 mark.lecta-saved-word[data-level="learning"] {
-  background: rgba(224, 138, 88, 0.05);
+  background: color-mix(in srgb, var(--ochre) 10%, transparent);
   text-decoration-color: var(--ochre);
   text-decoration-thickness: 1px;
 }
@@ -2851,10 +2889,10 @@ b.lecta-anchor {
   opacity: 1 !important;
   color: var(--ink) !important;
   -webkit-text-fill-color: var(--ink) !important;
-  text-decoration: underline solid rgba(255, 210, 140, 0.78) !important;
+  text-decoration: underline solid color-mix(in srgb, var(--ochre) 78%, transparent) !important;
   text-underline-offset: 4px !important;
   text-decoration-thickness: 1.5px !important;
-  background: rgba(224, 138, 88, 0.14) !important;
+  background: color-mix(in srgb, var(--vermilion) 16%, transparent) !important;
 }
 
 :is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
@@ -2862,9 +2900,9 @@ b.lecta-anchor {
   mark.lecta-saved-word[data-level="learning"],
 :is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
   mark.lecta-saved-word[data-level="learning"] {
-  text-decoration: underline solid rgba(255, 210, 140, 0.44) !important;
+  text-decoration: underline solid color-mix(in srgb, var(--ochre) 48%, transparent) !important;
   text-decoration-thickness: 1px !important;
-  background: rgba(224, 138, 88, 0.06) !important;
+  background: color-mix(in srgb, var(--vermilion) 8%, transparent) !important;
 }
 
 :is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
@@ -2872,7 +2910,7 @@ b.lecta-anchor {
   mark.lecta-saved-word[data-level="settled"],
 :is([data-theme="noche"], [data-theme="night"], [data-theme="oled"])
   mark.lecta-saved-word[data-level="settled"] {
-  text-decoration: underline dotted rgba(255, 210, 140, 0.28) !important;
+  text-decoration: underline dotted color-mix(in srgb, var(--ochre) 32%, transparent) !important;
   text-decoration-thickness: 1px !important;
   background: transparent !important;
   padding-inline: 0 !important;
@@ -2883,7 +2921,7 @@ b.lecta-anchor {
     opacity: 1 !important;
     color: var(--ink) !important;
     -webkit-text-fill-color: var(--ink) !important;
-    text-decoration: underline dotted rgba(255, 210, 140, 0.75) !important;
+    text-decoration: underline dotted color-mix(in srgb, var(--ochre) 75%, transparent) !important;
     text-underline-offset: 4px !important;
     text-decoration-thickness: 1.5px !important;
   }
@@ -2891,18 +2929,18 @@ b.lecta-anchor {
     opacity: 1 !important;
     color: var(--ink) !important;
     -webkit-text-fill-color: var(--ink) !important;
-    text-decoration: underline solid rgba(255, 210, 140, 0.78) !important;
+    text-decoration: underline solid color-mix(in srgb, var(--ochre) 78%, transparent) !important;
     text-underline-offset: 4px !important;
     text-decoration-thickness: 1.5px !important;
-    background: rgba(224, 138, 88, 0.14) !important;
+    background: color-mix(in srgb, var(--vermilion) 16%, transparent) !important;
   }
   :root:not([data-theme]) mark.lecta-saved-word[data-level="learning"] {
-    text-decoration: underline solid rgba(255, 210, 140, 0.44) !important;
+    text-decoration: underline solid color-mix(in srgb, var(--ochre) 48%, transparent) !important;
     text-decoration-thickness: 1px !important;
-    background: rgba(224, 138, 88, 0.06) !important;
+    background: color-mix(in srgb, var(--vermilion) 8%, transparent) !important;
   }
   :root:not([data-theme]) mark.lecta-saved-word[data-level="settled"] {
-    text-decoration: underline dotted rgba(255, 210, 140, 0.28) !important;
+    text-decoration: underline dotted color-mix(in srgb, var(--ochre) 32%, transparent) !important;
     text-decoration-thickness: 1px !important;
     background: transparent !important;
     padding-inline: 0 !important;
@@ -3491,7 +3529,7 @@ b.lecta-anchor {
   background: color-mix(in srgb, var(--paper-raised) 94%, transparent);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  box-shadow: var(--shadow-sheet);
+  box-shadow: var(--shadow-1);
   color: var(--ink-soft);
   font-size: var(--fs-sm);
   animation: fade-in var(--dur-2) var(--ease-out);
@@ -4187,6 +4225,10 @@ b.lecta-anchor {
    ============================================================ */
 
 /* Botón y contenedor de 4 acciones de selección */
+.reader .selection-menu {
+  box-shadow: var(--shadow-1);
+}
+
 .selection-menu-btn {
   display: inline-flex;
   align-items: center;
@@ -4202,14 +4244,22 @@ b.lecta-anchor {
   border-radius: var(--r-pill);
   cursor: pointer;
   white-space: nowrap;
+  touch-action: manipulation;
   transition:
     background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.selection-menu-btn:hover {
-  background: var(--paper-sunken);
-  color: var(--accent-primary);
+.selection-menu-btn:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .selection-menu-btn:hover {
+    background: var(--paper-sunken);
+    color: var(--accent-primary);
+  }
 }
 
 .selection-highlight-group {
@@ -5086,15 +5136,17 @@ b.lecta-anchor {
   padding: 4px 12px;
   border-radius: var(--r-pill);
   border: 1px solid var(--rule);
+  box-shadow: var(--shadow-1);
   font-size: 0.78rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   z-index: 40;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0.92;
   transition:
-    opacity 0.25s ease,
-    transform 0.25s ease;
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
 }
 
 .reader-progress-invisible-pill.is-hidden {
@@ -5117,6 +5169,7 @@ b.lecta-anchor {
   line-height: 1.3;
   z-index: 50;
   border: 1px solid var(--rule-strong);
+  box-shadow: var(--shadow-1);
 }
 
 .reader-focus-suggestion-pill.is-mute-open {
@@ -5447,6 +5500,7 @@ b.lecta-anchor {
 .smart-reader-dock,
 .reader-smart-dock {
   position: relative;
+  inset-block-end: auto;
   z-index: 30;
   pointer-events: auto;
   display: flex;
@@ -5467,13 +5521,17 @@ b.lecta-anchor {
   border-radius: var(--r-2);
   background: var(--dock-bg);
   border: 1px solid var(--dock-border);
+  box-shadow: var(--shadow-2);
   box-sizing: border-box;
   overflow: visible;
   color: var(--dock-ink);
   transition:
-    background var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
     color var(--dur-2) var(--ease-out),
-    border-color var(--dur-2) var(--ease-out);
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
 }
 
 .smart-reader-dock.is-audio-mode,
@@ -5486,6 +5544,13 @@ b.lecta-anchor {
   --dock-ink-soft: var(--night-soft);
   --dock-hover: color-mix(in srgb, var(--night-ink) 12%, transparent);
   --dock-border: var(--night-2);
+  /* Acentos de alto contraste (>= 4.5:1) sobre la superficie noche
+     en todos los temas, incluidos papel y blanco. */
+  --dock-accent: color-mix(in srgb, var(--vermilion) 40%, var(--night-ink));
+  --dock-accent-soft: color-mix(in srgb, var(--dock-accent) 20%, transparent);
+  --dock-accent-border: color-mix(in srgb, var(--dock-accent) 42%, transparent);
+  --dock-gold: var(--moon);
+  --dock-gold-soft: color-mix(in srgb, var(--moon) 22%, transparent);
 }
 
 /* Metadatos de progreso elásticos (nunca empujan botones fuera) */
@@ -5498,6 +5563,7 @@ b.lecta-anchor {
   text-overflow: ellipsis;
   font-size: 0.75rem;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
   color: var(--dock-ink-soft);
   padding-left: 4px;
 }
@@ -5519,6 +5585,7 @@ b.lecta-anchor {
   gap: 8px;
   font-size: 0.75rem;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
   color: var(--dock-ink-soft);
   white-space: nowrap;
   overflow: hidden;
@@ -5550,15 +5617,19 @@ b.lecta-anchor {
   border-radius: var(--r-pill);
   font-size: 0.8125rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
   color: var(--dock-ink);
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
+  touch-action: manipulation;
   transition:
-    background-color 150ms ease,
-    transform 120ms ease;
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .is-audio-mode .dock-pill-btn,
@@ -5567,10 +5638,12 @@ b.lecta-anchor {
   min-width: 44px;
 }
 
-.dock-pill-btn:hover,
-.dock-action-btn:hover,
-.dock-audio-pill-btn:hover {
-  background: var(--dock-hover);
+@media (hover: hover) and (pointer: fine) {
+  .dock-pill-btn:hover,
+  .dock-action-btn:hover,
+  .dock-audio-pill-btn:hover {
+    background: var(--dock-hover);
+  }
 }
 
 .dock-pill-btn:active,
@@ -5591,6 +5664,7 @@ b.lecta-anchor {
   justify-content: center;
   font-size: 0.95rem;
   border-radius: var(--r-pill);
+  touch-action: manipulation;
 }
 
 .dock-audio-play-btn {
@@ -5610,13 +5684,16 @@ b.lecta-anchor {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  touch-action: manipulation;
   transition:
-    transform 120ms ease,
-    filter 150ms ease;
+    transform var(--dur-1) var(--ease-out),
+    filter var(--dur-1) var(--ease-out);
 }
 
-.dock-audio-play-btn:hover {
-  filter: brightness(1.1);
+@media (hover: hover) and (pointer: fine) {
+  .dock-audio-play-btn:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .dock-audio-play-btn:active {
@@ -5624,8 +5701,9 @@ b.lecta-anchor {
 }
 
 .dock-audio-pill-btn.is-hd-active {
-  background: color-mix(in srgb, var(--vermilion) 20%, transparent);
-  color: var(--vermilion);
+  background: var(--dock-accent-soft, color-mix(in srgb, var(--vermilion) 20%, transparent));
+  color: var(--dock-accent, var(--vermilion));
+  border-color: var(--dock-accent-border, transparent);
   font-weight: 600;
 }
 
@@ -5635,8 +5713,8 @@ b.lecta-anchor {
 }
 
 .dock-audio-capture-btn.is-captured {
-  background: color-mix(in srgb, var(--warning) 25%, transparent);
-  color: var(--warning);
+  background: var(--dock-gold-soft, color-mix(in srgb, var(--warning) 25%, transparent));
+  color: var(--dock-gold, var(--warning));
 }
 
 .dock-audio-close-btn {
@@ -5655,14 +5733,22 @@ b.lecta-anchor {
   border-radius: var(--r-pill);
   cursor: pointer;
   flex-shrink: 0;
+  touch-action: manipulation;
   transition:
-    background-color 150ms ease,
-    color 150ms ease;
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.dock-audio-close-btn:hover {
-  color: var(--dock-ink);
-  background: var(--dock-hover);
+@media (hover: hover) and (pointer: fine) {
+  .dock-audio-close-btn:hover {
+    color: var(--dock-ink);
+    background: var(--dock-hover);
+  }
+}
+
+.dock-audio-close-btn:active {
+  transform: scale(0.96);
 }
 
 /* Backdrop transparente que intercepta clics fuera del popover sin pasar de página */
@@ -5897,7 +5983,7 @@ b.lecta-anchor {
   pointer-events: auto;
   width: min(384px, calc(100vw - 24px));
   max-height: min(68vh, 480px);
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   padding: 12px;
   border-radius: var(--r-2);
   /* Superficie del tema: el popover se lee sobre papel, sepia, noche y OLED.
@@ -5905,6 +5991,7 @@ b.lecta-anchor {
      blanco sobre papel blanco: títulos invisibles). */
   background: var(--paper-raised);
   border: 1px solid var(--rule-strong);
+  box-shadow: var(--shadow-2);
   color: var(--ink);
   display: flex;
   flex-direction: column;
@@ -5912,7 +5999,8 @@ b.lecta-anchor {
   overflow-y: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
-  animation: dockPopoverIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: bottom center;
+  animation: dockPopoverIn var(--dur-2) var(--ease-out);
 }
 
 .dock-mode-popover-grid,
@@ -6018,15 +6106,23 @@ b.lecta-anchor {
   background: var(--paper);
   color: var(--ink);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
-    border-color 150ms ease,
-    background-color 150ms ease;
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
   min-height: 56px;
 }
 
-.reader-mode-card:hover {
-  border-color: var(--rule-strong);
-  background: var(--paper-sunken);
+@media (hover: hover) and (pointer: fine) {
+  .reader-mode-card:hover {
+    border-color: var(--rule-strong);
+    background: var(--paper-sunken);
+  }
+}
+
+.reader-mode-card:active {
+  transform: scale(0.97);
 }
 
 .reader-mode-card.is-active {
@@ -6151,11 +6247,18 @@ b.lecta-anchor {
 @keyframes dockPopoverIn {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px) scale(0.96);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-mode-popover,
+  .reader-mode-popover {
+    animation: fade-in var(--dur-1) var(--ease-out);
   }
 }
 
@@ -7237,14 +7340,16 @@ b.lecta-anchor {
   border-radius: var(--r-pill);
   font-size: 0.8125rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
   border: 1px solid transparent;
   cursor: pointer;
+  touch-action: manipulation;
   transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    transform 120ms ease;
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .smart-dock-btn.smart-dock-pill:active {
@@ -7567,9 +7672,9 @@ b.lecta-anchor {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  background: rgba(255, 238, 170, 0.18);
-  border-top: 1px solid rgba(180, 140, 60, 0.35);
-  border-bottom: 1px solid rgba(180, 140, 60, 0.35);
+  background: color-mix(in srgb, var(--ochre) 14%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ochre) 38%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ochre) 38%, transparent);
 }
 
 .focus-ruler__handle {
@@ -7611,13 +7716,9 @@ b.lecta-anchor {
   transform: translateY(-50%) scale(0.96);
 }
 
-/* 2. SmartReaderDock: Capa base (z-index: 30) */
+/* 2. SmartReaderDock: Capa base (z-index: 30; la posición y transición viven en el bloque principal) */
 .smart-reader-dock {
-  bottom: calc(16px + var(--safe-bottom));
   z-index: 30;
-  transition:
-    opacity 0.22s ease,
-    transform 0.22s ease;
 }
 
 /* 3. TtsNowPlaying: Flota sobre el dock y desciende suavemente cuando el dock es fantasma (z-index: 32) */
@@ -7847,7 +7948,23 @@ b.lecta-anchor {
   background: transparent;
   color: var(--ink);
   font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dock-sleep-option:hover {
+    background: var(--paper-sunken);
+  }
+}
+
+.dock-sleep-option:active {
+  transform: scale(0.96);
 }
 
 .dock-sleep-option[aria-pressed="true"] {
@@ -7877,6 +7994,7 @@ b.lecta-anchor {
   border-radius: var(--r-pill);
   background: var(--paper-raised);
   border: 1px solid var(--rule);
+  box-shadow: var(--shadow-1);
   color: var(--ink-soft);
   font-size: 0.8125rem;
 }
@@ -8423,8 +8541,9 @@ b.lecta-anchor {
 }
 
 .dock-audio-pill-btn.dock-rhythm-btn.is-rhythm-active {
-  background: color-mix(in srgb, var(--vermilion) 20%, transparent);
-  color: var(--vermilion);
+  background: var(--dock-accent-soft, color-mix(in srgb, var(--vermilion) 20%, transparent));
+  color: var(--dock-accent, var(--vermilion));
+  border-color: var(--dock-accent-border, transparent);
   font-weight: 600;
 }
 

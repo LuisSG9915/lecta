@@ -53,14 +53,15 @@
     transform var(--dur-1) var(--ease-out);
 }
 
-.btn:hover:not(:disabled) {
-  border-color: var(--ink-soft);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    border-color: var(--ink-soft);
+  }
 }
 
-/* La presión baja el botón un punto: responde al tacto sin mover el
-   flujo (transform no reacomoda nada). */
+/* Presión táctil inmediata (Emil Design-Eng): responde al instante al toque. */
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .btn--primary {
@@ -69,9 +70,11 @@
   color: var(--on-accent);
 }
 
-.btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--vermilion) 88%, var(--ink));
-  border-color: color-mix(in srgb, var(--vermilion) 88%, var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vermilion) 88%, var(--ink));
+    border-color: color-mix(in srgb, var(--vermilion) 88%, var(--ink));
+  }
 }
 
 .btn--quiet {
@@ -88,11 +91,18 @@
   text-underline-offset: 0.18em;
   transition:
     text-decoration-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.btn--quiet:hover:not(:disabled) {
-  text-decoration-color: var(--vermilion);
+@media (hover: hover) and (pointer: fine) {
+  .btn--quiet:hover:not(:disabled) {
+    text-decoration-color: var(--vermilion);
+  }
+}
+
+.btn--quiet:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn--danger {
@@ -481,20 +491,15 @@
 /* ---------- Grupo segmentado ---------- */
 
 /* Opciones excluyentes en una píldora: la activa se levanta con
-   papel y una sombra leve, el resto queda en el fondo hundido. */
+   papel y una sombra leve, el resto queda en el fondo hundido.
+   Sin mask-image en la píldora: no recorta ni atenúa la última opción
+   ni el borde derecho cuando las opciones caben completas. */
 .segmented {
   display: inline-flex;
   max-inline-size: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    black 0%,
-    black calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%);
   gap: 2px;
   padding: 3px;
   border: var(--border);
@@ -506,26 +511,31 @@
   display: none;
 }
 
-/* Pistas visuales de scroll horizontal (Scroll Affordance Fade) */
-.shelf-filters,
-.discover-filters,
-.discover-rail__list,
-.discover-rail,
-.shelf-hero-strategies,
-.shelf__desk-strategies,
-.shelf-strategy-selector,
-.nb-recent-track,
-.nb-recent-strip,
-.font-carousel,
-.glossary-az-bar,
-.glossary-tabs-bar {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    black 0%,
-    black calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%);
+/* Pistas visuales de scroll horizontal (Scroll Affordance Fade):
+   solo en pantallas estrechas con padding final para que el último
+   control no quede recortado ni atenuado en escritorio. */
+@media (max-width: 48rem) {
+  .shelf-filters,
+  .discover-filters,
+  .discover-rail__list,
+  .discover-rail,
+  .shelf-hero-strategies,
+  .shelf__desk-strategies,
+  .shelf-strategy-selector,
+  .nb-recent-track,
+  .nb-recent-strip,
+  .font-carousel,
+  .glossary-az-bar,
+  .glossary-tabs-bar {
+    padding-inline-end: 20px;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      black 0%,
+      black calc(100% - 20px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%);
+  }
 }
 
 .segmented button {
@@ -541,17 +551,25 @@
   white-space: nowrap;
   transition:
     background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.segmented button:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .segmented button:hover {
+    color: var(--ink);
+  }
+}
+
+.segmented button:active {
+  transform: scale(0.97);
 }
 
 .segmented button[data-active],
 .segmented button.is-active {
   background: var(--paper-raised);
   color: var(--ink);
+  box-shadow: var(--shadow-1);
 }
 
 @media (forced-colors: active) {
@@ -615,6 +633,7 @@
   border: var(--border);
   border-radius: var(--r-2);
   background: var(--paper-raised);
+  box-shadow: var(--shadow-2);
   padding: var(--s-5) var(--s-5) var(--s-6);
   animation: dialog-in var(--dur-3) var(--ease-out);
 }

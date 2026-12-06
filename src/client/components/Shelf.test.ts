@@ -362,12 +362,11 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     expect(onPrepareChapter.mock.calls[0][0].hash).toBe(mockLibrary[0].hash);
     expect(onOpenPractice).toHaveBeenCalledTimes(1);
 
-    // Rincón del gato e interactividad al acariciar
+    // Rincón del gato e interactividad al acariciar (el aviso de Herbario vive fusionado en el botón de repaso)
     const catContainer = host.querySelector(".shelf-hero-companion") as HTMLDivElement;
     expect(catContainer).toBeTruthy();
-    expect(host.querySelector(".shelf-cat-pending-note")?.textContent).toContain(
-      "Tienes 1 palabra lista en tu Herbario",
-    );
+    expect(host.querySelector(".shelf-cat-pending-note")).toBeNull();
+    expect(quickPracticeBtn.textContent).toContain("Herbario");
 
     await act(async () => {
       catContainer.click();
@@ -1155,9 +1154,8 @@ describe("Shelf - Continuar escuchando", () => {
 
     const note = host.querySelector(".shelf-cat-pending-note");
     const cta = host.querySelector(".btn--quick-practice");
-    expect(note?.textContent).toContain("Tu dosis de hoy: 5 palabras listas en tu Herbario (~2 min)");
-    expect(note?.textContent).not.toContain("38");
-    expect(cta?.textContent).toContain("Repasar 5 palabras (~2 min)");
+    expect(note).toBeNull();
+    expect(cta?.textContent).toContain("Herbario · Repasar 5 palabras (~2 min)");
     expect(cta?.textContent).not.toContain("38");
   });
 });
