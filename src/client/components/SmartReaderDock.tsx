@@ -1179,15 +1179,21 @@ export default function SmartReaderDock({
                     setIsRhythmMenuOpen(false);
                     setIsSleepMenuOpen((v) => !v);
                   }}
-                  aria-label="Temporizador de sueño"
+                  aria-label={
+                    sleepRemainingMin != null
+                      ? `Temporizador de sueño: ${sleepRemainingMin} minutos restantes`
+                      : sleepAtChapterEnd
+                        ? "Temporizador de sueño: fin de capítulo"
+                        : "Temporizador de sueño"
+                  }
                   aria-expanded={isSleepMenuOpen}
                   title="Temporizador de sueño"
                 >
                   <Icon name="moon" size={16} />
                   {sleepRemainingMin != null ? (
-                    <span>{sleepRemainingMin} min</span>
+                    <span>{sleepRemainingMin}m</span>
                   ) : sleepAtChapterEnd ? (
-                    <span>Fin cap.</span>
+                    <span>Cap.</span>
                   ) : null}
                 </button>
               ) : null}

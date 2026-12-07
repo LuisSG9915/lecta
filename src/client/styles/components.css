@@ -40,7 +40,7 @@
   min-height: 44px;
   padding: var(--s-2) var(--s-4);
   border: var(--border-strong);
-  border-radius: var(--r-1);
+  border-radius: var(--r-2);
   background: var(--paper-raised);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -300,6 +300,7 @@
     /* Acoplada no va de cristal: difuminar el texto detrás estorba la
        lectura que precisamente deja visible. */
     background: var(--paper-raised);
+    box-shadow: var(--shadow-2);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     animation: dock-in var(--dur-3) var(--ease-out);
@@ -311,8 +312,9 @@
   }
 
   /* Acoplada al margen el fondo no oscurece ni desenfoca la lectura,
-     pero sigue capturando el toque exterior para cerrar. */
-  .sheet-scrim {
+     pero sigue capturando el toque exterior para cerrar. Acotado a
+     hojas acopladas para conservar el scrim en hojas/diálogos centrados. */
+  .sheet-scrim:has(.sheet--docked) {
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -987,12 +989,15 @@ mark.saved-word[data-level="settled"] {
   background: var(--paper-raised);
   border: var(--border);
   border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
   padding: 3px;
+  transform-origin: bottom center;
   transform: translate(-50%, -100%) translateY(-8px);
   animation: selection-menu-in var(--dur-2) var(--ease-out);
 }
 
 .selection-menu[data-placement="bottom"] {
+  transform-origin: top center;
   transform: translate(-50%, 0) translateY(8px);
   animation-name: selection-menu-in-bottom;
 }
@@ -1037,9 +1042,11 @@ mark.saved-word[data-level="settled"] {
     color var(--dur-1) var(--ease-out);
 }
 
-.selection-menu button:not(.tone-dot):hover {
-  background: var(--paper-sunken);
-  color: var(--vermilion);
+@media (hover: hover) and (pointer: fine) {
+  .selection-menu button:not(.tone-dot):hover {
+    background: var(--paper-sunken);
+    color: var(--vermilion);
+  }
 }
 
 @media (pointer: coarse) {

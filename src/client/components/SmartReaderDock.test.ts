@@ -326,7 +326,8 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       onSetSleepTimer: vi.fn(),
     });
     const moon = container.querySelector(".dock-sleep-btn") as HTMLButtonElement;
-    expect(moon.textContent).toContain("15 min");
+    expect(moon.textContent).toContain("15m");
+    expect(moon.getAttribute("aria-label")).toContain("15 minutos restantes");
   });
 
   it("muta al Modo Audio en el mismo dock cuando ttsSnap está activo", () => {

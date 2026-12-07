@@ -4658,6 +4658,7 @@
   background: var(--paper-raised);
   border: var(--border);
   border-radius: var(--radius-m);
+  box-shadow: var(--shadow-1);
   padding: var(--s-4);
   display: flex;
   flex-direction: column;
@@ -4687,8 +4688,10 @@
   cursor: pointer;
 }
 
-.journey-link-btn:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .journey-link-btn:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Tarjeta «Seguir leyendo» y listado de libros en curso */

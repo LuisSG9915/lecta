@@ -262,9 +262,9 @@
 }
 
 .shelf-affinity-badge--reto {
-  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
-  color: var(--accent-primary);
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--vermilion) 14%, transparent);
+  color: var(--vermilion);
+  border: 1px solid color-mix(in srgb, var(--vermilion) 28%, transparent);
 }
 
 .shelf-affinity-badge--apoyo {
@@ -455,7 +455,7 @@
 
 .goal-ring-fill {
   fill: none;
-  stroke: var(--accent-primary);
+  stroke: var(--vermilion);
   stroke-width: 3.5;
   stroke-linecap: round;
   transition: stroke-dasharray var(--dur-3) var(--ease-spring);
@@ -1193,7 +1193,7 @@
 .shelf-explore-tab[aria-selected="true"] {
   color: var(--ink);
   font-weight: 600;
-  border-block-end-color: var(--accent-primary);
+  border-block-end-color: var(--vermilion);
 }
 
 /* Contador de la pestaña (guías / títulos): píldora discreta, el
@@ -1343,9 +1343,9 @@
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--ink);
-  background: var(--paper-sunken);
-  border: var(--border);
-  border-radius: var(--r-1);
+  background: var(--paper-raised);
+  border: var(--border-strong);
+  border-radius: var(--r-2);
   padding: var(--s-2) var(--s-3);
   min-height: 2.75rem;
   cursor: pointer;
@@ -1361,8 +1361,8 @@
   display: grid;
   gap: var(--s-3);
   padding: var(--s-3);
-  background: var(--paper-sunken);
-  border-radius: var(--r-1);
+  background: var(--paper-raised);
+  border-radius: var(--r-2);
   border: 1px solid var(--rule-strong);
 }
 
@@ -1380,7 +1380,8 @@
    libro se descarga al dispositivo. */
 .shelf-item--remote .shelf-book-cover {
   border: 1.5px dashed var(--rule-strong);
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
   opacity: 0.7;
 }
 
@@ -1611,8 +1612,9 @@
   padding: var(--s-3) var(--s-4);
   margin-block-end: var(--s-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-1);
+  border-radius: var(--r-2);
   background: var(--paper-raised);
+  box-shadow: var(--shadow-1);
 }
 
 .shelf-tip-text {
@@ -1730,28 +1732,43 @@
 }
 
 .discover-filter-pill {
-  border: 1px solid var(--rule, rgba(120, 95, 70, 0.18));
-  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  background: transparent;
   color: var(--ink-soft);
   font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border-radius: var(--r-2);
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--dur-1) var(--ease-soft);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.discover-filter-pill:hover {
-  color: var(--ink);
-  border-color: var(--accent-primary);
+@media (hover: hover) and (pointer: fine) {
+  .discover-filter-pill:hover {
+    background: var(--paper-raised);
+    color: var(--ink);
+    border-color: var(--vermilion);
+  }
+}
+
+.discover-filter-pill:active {
+  transform: scale(0.97);
 }
 
 .discover-filter-pill--active {
-  background: var(--chip-active-bg);
-  color: var(--chip-active-ink);
-  border-color: var(--chip-active-border);
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
+  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
   font-weight: 600;
 }
 
@@ -1768,13 +1785,13 @@
   letter-spacing: 0.03em;
   padding: 0.1rem 0.35rem;
   border-radius: var(--r-2);
-  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
-  color: var(--accent-primary);
+  background: color-mix(in srgb, var(--vermilion) 12%, transparent);
+  color: var(--vermilion);
 }
 
 .discover-new-words {
   font-size: var(--fs-xs);
-  color: var(--accent-primary);
+  color: var(--vermilion);
   font-weight: 600;
   margin-block-start: 0.15rem;
 }
@@ -1819,20 +1836,24 @@
 
 .discover-rail--grid .discover-cover {
   inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
 }
 
 .discover-cover {
   position: relative;
   inline-size: 8rem;
   block-size: 12rem;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
 }
 
 .discover-cover .cover {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
 }
 
 .discover-badge {
@@ -1840,14 +1861,14 @@
   inset-block-end: var(--s-2);
   inset-inline-start: var(--s-2);
   padding: 0.1em 0.45em;
-  border-radius: var(--r-1);
+  border-radius: var(--r-2);
   background: var(--paper-raised);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 600;
-  font-variant-numeric: oldstyle-nums;
-  box-shadow: var(--shadow-cover);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-1);
 }
 
 .discover-meta {
@@ -1906,14 +1927,16 @@
   text-align: left;
 }
 
-.discover-cover--action:hover .cover,
-.discover-title--action:hover {
-  color: var(--accent-primary);
+@media (hover: hover) and (pointer: fine) {
+  .discover-cover--action:hover .cover,
+  .discover-title--action:hover {
+    color: var(--vermilion);
+  }
 }
 
 .discover-cover--action:focus-visible,
 .discover-title--action:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid var(--vermilion);
   outline-offset: 2px;
 }
 
@@ -1934,7 +1957,8 @@
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--shadow-book, var(--shadow-2));
 }
 
 .discover-preview-body {
@@ -2026,8 +2050,8 @@
 }
 
 .discover-share-book--active {
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 8%, var(--paper-raised));
+  border-color: var(--vermilion);
+  background: color-mix(in srgb, var(--vermilion) 8%, var(--paper-raised));
 }
 
 .discover-share-book-title {
@@ -2092,9 +2116,9 @@
   .shelf-reading-table .shelf-hero-cover {
     width: 72px;
     min-width: 72px;
-    height: 104px;
+    height: 108px;
     inline-size: 72px;
-    block-size: 104px;
+    block-size: 108px;
     flex: none;
   }
 
@@ -2133,11 +2157,17 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     gap: 6px;
     padding-block: 4px;
+    padding-inline-end: 24px;
     margin-block: 4px;
     width: 100%;
+  }
+
+  .shelf-reading-table .shelf-strategy-selector::-webkit-scrollbar,
+  .shelf-reading-table .shelf-hero-strategies::-webkit-scrollbar {
+    display: none;
   }
 
   .shelf-strategy-pill {
@@ -2242,12 +2272,12 @@
   position: relative;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--accent-primary) 10%, var(--paper-raised)) 0%,
+    color-mix(in srgb, var(--vermilion) 10%, var(--paper-raised)) 0%,
     var(--paper-raised) 100%
   );
-  border: 1px solid
-    color-mix(in srgb, var(--accent-primary) 25%, var(--rule, rgba(120, 95, 70, 0.15)));
-  border-radius: var(--r-2);
+  border: 1px solid color-mix(in srgb, var(--vermilion) 25%, var(--rule, rgba(120, 95, 70, 0.15)));
+  border-radius: 12px;
+  box-shadow: var(--shadow-1);
   padding: var(--s-5, 1.5rem);
   margin-block-end: var(--s-5, 1.25rem);
   overflow: hidden;
@@ -2270,9 +2300,9 @@
   letter-spacing: 0.04em;
   padding: 0.2rem 0.65rem;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
-  color: var(--accent-primary);
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--vermilion) 14%, transparent);
+  color: var(--vermilion);
+  border: 1px solid color-mix(in srgb, var(--vermilion) 28%, transparent);
 }
 
 .shelf-welcome-hero-title {
@@ -2297,7 +2327,7 @@
   margin-top: 0.6rem;
   padding: 0.5rem 0.75rem;
   background: var(--paper-sunken);
-  border-left: 3px solid var(--accent-primary);
+  border-left: 3px solid var(--vermilion);
   border-radius: var(--r-2);
   font-size: 0.85rem;
   display: flex;
@@ -2322,7 +2352,7 @@
 .shelf-companion-habit-cta {
   padding: 0.25rem 0.65rem;
   font-size: 0.8rem;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-2);
   white-space: nowrap;
 }
 
@@ -2397,7 +2427,7 @@
   font-size: var(--fs-sm, 0.875rem);
   font-weight: 600;
   padding: 0.65rem 1.35rem;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-2);
   min-height: 2.75rem;
   touch-action: manipulation;
   transition:
@@ -2406,7 +2436,7 @@
 }
 
 .shelf-welcome-hero-btn-secondary {
-  border-radius: var(--r-pill);
+  border-radius: var(--r-2);
   min-height: 2.75rem;
   touch-action: manipulation;
 }
@@ -2461,7 +2491,7 @@
 }
 
 .book-affinity-pill[data-tone="ideal"] {
-  --pill-tone: var(--accent-primary);
+  --pill-tone: var(--vermilion);
 }
 
 .book-affinity-pill[data-tone="supported"] {
@@ -2489,6 +2519,7 @@
   background: var(--paper-raised);
   border: 1px solid var(--rule, rgba(120, 95, 70, 0.16));
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
   transition:
     opacity 0.2s ease,
     transform 0.2s ease;
@@ -2505,7 +2536,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--accent-primary);
+  color: var(--vermilion);
 }
 
 .shelf-calibration-callout-title {
@@ -2710,7 +2741,7 @@
 }
 
 .screen-ep:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid var(--vermilion);
   outline-offset: 2px;
 }
 
@@ -2741,6 +2772,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
+  border-radius: var(--radius-md, 12px);
+  transition:
+    background-color 140ms ease,
+    outline-color 140ms ease;
+}
+
+.subs-form--drag {
+  outline: 2px dashed var(--vermilion);
+  outline-offset: 6px;
+  background: color-mix(in srgb, var(--paper-raised, transparent) 70%, transparent);
 }
 
 .subs-row {

@@ -781,11 +781,11 @@ export default function App() {
 
   const activeNavLabel =
     activeNav === "journey"
-      ? "Recorrido"
+      ? "Camino"
       : activeNav === "vocabulary"
         ? "Herbario"
         : activeNav === "account"
-          ? "Cuenta"
+          ? "Tú"
           : "Biblioteca";
 
   useLayoutEffect(() => {

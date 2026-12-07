@@ -163,9 +163,11 @@
     border-color var(--dur-1) var(--ease-out);
 }
 
-.reader-bar-btn:hover {
-  color: var(--ink);
-  background: var(--paper-raised);
+@media (hover: hover) and (pointer: fine) {
+  .reader-bar-btn:hover {
+    color: var(--ink);
+    background: var(--paper-raised);
+  }
 }
 
 .reader-bar-btn:focus-visible {
@@ -225,9 +227,29 @@
   background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-2);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transform-origin: top right;
+  animation: readerMoreIn var(--dur-2) var(--ease-out);
+}
+
+@keyframes readerMoreIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-more-menu {
+    animation: fade-in var(--dur-1) var(--ease-out);
+  }
 }
 
 .reader-more-item {
@@ -250,15 +272,18 @@
     color var(--dur-1) var(--ease-out);
 }
 
-.reader-more-item:hover,
 .reader-more-item:focus-visible {
   background: var(--paper-sunken);
   color: var(--ink);
-}
-
-.reader-more-item:focus-visible {
   outline: 2px solid var(--vermilion);
   outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reader-more-item:hover {
+    background: var(--paper-sunken);
+    color: var(--ink);
+  }
 }
 
 .reader-more-item[aria-pressed="true"] {
@@ -291,11 +316,21 @@
 }
 
 /* En pantalla ancha el libro se centra en el lienzo; el riel derecho
-   solo reserva espacio cuando la ficha de palabra está abierta. Debe vivir
-   aquí, después de padding-inline, o la regla base lo pisa. */
+   solo reserva espacio cuando la ficha de palabra está abierta en modo
+   desplazamiento (en páginas no cambia para evitar repaginación). */
 @media (min-width: 64rem) {
-  .reader[data-inspector-open="true"] .reader-body {
+  .reader-body {
+    transition: padding-inline-end var(--dur-2) var(--ease-out);
+  }
+
+  .reader[data-inspector-open="true"]:not([data-layout="pages"]) .reader-body {
     padding-inline-end: calc(min(24rem, 34vw) + var(--s-6));
+  }
+}
+
+@media (min-width: 64rem) and (prefers-reduced-motion: reduce) {
+  .reader-body {
+    transition: none;
   }
 }
 
@@ -608,8 +643,10 @@
   text-align: end;
 }
 
-.reader-end-link:hover {
-  text-decoration-color: var(--vermilion);
+@media (hover: hover) and (pointer: fine) {
+  .reader-end-link:hover {
+    text-decoration-color: var(--vermilion);
+  }
 }
 
 .reader-end-link:disabled {
@@ -762,9 +799,11 @@
     transform var(--dur-1) var(--ease-out);
 }
 
-.toc-item:hover {
-  color: var(--vermilion);
-  transform: translateX(3px);
+@media (hover: hover) and (pointer: fine) {
+  .toc-item:hover {
+    color: var(--vermilion);
+    transform: translateX(3px);
+  }
 }
 
 .toc-item[data-current] {
@@ -7968,7 +8007,9 @@ b.lecta-anchor {
 }
 
 .dock-sleep-option[aria-pressed="true"] {
-  border-color: var(--ink);
+  border-color: var(--chip-active-border, var(--vermilion));
+  background: var(--chip-active-bg, var(--vermilion-wash));
+  color: var(--chip-active-ink, var(--vermilion));
   font-weight: 600;
 }
 
@@ -7984,7 +8025,7 @@ b.lecta-anchor {
 .dock-sleep-toggle input {
   width: 20px;
   height: 20px;
-  accent-color: var(--ink);
+  accent-color: var(--vermilion);
 }
 
 .dock-chapter-notice {
@@ -8577,8 +8618,11 @@ b.lecta-anchor {
   }
 
   .reader-dock {
-    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.4rem);
     padding: 0.15rem 0.5rem 0.15rem 0.75rem;
+  }
+
+  .reader-dock:not(.smart-reader-dock) {
+    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.4rem);
   }
 }
 

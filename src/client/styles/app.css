@@ -341,9 +341,9 @@ button.app-nav-sync-indicator:focus-visible {
     display: block;
     width: 22px;
     height: 30px;
-    border-radius: var(--r-1);
+    border-radius: 2px 6px 6px 2px;
     overflow: hidden;
-    box-shadow: var(--shadow-cover);
+    box-shadow: var(--shadow-book, var(--shadow-cover));
   }
 
   .mini-reader-rail-cover .cover {
@@ -615,6 +615,7 @@ button.app-nav-sync-indicator:focus-visible {
   background: var(--paper-raised);
   border: var(--border);
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
   padding: var(--s-4);
   display: flex;
   flex-direction: column;
@@ -933,6 +934,7 @@ button.app-nav-sync-indicator:focus-visible {
   background: var(--paper-raised);
   border: var(--border);
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
   overflow: hidden;
   transition: border-color var(--dur-1) var(--ease-out);
 }
@@ -1226,9 +1228,9 @@ button.app-nav-sync-indicator:focus-visible {
   width: 28px;
   height: 38px;
   flex-shrink: 0;
-  border-radius: var(--r-1);
+  border-radius: 2px 6px 6px 2px;
   overflow: hidden;
-  box-shadow: var(--shadow-cover);
+  box-shadow: var(--shadow-book, var(--shadow-cover));
 }
 
 .mini-reader-cover .cover {
@@ -1299,6 +1301,7 @@ button.app-nav-sync-indicator:focus-visible {
   background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
 }
 .welcome-cat {
   inline-size: 6rem;
@@ -1407,6 +1410,7 @@ button.app-nav-sync-indicator:focus-visible {
   border: 1px solid var(--rule);
   border-top: 3px double var(--rule-strong);
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
 }
 .reader-card__state {
   font-family: var(--font-book);

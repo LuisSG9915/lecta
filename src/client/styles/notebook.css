@@ -2660,7 +2660,8 @@
   padding: var(--s-5);
   background: var(--paper-raised);
   border: 1px solid var(--rule);
-  border-radius: var(--r-2);
+  border-radius: 12px;
+  box-shadow: var(--shadow-1);
 }
 
 .nb-hero-study-desk {
@@ -2700,8 +2701,10 @@
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.nb-hero-cat-wrapper:hover {
-  transform: scale(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .nb-hero-cat-wrapper:hover {
+    transform: scale(1.05);
+  }
 }
 
 .nb-hero-cat-wrapper:active {
@@ -2768,13 +2771,13 @@
   padding-inline: var(--s-5);
   font-size: var(--fs-md);
   font-weight: 600;
-  border-radius: var(--r-1);
-  background: var(--accent-primary, var(--vermilion));
+  border-radius: var(--r-2);
+  background: var(--vermilion);
   color: var(--on-accent);
   box-shadow: none;
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out);
   cursor: pointer;
 }
 
@@ -2786,9 +2789,11 @@
   gap: var(--s-2);
 }
 
-.nb-hero-btn-flow:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .nb-hero-btn-flow:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: none;
+  }
 }
 
 .nb-hero-btn-flow:active:not(:disabled) {
