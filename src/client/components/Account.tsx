@@ -1187,6 +1187,26 @@ export default function Account({
               </div>
               {gameOn ? (
                 <>
+                  {companion?.openPanel ? (
+                    <div className="setting-row setting-row--action">
+                      <div className="setting-info">
+                        <span className="setting-label">
+                          Personalizar a {companion.name}
+                        </span>
+                        <p className="setting-hint">
+                          Cambia su nombre, pelaje y accesorios en el armario.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn--sm account-companion-customize-btn"
+                        onClick={() => companion.openPanel("closet")}
+                      >
+                        <Icon name="shirt" size={14} />
+                        <span>Abrir armario</span>
+                      </button>
+                    </div>
+                  ) : null}
                   <div className="setting-row setting-row--stack">
                     <div className="setting-info">
                       <span className="setting-label">El gato mientras lees</span>
