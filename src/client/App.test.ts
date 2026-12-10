@@ -672,14 +672,26 @@ describe("App · cuenta obligatoria (tabla de decisión)", () => {
 });
 
 describe("App · navegación principal (Fase 2)", () => {
-  it("cabecera solo contiene la marca Lecta y no tiene botones de navegación ni menú de tema", async () => {
+  it("cabecera solo contiene la marca Lecta y la pastilla del compañero (sin navegación ni menú de tema)", async () => {
     renderRoot();
     await flush();
     const header = host.querySelector("header.app-header");
     expect(header).toBeTruthy();
     expect(header?.querySelector(".brand")?.textContent).toBe("Lecta");
     expect(header?.querySelector("nav")).toBeNull();
-    expect(header?.querySelector("button")).toBeNull();
+    const headerButtons = Array.from(header?.querySelectorAll("button") ?? []);
+    expect(headerButtons.length).toBe(1);
+    const companionPill = header?.querySelector<HTMLButtonElement>(".app-header-companion");
+    expect(companionPill).toBeTruthy();
+    expect(headerButtons[0]).toBe(companionPill);
+
+    await import("./components/CompanionPanel");
+    await act(async () => companionPill!.click());
+    for (let i = 0; i < 100 && !host.querySelector(".sheet.sheet--stage"); i += 1) {
+      await flush();
+    }
+    expect(host.querySelector(".sheet.sheet--stage")).toBeTruthy();
+    expect(host.querySelector("#companion-panel-care")).toBeTruthy();
   });
 
   it("barra de navegación tiene 4 destinos y Biblioteca está activa inicialmente", async () => {
@@ -805,6 +817,31 @@ describe("App · navegación principal (Fase 2)", () => {
     }
 
     // La hoja del compañero se monta y muestra el armario
+    expect(host.querySelector(".sheet.sheet--stage")).toBeTruthy();
+    expect(host.querySelector("#companion-panel-closet")).toBeTruthy();
+  });
+
+  it("en Perfil el botón Abrir armario abre la hoja del compañero en el armario", async () => {
+    renderRoot();
+    await flush();
+
+    const nav = host.querySelector("nav.app-nav");
+    const accountBtn = nav?.querySelector<HTMLButtonElement>('[data-dest="account"]');
+    expect(accountBtn).toBeTruthy();
+
+    await import("./components/Account");
+    await act(async () => accountBtn!.click());
+    await flush();
+
+    const customizeBtn = host.querySelector<HTMLButtonElement>(".account-companion-customize-btn");
+    expect(customizeBtn).toBeTruthy();
+
+    await import("./components/CompanionPanel");
+    await act(async () => customizeBtn!.click());
+    for (let i = 0; i < 100 && !host.querySelector(".sheet.sheet--stage"); i += 1) {
+      await flush();
+    }
+
     expect(host.querySelector(".sheet.sheet--stage")).toBeTruthy();
     expect(host.querySelector("#companion-panel-closet")).toBeTruthy();
   });

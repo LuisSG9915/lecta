@@ -75,9 +75,12 @@ vi.mock("../lib/settings", async (importOriginal) => {
   };
 });
 
+const mockOpenPanel = vi.hoisted(() => vi.fn());
+
 vi.mock("./CompanionProvider", () => ({
   useCompanion: vi.fn(() => ({
     enabled: true,
+    name: "Michi",
     state: {
       stats: {
         streakDays: 4,
@@ -90,6 +93,7 @@ vi.mock("./CompanionProvider", () => ({
     reducedMotion: false,
     activeCare: null,
     care: vi.fn(),
+    openPanel: mockOpenPanel,
   })),
 }));
 
@@ -368,10 +372,20 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     expect(host.querySelector(".shelf-cat-pending-note")).toBeNull();
     expect(quickPracticeBtn.textContent).toContain("Herbario");
 
+    mockOpenPanel.mockClear();
     await act(async () => {
       catContainer.click();
       for (let i = 0; i < 4; i++) await Promise.resolve();
     });
+    expect(mockOpenPanel).not.toHaveBeenCalled();
+
+    const customizeBtn = host.querySelector<HTMLButtonElement>(".shelf-companion-customize-btn");
+    expect(customizeBtn).toBeTruthy();
+    await act(async () => {
+      customizeBtn!.click();
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    expect(mockOpenPanel).toHaveBeenCalledWith("closet");
 
     // Clases semánticas de biblioteca móvil
     expect(host.querySelector(".shelf__desk-hero")).toBeTruthy();

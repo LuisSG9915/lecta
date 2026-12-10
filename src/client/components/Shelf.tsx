@@ -1151,6 +1151,18 @@ export default function Shelf({
               {levelProgress(companion.state.xp).name}
             </p>
           </div>
+          <button
+            type="button"
+            className="btn--quiet shelf-companion-customize-btn"
+            aria-label={`Personalizar a ${companion.name}`}
+            onClick={() => {
+              triggerHaptic(10);
+              companion.openPanel("closet");
+            }}
+          >
+            <Icon name="shirt" size={14} />
+            <span>Personalizar</span>
+          </button>
         </section>
       ) : null}
 
@@ -1394,48 +1406,65 @@ export default function Shelf({
 
               <div className="shelf-hero-right">
                 {showCompanion && companion.state ? (
-                  <div
-                    className="shelf-hero-companion shelf__desk-companion"
-                    onClick={() => {
-                      triggerHaptic(12);
-                      playCompanionSound("purr");
-                      setCatPetQuote("¡Nos quedamos en la mejor parte del capítulo! ¿Leemos 5 minutos?");
-                      window.setTimeout(() => setCatPetQuote(null), 6000);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
+                  <>
+                    <div
+                      className="shelf-hero-companion shelf__desk-companion"
+                      onClick={() => {
                         triggerHaptic(12);
                         playCompanionSound("purr");
                         setCatPetQuote("¡Nos quedamos en la mejor parte del capítulo! ¿Leemos 5 minutos?");
                         window.setTimeout(() => setCatPetQuote(null), 6000);
-                      }
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Acariciar a ${companion.name}`}
-                  >
-                    <CompanionStage
-                      name={companion.name}
-                      stage={companion.stage}
-                      mood={companion.mood}
-                      accessories={companion.accessories}
-                      activeCare={companion.activeCare}
-                      onCare={(k) => void companion.care(k)}
-                      reducedMotion={companion.reducedMotion}
-                      streakDays={companion.state.stats.streakDays ?? 0}
-                      hasReadToday={
-                        Boolean(todayKey) &&
-                        companion.state.stats.lastDayKey === todayKey
-                      }
-                      greetingText={catPetQuote ?? (greeting ? timeOfDayGreeting() : null)}
-                      careStatusText={null}
-                      tryOnArticle={null}
-                      tryOnLevel={null}
-                      onClearTryOn={() => {}}
-                      bookTitle={displayTitle(current.name, current.title)}
-                    />
-                  </div>
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          triggerHaptic(12);
+                          playCompanionSound("purr");
+                          setCatPetQuote("¡Nos quedamos en la mejor parte del capítulo! ¿Leemos 5 minutos?");
+                          window.setTimeout(() => setCatPetQuote(null), 6000);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Acariciar a ${companion.name}`}
+                    >
+                      <CompanionStage
+                        name={companion.name}
+                        stage={companion.stage}
+                        mood={companion.mood}
+                        accessories={companion.accessories}
+                        activeCare={companion.activeCare}
+                        onCare={(k) => void companion.care(k)}
+                        reducedMotion={companion.reducedMotion}
+                        streakDays={companion.state.stats.streakDays ?? 0}
+                        hasReadToday={
+                          Boolean(todayKey) &&
+                          companion.state.stats.lastDayKey === todayKey
+                        }
+                        greetingText={catPetQuote ?? (greeting ? timeOfDayGreeting() : null)}
+                        careStatusText={null}
+                        tryOnArticle={null}
+                        tryOnLevel={null}
+                        onClearTryOn={() => {}}
+                        bookTitle={displayTitle(current.name, current.title)}
+                      />
+                    </div>
+                    <div className="shelf-hero-companion-bar">
+                      <span className="shelf-hero-companion-name">{companion.name}</span>
+                      <button
+                        type="button"
+                        className="btn--quiet shelf-companion-customize-btn"
+                        aria-label={`Personalizar a ${companion.name}`}
+                        onClick={() => {
+                          triggerHaptic(10);
+                          companion.openPanel("closet");
+                        }}
+                      >
+                        <Icon name="shirt" size={14} />
+                        <span>Personalizar</span>
+                      </button>
+                    </div>
+                  </>
                 ) : null}
 
                 <div className="shelf-hero-activity-bar">

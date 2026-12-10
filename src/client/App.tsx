@@ -29,7 +29,9 @@ const DiagnosticsModal = lazy(() => import("./components/DiagnosticsModal"));
 const LegalNotice = lazy(() => import("./components/LegalNotice"));
 const Welcome = lazy(() => import("./components/Welcome"));
 const AttachBookSheet = lazy(() => import("./components/AttachBookSheet"));
-import { CompanionProvider } from "./components/CompanionProvider";
+import { CompanionProvider, useCompanionSafe } from "./components/CompanionProvider";
+import { Companion } from "./components/Companion";
+import { triggerHaptic } from "./lib/haptics";
 import Shelf, { type ShelfItem, type BookLike } from "./components/Shelf";
 import BookCover from "./components/BookCover";
 import Dialog from "./components/Dialog";
@@ -216,6 +218,36 @@ function markLocalOnlyNoticeSeen(): void {
   } catch {
     /* sin storage: no se vuelve a mostrar de todos modos */
   }
+}
+
+function HeaderCompanionPill() {
+  const companion = useCompanionSafe();
+  if (!companion || companion.enabled !== true || !companion.state) return null;
+
+  return (
+    <button
+      type="button"
+      className="app-header-companion"
+      aria-label={`Ver y personalizar a ${companion.name}`}
+      title={`Ver y personalizar a ${companion.name}`}
+      onClick={() => {
+        triggerHaptic(12);
+        companion.openPanel();
+      }}
+    >
+      <span className="app-header-companion-avatar" aria-hidden="true">
+        <Companion
+          stage={companion.stage}
+          mood={companion.mood}
+          accessories={companion.accessories}
+          decorative
+          still
+          size={26}
+        />
+      </span>
+      <span className="app-header-companion-name">{companion.name}</span>
+    </button>
+  );
 }
 
 export default function App() {
@@ -2669,6 +2701,7 @@ export default function App() {
             <span className="brand">Lecta</span>
             <span className="app-header-sep" aria-hidden="true">/</span>
             <span className="app-header-section">{activeNavLabel}</span>
+            <HeaderCompanionPill />
           </header>
           <ViewTransition name="app-main">
             <main id="contenido" tabIndex={-1} className="app-main">

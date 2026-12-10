@@ -409,6 +409,54 @@
   transform: scale(0.98);
 }
 
+.shelf-hero-companion-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.shelf-hero-companion-name {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.shelf-companion-customize-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 32px;
+  padding: var(--s-1) var(--s-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Nota «Tienes N palabras listas»: es información, no una zona de
+   adición — lleva borde sólido tintado, no punteado. */
+.shelf-cat-pending-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: var(--action-tint-bg);
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  color: var(--ink);
+  border: 1px solid var(--action-tint-border);
+}
+
+.cat-note-icon {
+  font-size: 0.9rem;
+}
+
+.cat-note-text {
+  font-weight: 500;
+}
+
 .shelf-hero-companion .companion-stage {
   margin-block-end: 0;
   inline-size: 100%;
@@ -1599,6 +1647,10 @@
 
 .shelf-companion .meta {
   margin: 0;
+}
+
+.shelf-companion .shelf-companion-customize-btn {
+  margin-inline-start: auto;
 }
 
 /* ---------- Consejo del día (IA) ----------
