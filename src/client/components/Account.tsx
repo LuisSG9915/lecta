@@ -1001,6 +1001,128 @@ export default function Account({
             ) : null}
           </section>
         ) : null}
+        {/* Tu gato: primera capa, fuera de los pliegues, para hallarlo sin buscar */}
+        <section className="account-card" aria-label="Tu gato" id="tu-gato">
+          <div className="account-card-header">
+            <strong className="account-card-title">Tu gato</strong>
+            <p className="account-card-desc">
+              Un gato de biblioteca crece contigo en el Herbario: niveles, logros y cofres por leer y repasar.{" "}
+              {session?.user
+                ? "Con sesión se guarda en tu cuenta y te acompaña en tus dispositivos."
+                : "Todo queda en este dispositivo."}{" "}
+              Apágalo y Lecta se ve igual que siempre.
+            </p>
+          </div>
+          <div className="setting-row setting-row--toggle">
+            <div className="setting-info">
+              <span className="setting-label">El gato del Herbario</span>
+            </div>
+            <Toggle
+              label="El gato del Herbario"
+              checked={gameOn}
+              onChange={toggleGame}
+            />
+          </div>
+          {gameOn ? (
+            <>
+              {companion?.openPanel ? (
+                <div className="setting-row setting-row--action">
+                  <div className="setting-info">
+                    <span className="setting-label">
+                      Personalizar a {companion.name}
+                    </span>
+                    <p className="setting-hint">
+                      Nombre, pelaje y accesorios: todo se cambia en el armario.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary account-companion-customize-btn"
+                    onClick={() => companion.openPanel("closet")}
+                  >
+                    <Icon name="shirt" size={14} />
+                    <span>Abrir armario</span>
+                  </button>
+                </div>
+              ) : null}
+              <div className="setting-row setting-row--stack">
+                <div className="setting-info">
+                  <span className="setting-label">El gato mientras lees</span>
+                </div>
+                <div
+                  className="segmented segmented--wrap"
+                  role="group"
+                  aria-label="Presencia del gato al leer"
+                >
+                  {(
+                    [
+                      ["off", "No mostrar"],
+                      ["visits", "Visitas discretas"],
+                      ["always", "Siempre cerca"],
+                      ["playful", "Más juguetón"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      data-active={presence === val || undefined}
+                      aria-pressed={presence === val}
+                      onClick={() => void changePresence(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="setting-row setting-row--stack">
+                <div className="setting-info">
+                  <span className="setting-label">Animaciones del gato</span>
+                  <p className="setting-hint">
+                    Solo mueve al gato, sus festejos y sus cofres — el resto de Lecta sigue la regla de tu sistema.
+                  </p>
+                </div>
+                <div
+                  className="segmented segmented--wrap"
+                  role="group"
+                  aria-label="Animaciones del gato"
+                >
+                  {(
+                    [
+                      ["system", "Según el sistema"],
+                      ["reduced", "Reducidas"],
+                      ["full", "Completas"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      data-active={
+                        (devicePrefs?.motion ?? "system") === val || undefined
+                      }
+                      aria-pressed={(devicePrefs?.motion ?? "system") === val}
+                      onClick={() => void changeMotion(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="setting-row setting-row--toggle">
+                <div className="setting-info">
+                  <span className="setting-label">Sonido del gato</span>
+                  <p className="setting-hint">
+                    Suena solo al abrir su hoja o mientras lo acaricias, y solo en este dispositivo.
+                  </p>
+                </div>
+                <Toggle
+                  label="Sonido del gato"
+                  checked={devicePrefs?.soundEnabled ?? false}
+                  onChange={toggleSound}
+                />
+              </div>
+            </>
+          ) : null}
+        </section>
       </div>
 
       {/* Capa 2: cajón plegable con preferencias y administración */}
@@ -1163,128 +1285,6 @@ export default function Account({
               </div>
             </section>
 
-            {/* Compañero y logros */}
-            <section className="account-card" aria-label="Compañero y logros">
-              <div className="account-card-header">
-                <strong className="account-card-title">Compañero y logros</strong>
-                <p className="account-card-desc">
-                  Un gato de biblioteca crece contigo en el Herbario: niveles, logros y cofres por leer y repasar.{" "}
-                  {session?.user
-                    ? "Con sesión se guarda en tu cuenta y te acompaña en tus dispositivos."
-                    : "Todo queda en este dispositivo."}{" "}
-                  Apágalo y Lecta se ve igual que siempre.
-                </p>
-              </div>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">El gato del Herbario</span>
-                </div>
-                <Toggle
-                  label="El gato del Herbario"
-                  checked={gameOn}
-                  onChange={toggleGame}
-                />
-              </div>
-              {gameOn ? (
-                <>
-                  {companion?.openPanel ? (
-                    <div className="setting-row setting-row--action">
-                      <div className="setting-info">
-                        <span className="setting-label">
-                          Personalizar a {companion.name}
-                        </span>
-                        <p className="setting-hint">
-                          Cambia su nombre, pelaje y accesorios en el armario.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn--sm account-companion-customize-btn"
-                        onClick={() => companion.openPanel("closet")}
-                      >
-                        <Icon name="shirt" size={14} />
-                        <span>Abrir armario</span>
-                      </button>
-                    </div>
-                  ) : null}
-                  <div className="setting-row setting-row--stack">
-                    <div className="setting-info">
-                      <span className="setting-label">El gato mientras lees</span>
-                    </div>
-                    <div
-                      className="segmented segmented--wrap"
-                      role="group"
-                      aria-label="Presencia del gato al leer"
-                    >
-                      {(
-                        [
-                          ["off", "No mostrar"],
-                          ["visits", "Visitas discretas"],
-                          ["always", "Siempre cerca"],
-                          ["playful", "Más juguetón"],
-                        ] as const
-                      ).map(([val, label]) => (
-                        <button
-                          key={val}
-                          type="button"
-                          data-active={presence === val || undefined}
-                          aria-pressed={presence === val}
-                          onClick={() => void changePresence(val)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="setting-row setting-row--stack">
-                    <div className="setting-info">
-                      <span className="setting-label">Animaciones del gato</span>
-                      <p className="setting-hint">
-                        Solo mueve al gato, sus festejos y sus cofres — el resto de Lecta sigue la regla de tu sistema.
-                      </p>
-                    </div>
-                    <div
-                      className="segmented segmented--wrap"
-                      role="group"
-                      aria-label="Animaciones del gato"
-                    >
-                      {(
-                        [
-                          ["system", "Según el sistema"],
-                          ["reduced", "Reducidas"],
-                          ["full", "Completas"],
-                        ] as const
-                      ).map(([val, label]) => (
-                        <button
-                          key={val}
-                          type="button"
-                          data-active={
-                            (devicePrefs?.motion ?? "system") === val || undefined
-                          }
-                          aria-pressed={(devicePrefs?.motion ?? "system") === val}
-                          onClick={() => void changeMotion(val)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="setting-row setting-row--toggle">
-                    <div className="setting-info">
-                      <span className="setting-label">Sonido del gato</span>
-                      <p className="setting-hint">
-                        Suena solo al abrir su hoja o mientras lo acaricias, y solo en este dispositivo.
-                      </p>
-                    </div>
-                    <Toggle
-                      label="Sonido del gato"
-                      checked={devicePrefs?.soundEnabled ?? false}
-                      onChange={toggleSound}
-                    />
-                  </div>
-                </>
-              ) : null}
-            </section>
           </div>
         </details>
 
