@@ -4,6 +4,8 @@ import type { WorkerEnv } from "./db";
 // Modelo y versión del prompt se guardan en cada entrada creada para
 // poder auditar o regenerar contenido por versión.
 export const ENRICHMENT_MODEL = "deepseek-flash";
+// Modelo primario de Workers AI (binding `AI`); si falla se usa DeepSeek directo.
+export const WORKERS_AI_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 export const ENRICHMENT_PROMPT_VERSION = "enrich-1";
 export const ITEM_PROMPT_VERSION = "item-v1";
 export const VERIFY_PROMPT_VERSION = "verify-v1";
@@ -320,7 +322,7 @@ function mapUsage(raw: DeepSeekResponse["usage"]): DeepSeekUsage {
 // métricas (usage, model, finish_reason, duración, intentos) se
 // devuelven al llamador para que decida qué registrar: aquí nunca se
 // registra el prompt, el contenido ni las credenciales.
-export async function callDeepSeek(
+async function callDeepSeekRemote(
   env: WorkerEnv,
   prompt: { system: string; user: string },
   options: DeepSeekCallOptions,
@@ -423,6 +425,54 @@ export async function callDeepSeek(
     status: lastStatus,
     attempts: attempt,
   };
+}
+
+// Intenta primero Workers AI (binding `AI`); ante cualquier fallo (sin
+// binding, excepción, respuesta vacía) cae a DeepSeek directo/gateway.
+export async function callDeepSeek(
+  env: WorkerEnv,
+  prompt: { system: string; user: string },
+  options: DeepSeekCallOptions,
+): Promise<DeepSeekResult> {
+  if (!Number.isInteger(options.maxTokens) || options.maxTokens <= 0)
+    throw new Error(`callDeepSeek(${options.operation}): maxTokens debe ser un entero positivo`);
+  if (env.AI) {
+    const startedAt = Date.now();
+    try {
+      const out = (await env.AI.run(
+        WORKERS_AI_MODEL,
+        {
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          temperature: options.temperature ?? 0.1,
+          max_completion_tokens: options.maxTokens,
+          reasoning_effort: "none",
+          ...(options.responseFormat === "text"
+            ? {}
+            : { response_format: { type: "json_object" } }),
+        },
+        {},
+      )) as DeepSeekResponse;
+      const choice = out?.choices?.[0];
+      const content = choice?.message?.content;
+      if (typeof content === "string" && content) {
+        return {
+          ok: true,
+          content,
+          usage: mapUsage(out.usage),
+          model: typeof out.model === "string" ? out.model : WORKERS_AI_MODEL,
+          finishReason: typeof choice?.finish_reason === "string" ? choice.finish_reason : null,
+          durationMs: Date.now() - startedAt,
+          attempts: 1,
+        };
+      }
+    } catch {
+      // Cae a DeepSeek.
+    }
+  }
+  return callDeepSeekRemote(env, prompt, options);
 }
 
 export type AiCallOutcome =

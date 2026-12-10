@@ -471,7 +471,7 @@ aiRoutes.post("/api/ai/page-recap", requireSessionWithPlan, async (context) => {
     }
   }
 
-  if (!context.env.DEEPSEEK_API_KEY) {
+  if (!context.env.DEEPSEEK_API_KEY && !context.env.AI) {
     return context.json(deterministicPageRecapFallback(text));
   }
 
@@ -548,7 +548,7 @@ aiRoutes.post("/api/ai/translate", requireSessionWithPlan, async (context) => {
     return context.json({ translation: cached, cached: true });
   }
 
-  if (!context.env.DEEPSEEK_API_KEY) {
+  if (!context.env.DEEPSEEK_API_KEY && !context.env.AI) {
     return context.json({ translation: text });
   }
 
@@ -638,7 +638,7 @@ aiRoutes.post("/api/ai/character-recap", requireLectaPlus, async (context) => {
   const cached = characterRecapCache.get(cacheKey);
   if (cached) return context.json({ ...cached, cached: true });
 
-  if (!context.env.DEEPSEEK_API_KEY) {
+  if (!context.env.DEEPSEEK_API_KEY && !context.env.AI) {
     return context.json(deterministicCharacterRecapFallback(entityName, excerptsSoFar));
   }
 

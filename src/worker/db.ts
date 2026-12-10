@@ -5,6 +5,8 @@ export type WorkerEnv = {
   HYPERDRIVE?: { connectionString: string };
   /** Binding con caché activado (max_age 60s). Solo para lecturas stale-tolerantes\n   * (catálogo compartido, guías publicadas). NUNCA para auth/sesiones/permisos. */
   HYPERDRIVE_CACHED?: { connectionString: string };
+  /** Workers AI: modelo primario de IA; sin él o ante fallo se usa DeepSeek. */
+  AI?: { run(model: string, input: unknown, options?: unknown): Promise<unknown> };
   DEEPSEEK_API_KEY?: string;
   AI_GATEWAY_URL?: string;
   AI_GATEWAY_KEY?: string;

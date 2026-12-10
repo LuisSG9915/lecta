@@ -123,7 +123,7 @@ const handleEnrich = async (context: Context<{ Bindings: WorkerEnv }>) => {
   if (!form || form.length > 100) return context.json({ error: "Falta la palabra." }, 400);
 
   // Si no hay configuración de base de datos ni de IA, reportar 503
-  if (!getConnectionString(context.env) && !context.env.DEEPSEEK_API_KEY) {
+  if (!getConnectionString(context.env) && !context.env.DEEPSEEK_API_KEY && !context.env.AI) {
     return context.json({ error: "El catálogo no está configurado." }, 503);
   }
 
