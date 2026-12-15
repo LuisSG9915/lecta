@@ -131,7 +131,7 @@ y con V1 desplegada, para que esas altas queden medidas.
   al mes.
 - **No hacer:** anuncios de pago ni prensa hasta que desconocidos completen la tarea de V2.
 
-### V1. Métricas de sesión en `retention:stats` — implementada el 2026-12-14, sin desplegar
+### V1. Métricas de sesión en `retention:stats` — desplegada el 2026-12-14 (`8463d6c8`)
 
 - **Hueco de datos:** el servidor no sabe cuándo se termina un capítulo
   (`completeChapterTo` corre en el cliente y `lecta_user_positions` guarda solo la última
