@@ -5,7 +5,7 @@ import type { WorkerEnv } from "./db";
 // poder auditar o regenerar contenido por versión.
 export const ENRICHMENT_MODEL = "deepseek-flash";
 // Modelo primario de Workers AI (binding `AI`); si falla se usa DeepSeek directo.
-export const WORKERS_AI_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
+export const WORKERS_AI_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
 export const ENRICHMENT_PROMPT_VERSION = "enrich-1";
 export const ITEM_PROMPT_VERSION = "item-v1";
 export const VERIFY_PROMPT_VERSION = "verify-v1";
