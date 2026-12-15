@@ -288,6 +288,8 @@ function swManifest(): Plugin {
           // /README.md no lo pide nadie en runtime.
           if (path.indexOf("/dict/") === 0 || path.indexOf("/fonts/") === 0) continue;
           if (path === "/README.md") continue;
+          // Solo los piden los buscadores.
+          if (path === "/robots.txt" || path === "/sitemap.xml") continue;
           // La landing (/inicio/) y el escáner público (/nivel/) no son parte de la app: no se precachean.
           if (path.indexOf("/inicio/") === 0) continue;
           if (path.indexOf("/nivel/") === 0 || path === "/nivel.html") continue;
