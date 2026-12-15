@@ -2576,7 +2576,9 @@ export default function App() {
   });
   useEffect(() => {
     if (!sessionUserId || !sessionDbReady || checkingLibrary || book) return;
-    if (authLink.trial) {
+    // Con la prueba ya cerrada en esta pestaña, la sesión llega de crear la
+    // cuenta: el libro probado se reabre.
+    if (authLink.trial && trial !== "ended") {
       clearResumeValue(RESUME_TRIAL_BOOK_KEY);
       return;
     }
@@ -2590,7 +2592,7 @@ export default function App() {
       void resumePendingTrialBook(resumeId);
     }, 0);
     return () => clearTimeout(timer);
-  }, [sessionUserId, sessionDbReady, checkingLibrary, book, authLink.openHash, authLink.trial]);
+  }, [sessionUserId, sessionDbReady, checkingLibrary, book, authLink.openHash, authLink.trial, trial]);
 
   const trialOpen = !sessionUserId && (trial === "loading" || trial === "reading");
   const showWelcome =
@@ -2656,6 +2658,7 @@ export default function App() {
               vocabVersion={vocabVersion}
               onRequestCalibration={requestCalibration}
               signedIn={Boolean(sessionUserId)}
+              trial={trialOpen}
               readerInitialWord={readerInitialWord}
               positionSyncVersion={
                 positionSync?.hash === book.hash ? positionSync.version : 0

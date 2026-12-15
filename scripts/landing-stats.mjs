@@ -13,6 +13,9 @@ const GROWTH_EVENTS = new Set([
   "app:article-import",
   "app:article-share-target",
   "app:audio-review",
+  "app:trial-word-saved",
+  "app:trial-signup-prompt",
+  "app:trial-signup-prompt-cta",
 ]);
 
 /**

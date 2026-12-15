@@ -176,7 +176,7 @@ salida: test de 5 segundos y sesiones observadas.
   primero. En sesión observada, al menos 4 de 5 llegan a leer el primer párrafo sin ayuda.
   Se registran `cta:try-*` y `signup`, sin meta.
 
-### V3. Cuenta al guardar la primera palabra
+### V3. Cuenta al guardar la primera palabra — código hecho el 2026-12-15, sin desplegar
 
 - **Qué:** en modo `trial` (sin sesión), al guardar la primera palabra se guarda en
   local como hoy y además aparece una hoja no bloqueante: «Crea tu cuenta para no

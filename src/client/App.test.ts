@@ -622,6 +622,23 @@ describe("App · cuenta obligatoria (tabla de decisión)", () => {
     expect(sessionStorage.getItem("lecta:resume-trial-book")).toBeNull();
   });
 
+  it("la cuenta creada en la misma pestaña de ?probar= reabre el libro probado", async () => {
+    const withSession = vi.mocked(authClient.useSession).getMockImplementation();
+    vi.mocked(authClient.useSession).mockReturnValue({ data: null, isPending: false } as never);
+    window.history.replaceState({}, "", "/?probar=marianela");
+    renderRoot();
+    for (let i = 0; i < 100 && !host.querySelector(".reader-stub"); i += 1) await flush();
+    await act(async () => window.history.back());
+    await waitWelcome();
+    vi.mocked(downloadCatalogEpub).mockClear();
+
+    if (withSession) vi.mocked(authClient.useSession).mockImplementation(withSession);
+    renderRoot();
+    for (let i = 0; i < 100 && !host.querySelector(".reader-stub"); i += 1) await flush();
+    expect(host.querySelector(".reader-stub")).toBeTruthy();
+    expect(localStorage.getItem("lecta:resume-trial-book")).toBeNull();
+  });
+
   it("?probar= con un id que no está en el índice del catálogo muestra la bienvenida", async () => {
     vi.mocked(authClient.useSession).mockReturnValue({ data: null, isPending: false } as never);
     window.history.replaceState({}, "", "/?probar=quijote");

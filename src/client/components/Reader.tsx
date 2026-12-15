@@ -182,6 +182,8 @@ import { ReaderContent } from "./reader/ReaderContent";
 import { computePacerSpeeds, ReaderDockHost, snapPacerWpm } from "./reader/ReaderDockHost";
 import { ReaderFloatingBars } from "./reader/ReaderFloatingBars";
 import { ReaderFloatingLane } from "./reader/ReaderFloatingLane";
+import TrialSignupNote from "./reader/TrialSignupNote";
+import { useTrialSignupNote } from "../hooks/useTrialSignupNote";
 import { ReaderFocusLayers } from "./reader/ReaderFocusLayers";
 import { ReaderNotices } from "./reader/ReaderNotices";
 import { ReaderReturnBars } from "./reader/ReaderReturnBars";
@@ -338,6 +340,8 @@ type ReaderProps = {
   // falsa la ficha ya anuncia «Inicia sesión» en vez de fallar tras
   // la espera. La preferencia «Usar IA» se consulta aparte.
   signedIn: boolean;
+  /** «Probar con un clásico»: lectura sin sesión (lib/trial.ts). */
+  trial?: boolean;
   readerInitialWord?: string;
   // El sync de posiciones corre detrás de la apertura. Un cambio de
   // versión pide releer la posición guardada; `resumeRequest` la aplica
@@ -455,6 +459,7 @@ export default function Reader({
   vocabVersion,
   onRequestCalibration,
   signedIn,
+  trial = false,
   readerInitialWord,
   positionSyncVersion = 0,
   resumeRequest = null,
@@ -2636,7 +2641,14 @@ export default function Reader({
 
   // Registro del guardado sin aviso: la ficha de palabra ya avisa por su
   // cuenta («Guardada en tu Herbario.») y un segundo toast la repetía.
+  const {
+    form: trialNoteForm,
+    noteSaved: noteTrialSaved,
+    noteRemoved: noteTrialRemoved,
+    dismiss: dismissTrialNote,
+  } = useTrialSignupNote(trial);
   const recordWordSaved = useCallback((word: SavedWord) => {
+    noteTrialSaved(word, savedWordsRef.current);
     ttsRef.current?.noteSavedWord();
     void scheduleCapturedReview(word.form, bookHash, word.context, language).catch(() => {});
     // La marca del texto sigue la etapa real de la tarjeta: una palabra
@@ -2662,7 +2674,7 @@ export default function Reader({
     // Reclasifica la sección visible: la palabra pasa a «guardada»
     // tanto en la tarjeta como en las marcas del texto.
     applyPrediction(sectionIndexRef.current, language);
-  }, [language, applyPrediction, bookHash, ttsRef, flashCatSavedWord]);
+  }, [language, applyPrediction, bookHash, ttsRef, flashCatSavedWord, noteTrialSaved]);
   // Caminos sin aviso propio (glosario, repaso del capítulo, captura por
   // voz): el lector avisa.
   const onWordSaved = useCallback((word: SavedWord) => {
@@ -2672,6 +2684,7 @@ export default function Reader({
 
 
   const onWordRemoved = (word: SavedWord) => {
+    noteTrialRemoved(word.key);
     savedWordsRef.current = removeSavedWord(savedWordsRef.current, word.key);
     setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
     const removedKey = wordKey(word.language || language, word.form);
@@ -3044,6 +3057,18 @@ export default function Reader({
 
   // Las barras se ocultan en retiro de lectura o cuando el usuario las conmuta.
   const barsShown = !isDeepReading && barsVisible;
+  // El aviso de cuenta espera a que se cierre lo que haya encima del texto
+  // (la ficha de la palabra recién guardada, hojas, otros avisos) y al Retiro.
+  const trialNoteHeld =
+    presenceOverlay ||
+    glossaryOpen ||
+    quoteCard !== null ||
+    deepSummary !== null ||
+    passageBar !== null ||
+    isDeepReading ||
+    Boolean(toastMessage) ||
+    showLongPressHint ||
+    Boolean(ttsCapturedToast);
 
   const viewRatio =
     settings.layout === "pages"
@@ -4108,6 +4133,10 @@ export default function Reader({
           </div>
         ) : null}
 
+        {trialNoteForm && !trialNoteHeld ? (
+          <TrialSignupNote form={trialNoteForm} onSignup={handleBack} onDismiss={dismissTrialNote} />
+        ) : null}
+
         <ReaderReturnBars
           hasReturnPoint={returnPoint !== null}
           onGoBack={goBack}
@@ -4233,6 +4262,7 @@ export default function Reader({
             scope,
           )
             .then(({ word }) => {
+              noteTrialSaved(word, savedWordsRef.current);
               savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
               setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
               // Mismo crédito que guardar desde la ficha (WordPanel).

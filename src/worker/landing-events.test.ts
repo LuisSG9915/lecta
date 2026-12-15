@@ -118,6 +118,9 @@ describe("eventos de plan (app:)", () => {
       "app:audio-review",
       "app:chapter-closed",
       "app:listen-session",
+      "app:trial-word-saved",
+      "app:trial-signup-prompt",
+      "app:trial-signup-prompt-cta",
     ]) {
       expect(parseLandingEvent({ event, source: "trial" })).toEqual({ event, source: "trial" });
       expect(parseLandingEvent({ event, source: "reddit.com" })).toEqual({ event, source: "unknown" });

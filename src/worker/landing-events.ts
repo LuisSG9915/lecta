@@ -48,6 +48,9 @@ export const LANDING_EVENTS = new Set([
   "app:audio-review",
   "app:chapter-closed",
   "app:listen-session",
+  "app:trial-word-saved",
+  "app:trial-signup-prompt",
+  "app:trial-signup-prompt-cta",
 ]);
 
 /** Días de aviso de la prueba inversa (`app:trial-warning:<dia>`). */

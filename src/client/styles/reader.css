@@ -1567,6 +1567,28 @@ mark.saved-passage--dario {
   gap: var(--s-2);
 }
 
+/* Aviso de cuenta en la lectura de prueba: texto y botones en un bloque. */
+.reader-trial-note {
+  max-inline-size: 34rem;
+  border-radius: var(--r-2);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.reader-trial-note__text {
+  flex: 1 1 14rem;
+}
+
+.reader-trial-note__cta,
+.reader-trial-note__close {
+  min-block-size: 44px;
+}
+
+.reader-trial-note__close {
+  min-inline-size: 44px;
+}
+
 .reader-status-toast {
   position: fixed;
   bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
