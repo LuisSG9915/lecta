@@ -116,6 +116,8 @@ describe("eventos de plan (app:)", () => {
       "app:share-exlibris",
       "app:article-share-target",
       "app:audio-review",
+      "app:chapter-closed",
+      "app:listen-session",
     ]) {
       expect(parseLandingEvent({ event, source: "trial" })).toEqual({ event, source: "trial" });
       expect(parseLandingEvent({ event, source: "reddit.com" })).toEqual({ event, source: "unknown" });

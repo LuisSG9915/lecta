@@ -131,15 +131,17 @@ y con V1 desplegada, para que esas altas queden medidas.
   al mes.
 - **No hacer:** anuncios de pago ni prensa hasta que desconocidos completen la tarea de V2.
 
-### V1. Métricas de sesión en `retention:stats`
+### V1. Métricas de sesión en `retention:stats` — implementada el 2026-12-14, sin desplegar
 
 - **Hueco de datos:** el servidor no sabe cuándo se termina un capítulo
   (`completeChapterTo` corre en el cliente y `lecta_user_positions` guarda solo la última
   posición) ni si un intervalo fue lectura o escucha (`lecta_user_activity` no tiene
   columna de modo). Por eso V1 añade dos eventos por cuenta a `lecta_plan_events` (035,
   ya en producción), en la lista cerrada de `src/worker/landing-events.ts`:
-  - `app:chapter-closed`, desde `completeChapterTo` (scroll y páginas);
-  - `app:listen-session`, al terminar una escucha de TTS de ≥ 1 min.
+  - `app:chapter-closed`, al salir del tramo del capítulo (`chapterClosedBy`): pasar de
+    sección, avance de la voz (`advanceOrEnd`, que no usa `completeChapterTo`), última
+    página o colofón. Una vez por capítulo y apertura; portada e índice no cuentan;
+  - `app:listen-session`, al sumar 1 min con la voz en marcha, pausas excluidas.
   Sin migración: la tabla ya cuenta `hits` por día y evento.
 - **Qué:** extender `scripts/retention-stats.mjs` (solo lectura, sin PII) con:
   - sesiones cerradas por semana por cuenta, según la definición de §2, desde
@@ -151,6 +153,10 @@ y con V1 desplegada, para que esas altas queden medidas.
   línea base real de la métrica norte.
 - **Salida:** el reporte imprime las cuatro métricas de §2 por cohorte y una prueba en
   `scripts/` fija el cálculo con filas sintéticas.
+- **Límites conocidos:** un libro con todos los capítulos en una sola sección (Alma vasca)
+  cuenta uno al final; saltar al final y pulsar «Siguiente» cuenta; el Kindle no emite
+  eventos; lo leído sin red o sin sesión no suma capítulo; el día es UTC y cambia a las
+  18:00 de Ciudad de México.
 
 ### V2. Landing: probar primero, cuenta después [Decisión #1, #2]
 

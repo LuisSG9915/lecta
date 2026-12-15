@@ -740,3 +740,25 @@ export function prevLinearSection(
   for (let i = index - 1; i >= 0; i--) if (!aux?.has(i)) return i;
   return null;
 }
+
+/**
+ * Tramo que se termina al avanzar de la sección `from` a la `to` (`Infinity`
+ * = fin del libro). `null` si el capítulo sigue en otra sección o si es
+ * portada, índice u otra pieza que no es lectura.
+ */
+export function chapterClosedBy(
+  ranges: ChapterRange[],
+  from: number,
+  to: number,
+): ChapterRange | null {
+  return (
+    ranges.find(
+      (range) =>
+        range.startSection <= from &&
+        from < range.endSection &&
+        to >= range.endSection &&
+        !isPreliminary(range.target.kind) &&
+        range.target.kind !== "other",
+    ) ?? null
+  );
+}

@@ -49,6 +49,7 @@ import type { FocusSuggestion } from '../components/SmartReaderDock';
 import { triggerHaptic } from '../lib/deep-reading';
 import { mediaSessionReset, startSilentKeepAlive, syncMediaSession } from '../lib/ttsMediaSession';
 import { holdServiceWorkerReload } from '../lib/sw-register';
+import { trackPlanEvent } from '../lib/plan-events';
 
 export type ReaderNavigateFn = (
   intent: "initial" | "chapter" | "resume" | "lookup" | "return",
@@ -65,7 +66,11 @@ export type ReaderNavigateFn = (
   },
 ) => Promise<unknown> | void;
 
+const LISTEN_SESSION_MS = 60_000;
+
 export interface UseReaderTtsParams {
+  /** La voz terminó un capítulo: de la sección `from` a `to`. */
+  onChapterClosed?: (from: number, to: number) => void;
   // Modo autónomo (usado en hooks.test.ts)
   sectionDoc?: Document | null;
   onAdvanceSection?: () => void;
@@ -125,6 +130,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     bookHash = "",
     bookTitle = "",
     state = "idle",
+    onChapterClosed,
     language = "es",
     sectionIndex = 0,
     sectionIndexRef,
@@ -258,6 +264,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     bookHash,
     isHardSentence,
     savedWordsRef,
+    onChapterClosed,
   });
 
   useEffect(() => {
@@ -273,6 +280,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
       bookHash,
       isHardSentence,
       savedWordsRef,
+      onChapterClosed,
     };
   });
 
@@ -302,6 +310,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
         }
         if (added) setHeardVersion((v) => v + 1);
       },
+      onChapterFinished: (from, to) => ttsFns.current.onChapterClosed?.(from, to),
       root: () => containerRef.current,
       sectionIndex: () => sectionIndexRef?.current ?? 0,
       sectionReady: () => (stateRef ? stateRef.current === "ready" : state === "ready"),
@@ -660,6 +669,23 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
   // service worker espera a que se detenga.
   const ttsActive = ttsSnap.status !== "idle" && ttsSnap.status !== "stopping";
   useEffect(() => (ttsActive ? holdServiceWorkerReload() : undefined), [ttsActive]);
+
+  // Métrica de escucha: un evento por sesión al sumar un minuto sonando. Al
+  // minuto y no al final: si cierran la pestaña, el final no llega.
+  const heardMsRef = useRef(0);
+  useEffect(() => {
+    if (!ttsActive) heardMsRef.current = 0;
+    if (ttsSnap.status !== "speaking" || heardMsRef.current >= LISTEN_SESSION_MS) return;
+    const since = Date.now();
+    const timer = window.setTimeout(
+      () => trackPlanEvent("app:listen-session", { repeat: true }),
+      LISTEN_SESSION_MS - heardMsRef.current,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      heardMsRef.current += Date.now() - since;
+    };
+  }, [ttsActive, ttsSnap.status]);
 
   const onDomMutated = useCallback(() => {
     ttsRef.current?.onDomMutated();

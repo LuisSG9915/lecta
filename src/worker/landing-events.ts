@@ -46,6 +46,8 @@ export const LANDING_EVENTS = new Set([
   "app:share-exlibris",
   "app:article-share-target",
   "app:audio-review",
+  "app:chapter-closed",
+  "app:listen-session",
 ]);
 
 /** Días de aviso de la prueba inversa (`app:trial-warning:<dia>`). */

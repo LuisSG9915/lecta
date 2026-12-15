@@ -905,10 +905,14 @@ describe("ttsController", () => {
         [section("<p>Uno.</p>"), section("<p>Dos.</p>"), section("")],
         CH2,
       );
+      const finished = vi.fn();
+      deps.onChapterFinished = finished;
       const ctl = createTtsController(deps);
       ctl.start(ctx1, 0);
       await flush();
+      expect(finished).not.toHaveBeenCalled();
       speakers[0].ended();
+      expect(finished.mock.calls).toEqual([[0, 1]]);
       expect(resolve).toHaveBeenCalledWith(1);
       expect(navigated).toEqual([1]);
       expect(ctl.snapshot().chapterLabel).toBe("Capítulo 2");

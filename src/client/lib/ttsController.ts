@@ -227,6 +227,8 @@ export type TtsControllerDeps = {
   // Capítulo que empieza en `afterSection` (primera sección tras el actual) o
   // null si el libro se acabó. Síncrono: el cruce no puede tener un await
   // entre aquí y navigateSection (withTtsProgrammaticNav es síncrono).
+  /** La voz llegó al final del capítulo: de la sección `from` a `to`. */
+  onChapterFinished?: (from: number, to: number) => void;
   resolveNextChapter?(afterSection: number): TtsTargetContext | null;
   // Lleva el envoltorio <mark> de la oración a la vista (scroll en
   // continuo, página en paginado) siempre vía withTtsProgrammaticScroll.
@@ -755,6 +757,7 @@ export function createTtsController(deps: TtsControllerDeps): TtsController {
     const next = deps.sectionIndex() + 1;
     let target = next;
     if (next >= ctx.endSection) {
+      deps.onChapterFinished?.(deps.sectionIndex(), next);
       if (sleepAtChapterEnd) {
         finish("sleep_timer");
         return;

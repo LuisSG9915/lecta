@@ -146,6 +146,80 @@ export function buildPlanEventCohorts(users, events) {
   return [...byWeek.values()].sort((a, b) => a.week.localeCompare(b.week));
 }
 
+/** Lectura o escucha que cierra la sesión de un día sin terminar capítulo. */
+export const SESSION_MS = 10 * 60_000;
+
+/** Días UTC (número desde 1970, como `day` de lecta_plan_events) con sesión cerrada. */
+export function closedDays({ readMs = new Map(), reviewDays = [], chapters = new Map() }) {
+  const days = new Set([...chapters.keys(), ...reviewDays]);
+  for (const [day, ms] of readMs) if (ms >= SESSION_MS) days.add(day);
+  return days;
+}
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * V1 del plan v2, por semana de alta. `users`: { created, closed: Set<día>,
+ * listenDays: Set<día>, firstWord: ms | null }. `eventsSince`: primer día con
+ * eventos de sesión; antes no se sabe si se escuchó, así que no entra en el %.
+ */
+export function buildSessionCohorts(users, now, eventsSince) {
+  const byWeek = new Map();
+  for (const user of users) {
+    const week = weekOf(user.created);
+    const row = byWeek.get(week) ?? { week, signups: 0, closers: 0, closedDays: 0, accountWeeks: 0, ttfw: [], listened: 0, listenable: 0 };
+    row.signups += 1;
+    row.closedDays += user.closed.size;
+    row.accountWeeks += Math.max(1, Math.ceil((now - user.created) / (7 * DAY)));
+    if (user.closed.size) row.closers += 1;
+    if (user.firstWord != null) row.ttfw.push(Math.max(0, user.firstWord - user.created));
+    for (const day of user.closed) {
+      if (eventsSince == null || day < eventsSince) continue;
+      row.listenable += 1;
+      if (user.listenDays.has(day)) row.listened += 1;
+    }
+    byWeek.set(week, row);
+  }
+  return [...byWeek.values()]
+    .sort((a, b) => a.week.localeCompare(b.week))
+    .map(({ ttfw, ...row }) => ({ ...row, withWord: ttfw.length, ttfwMedianMs: median(ttfw) }));
+}
+
+/**
+ * Métrica norte por semana calendario (lunes UTC): lectores con al menos un
+ * día cerrado y capítulos terminados. Incluye las semanas en cero.
+ */
+export function buildWeeklySessions(users, now, weeks) {
+  const thisMonday = Date.parse(weekOf(now));
+  const rows = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const from = (thisMonday - i * 7 * DAY) / DAY;
+    const inWeek = (day) => day >= from && day < from + 7;
+    let readers = 0;
+    let chapters = 0;
+    for (const user of users) {
+      if ([...user.closed].some(inWeek)) readers += 1;
+      for (const [day, hits] of user.chapters) if (inWeek(day)) chapters += hits;
+    }
+    rows.push({ week: new Date(from * DAY).toISOString().slice(0, 10), readers, chapters });
+  }
+  return rows;
+}
+
+/** Duración corta para la tabla: «45 s», «12 min», «3 h», «2 d». */
+export function shortDuration(ms) {
+  if (ms == null) return "—";
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min`;
+  if (ms < DAY) return `${Math.round(ms / 3_600_000)} h`;
+  return `${Math.round(ms / DAY)} d`;
+}
+
 export function rate(part, whole) {
   return whole > 0 ? `${part}/${whole} (${Math.round((part / whole) * 100)}%)` : "—";
 }
@@ -215,8 +289,52 @@ async function readUsers(weeks, now) {
         if (err?.code !== "42P01") throw err;
       }
     }
+    // V1: sesiones cerradas. Días UTC; los repasos pasivos no cuentan.
+    const readMs = new Map();
+    const reviewDays = new Map();
+    const firstWord = new Map();
+    const chapters = new Map();
+    const listenDays = new Map();
+    let eventsSince = null;
+    const bucket = (map, id, make) => map.get(id) ?? map.set(id, make()).get(id);
+    if (ids.length) {
+      const read = await client.query(
+        `SELECT user_id, floor(started_at / 86400000)::INT8 AS day, sum(ended_at - started_at)::INT8 AS ms
+           FROM lecta_user_activity WHERE user_id = ANY($1) GROUP BY 1, 2`,
+        [ids],
+      );
+      for (const row of read.rows) bucket(readMs, row.user_id, () => new Map()).set(Number(row.day), Number(row.ms));
+      const reviews = await client.query(
+        `SELECT DISTINCT user_id, floor(created_at / 86400000)::INT8 AS day
+           FROM lecta_user_reviews WHERE user_id = ANY($1) AND kind <> 'reencounter'`,
+        [ids],
+      );
+      for (const row of reviews.rows) bucket(reviewDays, row.user_id, () => []).push(Number(row.day));
+      // updated_at = 0: palabra de la demo, no la guardó nadie.
+      const words = await client.query(
+        `SELECT user_id, min(saved_at)::INT8 AS t FROM lecta_user_words
+          WHERE user_id = ANY($1) AND saved_at > 0 AND updated_at > 0 GROUP BY user_id`,
+        [ids],
+      );
+      for (const row of words.rows) firstWord.set(row.user_id, Number(row.t));
+      if (planEvents) {
+        // day::STRING: `pg` convertiría DATE a la hora local.
+        const sessions = await client.query(
+          `SELECT user_id, day::STRING AS day, event, hits FROM lecta_plan_events
+            WHERE user_id = ANY($1) AND event IN ('app:chapter-closed', 'app:listen-session')`,
+          [ids],
+        );
+        for (const row of sessions.rows) {
+          const day = Date.parse(row.day) / DAY;
+          eventsSince = eventsSince == null ? day : Math.min(eventsSince, day);
+          if (row.event === "app:chapter-closed") bucket(chapters, row.user_id, () => new Map()).set(day, Number(row.hits));
+          else bucket(listenDays, row.user_id, () => new Set()).add(day);
+        }
+      }
+    }
     return {
       planEvents,
+      eventsSince,
       database: db.rows[0]?.db,
       excluded: users.rows.length - real.length,
       users: real.map((row) => {
@@ -236,6 +354,14 @@ async function readUsers(weeks, now) {
           plan,
           trialEnd: plan === "founder_lifetime" ? undefined : trialEndsAt(created),
           days: daysById.get(row.id) ?? [],
+          chapters: chapters.get(row.id) ?? new Map(),
+          listenDays: listenDays.get(row.id) ?? new Set(),
+          firstWord: firstWord.get(row.id) ?? null,
+          closed: closedDays({
+            readMs: readMs.get(row.id),
+            reviewDays: reviewDays.get(row.id),
+            chapters: chapters.get(row.id),
+          }),
         };
       }),
     };
@@ -247,13 +373,15 @@ async function readUsers(weeks, now) {
 async function main() {
   const { weeks, json } = parseArgs(process.argv.slice(2));
   const now = Date.now();
-  const { database, excluded, users, planEvents } = await readUsers(weeks, now);
+  const { database, excluded, users, planEvents, eventsSince } = await readUsers(weeks, now);
   const cohorts = buildCohorts(users, now);
   const active = summarizeActive(users, now);
   const planCohorts = planEvents ? buildPlanEventCohorts(users, planEvents) : null;
+  const sessionCohorts = buildSessionCohorts(users, now, eventsSince);
+  const weekly = buildWeeklySessions(users, now, Math.min(weeks, 8));
   if (json) {
     const safe = users.length && planCohorts ? planCohorts : null;
-    console.log(JSON.stringify({ database, weeks, excluded, cohorts, active, planEvents: safe }, null, 2));
+    console.log(JSON.stringify({ database, weeks, excluded, cohorts, active, planEvents: safe, sessionCohorts, weekly }, null, 2));
     return;
   }
   console.log(`Retención · ${database} · altas de las últimas ${weeks} semanas · ${excluded} cuentas de prueba excluidas\n`);
@@ -279,6 +407,21 @@ async function main() {
   for (const [plan, p] of Object.entries(active.byPlan)) {
     console.log(`  ${plan}: ${p.active7} en 7 días · ${p.active30} en 30 días · de ${p.total}`);
   }
+  const table = (head, rows) => {
+    const w = head.map((h, i) => Math.max(h.length, ...rows.map((r) => String(r[i]).length)));
+    for (const r of [head, ...rows]) console.log(r.map((c, i) => String(c).padEnd(w[i])).join("  "));
+  };
+  console.log("\nLectores con sesión cerrada por semana (capítulo, ≥ 10 min o un repaso; días UTC)");
+  table(["semana", "lectores", "capítulos", "capítulos/lector"], weekly.map((w) => [
+    w.week, w.readers, eventsSince == null ? "—" : w.chapters,
+    eventsSince == null || !w.readers ? "—" : (w.chapters / w.readers).toFixed(1),
+  ]));
+  console.log("\nSesiones por cohorte de alta");
+  table(["semana", "con sesión", "sesiones/semana", "primera palabra (mediana)", "con escucha"], sessionCohorts.map((c) => [
+    c.week, rate(c.closers, c.signups), (c.closedDays / c.accountWeeks).toFixed(1),
+    `${shortDuration(c.ttfwMedianMs)} · ${c.withWord}/${c.signups}`, rate(c.listened, c.listenable),
+  ]));
+  if (eventsSince == null) console.log("Sin eventos de capítulo ni de escucha todavía: solo cuentan minutos y repasos.");
   if (!planCohorts) {
     console.log("\nAvisos de Lecta+ por cohorte: sin lecta_plan_events (migración 035 pendiente).");
     return;

@@ -179,4 +179,73 @@ describe("useReaderTts — glosa susurrada, re-escucha tras WordPanel y oídas a
     // Excluir consultadas filtra del resumen auditivo
     expect(hook.getHeardHerbarioWords("ch-1", new Set(["atisbo"]))).toEqual([]);
   });
+
+  it("cuenta una escucha al sumar un minuto sonando, sin las pausas y una vez por sesión", async () => {
+    consentTts();
+    vi.useFakeTimers();
+    const beacon = vi.fn((_url: string, _body: string) => true);
+    Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
+    const listens = () => beacon.mock.calls.filter((c) => c[1].includes("app:listen-session")).length;
+    content.innerHTML = `<p>${"Una frase corta. ".repeat(300)}</p>`;
+    const refs = {
+      sectionIndexRef: { current: 0 },
+      stateRef: { current: "ready" },
+      containerRef: { current: content },
+      catalogRef: {
+        current: {
+          targets: [],
+          ranges: [
+            {
+              target: { id: "ch-1", label: "I", href: "c", sectionIndex: 0, depth: 0, kind: "chapter" as const },
+              startSection: 0,
+              endSection: 1,
+            },
+          ],
+        },
+      },
+    };
+    let hook!: ReturnType<typeof useReaderTts>;
+    function Probe() {
+      hook = useReaderTts({ bookHash: "b", state: "ready", language: "es", sectionIndex: 0, ...refs });
+      return null;
+    }
+    // Una frase por segundo mientras suena, como haría la voz del sistema.
+    const wait = async (ms: number) => {
+      for (let t = 0; t < ms; t += 1_000) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1_000);
+          if (hook.ttsSnap.status === "speaking") utterances.at(-1)?.onend?.();
+        });
+      }
+    };
+    try {
+      await act(async () => root.render(h(Probe)));
+      await act(async () => {
+        hook.startTts();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(hook.ttsSnap.status).toBe("speaking");
+      await wait(40_000);
+      expect(hook.ttsSnap.status).toBe("speaking");
+      act(() => hook.togglePlayPause());
+      expect(hook.ttsSnap.status).toBe("paused");
+      await wait(300_000);
+      expect(listens()).toBe(0);
+      act(() => hook.togglePlayPause());
+      await wait(19_000);
+      expect(listens()).toBe(0);
+      await wait(2_000);
+      expect(listens()).toBe(1);
+      act(() => hook.togglePlayPause());
+      act(() => hook.togglePlayPause());
+      await wait(30_000);
+      expect(listens()).toBe(1);
+    } finally {
+      act(() => hook.stopTts("user"));
+      // @ts-expect-error limpieza del stub
+      delete navigator.sendBeacon;
+      vi.useRealTimers();
+    }
+  });
 });

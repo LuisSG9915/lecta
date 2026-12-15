@@ -109,7 +109,7 @@ export default function LegalNotice({
               en ese mismo correo mientras se publica en este aviso el domicilio para oír y recibir notificaciones.
             </p>
             <p>
-              Con tu sesión iniciada registramos, por cuenta y como simples contadores por día, qué avisos de Lecta+ viste (por ejemplo, un límite o el fin de la prueba), para medir cuáles ayudan. Se conservan 180 días y se borran con tu cuenta.
+              Con tu sesión iniciada registramos, por cuenta y como simples contadores por día, qué avisos de Lecta+ viste (por ejemplo, un límite o el fin de la prueba), para medir cuáles ayudan. También contamos cuántos capítulos terminas y cuántas veces escuchas un libro más de un minuto, sin anotar cuáles, para saber si Lecta te ayuda a leer. Se conservan 180 días y se borran con tu cuenta.
             </p>
             <h4 style={{ margin: "var(--s-3) 0 var(--s-1)" }}>Derechos ARCO y procedimiento de revocación</h4>
             <p>

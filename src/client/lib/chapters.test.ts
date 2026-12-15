@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildChapterCatalog,
+  chapterClosedBy,
   chapterIdFor,
   chapterOrdinal,
   closedChapterTarget,
@@ -15,6 +16,7 @@ import {
   type CalibrationTrack,
   type ChapterCatalog,
   type ChapterKind,
+  type ChapterRange,
   type ChapterTarget,
 } from "./chapters";
 import type { EpubBook, EpubTocItem } from "./epub";
@@ -854,5 +856,26 @@ describe("Alma vasca: cola XIX…INDICE y aviso final", () => {
     const catalog = buildChapterCatalog(almaBook);
     const idx = catalog.targets.find((t) => t.label === "INDICE")!;
     expect(isHangingTarget(idx, idx.sectionIndex, 0.95, undefined, 10)).toBe(false);
+  });
+});
+
+describe("chapterClosedBy", () => {
+  const range = (kind: ChapterRange["target"]["kind"], startSection: number, endSection: number): ChapterRange => ({
+    target: { id: `${kind}${startSection}`, label: "x", href: "x", sectionIndex: startSection, depth: 0, kind },
+    startSection,
+    endSection,
+  });
+  const ranges = [range("preliminary", 0, 1), range("chapter", 1, 3), range("uncertain", 3, 4), range("other", 4, 5)];
+
+  it("solo cierra al salir del tramo entero, también al final del libro", () => {
+    expect(chapterClosedBy(ranges, 1, 2)).toBeNull();
+    expect(chapterClosedBy(ranges, 2, 3)?.endSection).toBe(3);
+    expect(chapterClosedBy(ranges, 3, Infinity)?.endSection).toBe(4);
+  });
+
+  it("la portada, el índice y las piezas que no son lectura no cuentan", () => {
+    expect(chapterClosedBy(ranges, 0, 1)).toBeNull();
+    expect(chapterClosedBy(ranges, 4, Infinity)).toBeNull();
+    expect(chapterClosedBy([], 0, 1)).toBeNull();
   });
 });

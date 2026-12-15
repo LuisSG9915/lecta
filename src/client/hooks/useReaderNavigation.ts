@@ -87,6 +87,8 @@ export interface UseReaderNavigationOptions {
 }
 
 export interface UseReaderPaginationOptions {
+  /** Avance de la sección `from` a `to` (`Infinity` = fin del libro). */
+  onChapterClosed?: (from: number, to: number) => void;
   navigate: ReaderNavigate;
   checkPassiveExposure: (forward?: boolean) => void;
   noteActivity: () => void;
@@ -260,6 +262,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
         // Ignorar fallo de guardado
       }
       signalCompanion({ kind: "goal_completed", at: Date.now() });
+      optionsRef.current.onChapterClosed?.(optionsRef.current.sectionIndexRef.current, nextIndex);
 
       // Fin de Capítulo: Aprendizaje Pasivo. La cola de palabras ya no
       // frena el cambio de capítulo: el chip de la tarjeta de fin la
@@ -377,6 +380,7 @@ export function useReaderPagination(options: UseReaderPaginationOptions) {
         // siguiente cuenta como tramo terminado (el gato celebra).
         const nextIndex = nextLinearSection(sectionIndexRef.current, sectionTotal, auxSections);
         if (nextIndex != null) return completeChapterTo(nextIndex);
+        optionsRef.current.onChapterClosed?.(sectionIndexRef.current, Infinity);
         return Promise.resolve();
       }
       setPageIdx(next);

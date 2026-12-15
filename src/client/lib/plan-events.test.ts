@@ -15,6 +15,14 @@ describe("trackPlanEvent", () => {
     expect(beacon.mock.calls[0]).toEqual(["/api/landing-events", expect.stringContaining('"app:paywall"')]);
   });
 
+  it("con repeat envía cada vez", () => {
+    const beacon = vi.fn(() => true);
+    vi.stubGlobal("navigator", { sendBeacon: beacon });
+    trackPlanEvent("app:chapter-closed", { repeat: true });
+    trackPlanEvent("app:chapter-closed", { repeat: true });
+    expect(beacon).toHaveBeenCalledTimes(2);
+  });
+
   it("sin sendBeacon o si lanza, no hace nada ni rompe", () => {
     vi.stubGlobal("navigator", {});
     expect(() => trackPlanEvent("app:paywall")).not.toThrow();

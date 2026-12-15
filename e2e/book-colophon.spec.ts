@@ -19,8 +19,15 @@ test("el final del libro abre el colofón y guarda la impresión", async ({ page
   await page.locator('input[type="file"][accept*="epub"]').setInputFiles(MINIMAL_EPUB_PATH);
   await expect(page.locator(".book-content")).toContainText("perenne", { timeout: 10_000 });
 
+  // Métrica de sesión: un evento por capítulo terminado, también el último.
+  let chaptersClosed = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/landing-events") && request.postData()?.includes("app:chapter-closed"))
+      chaptersClosed += 1;
+  });
   await page.getByRole("button", { name: /Siguiente: Capítulo dos/ }).click();
   await page.getByRole("button", { name: "Fin del libro · Ver colofón" }).click();
+  await expect.poll(() => chaptersClosed).toBe(2);
 
   const sheet = page.getByRole("dialog", { name: /Colofón/ });
   await expect(sheet).toBeVisible({ timeout: 5_000 });

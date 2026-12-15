@@ -6,8 +6,12 @@ import {
   REVERSE_TRIAL_START,
   buildCohorts,
   buildPlanEventCohorts,
+  buildSessionCohorts,
+  buildWeeklySessions,
   classifyPlan,
+  closedDays,
   isTestEmail,
+  shortDuration,
   summarizeActive,
   trialEndsAt,
 } from "./retention-stats.mjs";
@@ -127,5 +131,56 @@ describe("retention:stats avisos (F19)", () => {
     const [c] = buildPlanEventCohorts(users, events);
     expect(c).toMatchObject({ signups: 3, paywall: 2, paywallPaid: 1, trialEnd: 1, trialEndPaid: 0, checkout: 1, checkoutPaid: 1 });
     expect(JSON.stringify(c)).not.toMatch(/"[abc]"/);
+  });
+});
+
+describe("sesiones cerradas (V1)", () => {
+  const D = MON / DAY;
+  const user = (over = {}) => ({ created: MON, closed: new Set(), chapters: new Map(), listenDays: new Set(), firstWord: null, ...over });
+
+  it("cierra el día con 10 min, un repaso o un capítulo; 9:59 no basta y no se duplica", () => {
+    expect([...closedDays({ readMs: new Map([[1, 599_999], [2, 600_000]]) })]).toEqual([2]);
+    expect(closedDays({ readMs: new Map([[2, 900_000]]), reviewDays: [2, 3], chapters: new Map([[2, 4], [5, 1]]) }))
+      .toEqual(new Set([2, 3, 5]));
+    expect(closedDays({}).size).toBe(0);
+  });
+
+  it("por cohorte: mediana hasta la primera palabra con piso 0 y sesiones por semana", () => {
+    const [c] = buildSessionCohorts(
+      [
+        user({ firstWord: MON - DAY, closed: new Set([D, D + 1]) }),
+        user({ firstWord: MON + 60_000 }),
+        user({ firstWord: MON + 600_000 }),
+        user(),
+      ],
+      MON + 14 * DAY,
+      null,
+    );
+    expect(c).toMatchObject({ signups: 4, closers: 1, closedDays: 2, accountWeeks: 8, withWord: 3, ttfwMedianMs: 60_000, listenable: 0 });
+  });
+
+  it("la escucha solo se mide desde el primer día con eventos y sobre días cerrados", () => {
+    const [c] = buildSessionCohorts(
+      [user({ closed: new Set([D, D + 2, D + 3]), listenDays: new Set([D + 3, D + 4]) })],
+      NOW,
+      D + 2,
+    );
+    expect(c).toMatchObject({ listened: 1, listenable: 2 });
+  });
+
+  it("por semana calendario cuenta cada lector una vez, suma capítulos e incluye semanas en cero", () => {
+    const users = [
+      user({ closed: new Set([D, D + 6]), chapters: new Map([[D, 2], [D + 6, 1]]) }),
+      user({ closed: new Set([D + 7]) }),
+    ];
+    expect(buildWeeklySessions(users, MON + 15 * DAY, 3)).toEqual([
+      { week: "2026-11-02", readers: 1, chapters: 3 },
+      { week: "2026-11-09", readers: 1, chapters: 0 },
+      { week: "2026-11-16", readers: 0, chapters: 0 },
+    ]);
+  });
+
+  it("abrevia duraciones", () => {
+    expect([null, 45_000, 720_000, 3 * 3_600_000, 2 * DAY].map(shortDuration)).toEqual(["—", "45 s", "12 min", "3 h", "2 d"]);
   });
 });

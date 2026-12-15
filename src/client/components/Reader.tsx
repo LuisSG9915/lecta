@@ -280,7 +280,9 @@ import {
   type IntraSectionContext,
   splitHref,
   sectionIndexOf,
+  chapterClosedBy,
 } from "../lib/chapters";
+import { trackPlanEvent } from "../lib/plan-events";
 import {
   loadBookStart,
   resolveEntryTarget,
@@ -1530,6 +1532,16 @@ export default function Reader({
     return scrollRatioNow();
   }, []);
 
+  // El final del texto de la sección está a la vista (o es una sola página).
+  const sectionFitsInView = useCallback(
+    (container: HTMLElement) =>
+      Boolean(container.textContent?.trim()) &&
+      (layoutRef.current === "pages"
+        ? pageCountRef.current <= 1
+        : container.getBoundingClientRect().bottom <= window.innerHeight),
+    [],
+  );
+
   // Posición actual completa según el modo de lectura. Lee refs, no
   // estado, para servir también desde callbacks estables (guardado al
   // ocultar, al desmontar, restauración tras pintar).
@@ -1578,11 +1590,7 @@ export default function Reader({
     // «Terminados» ni colofón). `ratio` no cambia: se restaura donde estaba.
     // La guarda es «ya hay texto pintado» y no `stateRef`: la captura tras
     // pintar la sección llega antes de que el estado pase a «ready».
-    const fitsInView =
-      Boolean(container.textContent?.trim()) &&
-      (layoutRef.current === "pages"
-        ? pageCountRef.current <= 1
-        : container.getBoundingClientRect().bottom <= window.innerHeight);
+    const fitsInView = sectionFitsInView(container);
     const pos: SavedBookPosition = {
       bookHash,
       sectionIndex: index,
@@ -1611,7 +1619,7 @@ export default function Reader({
       // Ignore
     }
     return pos;
-  }, [bookHash, currentRatioNow, latestPositionRef, pageAnchorRef, pageAnchorOffsetRef]);
+  }, [bookHash, currentRatioNow, sectionFitsInView, latestPositionRef, pageAnchorRef, pageAnchorOffsetRef]);
   // Espejo de capturePosition en ref estable — extraído a
   // useReaderCapturePositionRef (B7).
   useReaderCapturePositionRef({ capturePosition, capturePositionRef });
@@ -1858,6 +1866,21 @@ export default function Reader({
     sectionIndexRef,
   });
 
+  // Métrica «capítulo terminado»: una vez por tramo y apertura del libro, venga
+  // de pasar página, de la voz o del colofón.
+  const closedChaptersRef = useRef(new Set<string>());
+  const noteChapterClosed = useCallback(
+    (from: number, to: number) => {
+      const range = chapterClosedBy(catalogRef.current?.ranges ?? [], from, to);
+      if (!range) return;
+      const key = `${bookHash}:${range.endSection}`;
+      if (closedChaptersRef.current.has(key)) return;
+      closedChaptersRef.current.add(key);
+      trackPlanEvent("app:chapter-closed", { repeat: true });
+    },
+    [bookHash],
+  );
+
   // ---------- «Leer en voz alta» ----------
   const {
     ttsRef,
@@ -1895,6 +1918,7 @@ export default function Reader({
     stopTts,
     handleStartAudio5Min,
   } = useReaderTts({
+    onChapterClosed: noteChapterClosed,
     currentChapterLabel: currentChapterTarget?.label ?? null,
     isHardSentence: (text) =>
       isAdaptiveHardSentence(text, {
@@ -2502,6 +2526,7 @@ export default function Reader({
   // cae al final de la sección anterior, como al retroceder una página
   // en un libro impreso). La lógica vive en hooks/useReaderNavigation.ts.
   const { goPage, completeChapterTo } = useReaderPagination({
+    onChapterClosed: noteChapterClosed,
     navigate,
     checkPassiveExposure,
     noteActivity,
@@ -2545,6 +2570,9 @@ export default function Reader({
       void completeChapterTo(index, fragment);
       return;
     }
+    // Un capítulo que cabe en pantalla no tiene scroll (ratio 0), pero se leyó.
+    if (containerRef.current && sectionFitsInView(containerRef.current))
+      noteChapterClosed(sectionIndexRef.current, index);
     void navigate("chapter", { index, fragment });
   };
 
@@ -3290,6 +3318,10 @@ export default function Reader({
   }, [bookHash]);
   // Colofón: se ofrece al cerrar el último capítulo del libro.
   const [colophonOpen, setColophonOpen] = useState(false);
+  const openColophon = () => {
+    noteChapterClosed(sectionIndexRef.current, Infinity);
+    setColophonOpen(true);
+  };
   const freezeEndSummary = useCallback(
     (value: { targetId: string; summary: ChapterSummary } | null) => {
       setEndSummary(value);
@@ -3423,7 +3455,7 @@ export default function Reader({
         chapterId={endTarget.id}
         onConfirmReencounter={handleConfirmReencounter}
         onOpenColophon={
-          endRange.endSection >= sectionTotal ? () => setColophonOpen(true) : undefined
+          endRange.endSection >= sectionTotal ? openColophon : undefined
         }
         onRequestChapterQuestion={async () => {
           const { requestChapterQuestion } = await import("../lib/chapter-question");
@@ -3730,7 +3762,7 @@ export default function Reader({
         pacerIndexRef={pacerIndexRef}
         onInternalLinkClick={handleInternalLinkClick}
         onBack={handleBack}
-        onOpenColophon={() => setColophonOpen(true)}
+        onOpenColophon={openColophon}
       />
 
       {/* Botones de navegación lateral flotantes */}

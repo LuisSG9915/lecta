@@ -335,6 +335,30 @@ describe("useReaderPagination", () => {
     expect(opts.navigate).toHaveBeenCalledWith("chapter", { index: 2 });
   });
 
+  it("avisa del capítulo cerrado al avanzar y al llegar al final del libro, no al retroceder", async () => {
+    const onChapterClosed = vi.fn();
+    const opts = pageOptions({ pageRef: { current: 4 }, onChapterClosed });
+    render(opts);
+    await act(async () => {
+      await api.goPage(1);
+    });
+    expect(onChapterClosed.mock.calls).toEqual([[1, 2]]);
+
+    onChapterClosed.mockClear();
+    opts.sectionIndexRef.current = opts.sectionTotal - 1;
+    await act(async () => {
+      await api.goPage(1);
+    });
+    expect(onChapterClosed.mock.calls).toEqual([[opts.sectionTotal - 1, Infinity]]);
+
+    onChapterClosed.mockClear();
+    opts.pageRef.current = 0;
+    await act(async () => {
+      await api.goPage(-1);
+    });
+    expect(onChapterClosed).not.toHaveBeenCalled();
+  });
+
   it("aunque haya cola de palabras, goPage navega sin abrir modal", async () => {
     mocks.isFeatureFlagEnabled.mockImplementation((flag: string) => flag === "vocabGames");
     mocks.buildPostChapterConsolidationQueue.mockReturnValue([

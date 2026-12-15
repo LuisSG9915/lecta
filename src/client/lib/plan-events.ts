@@ -5,10 +5,13 @@ import { planStore } from "./account-plan";
 
 const sent = new Set<string>();
 
-/** Una vez por evento y pestaña. Nunca lanza; sin `sendBeacon` no hace nada. */
-export function trackPlanEvent(event: string): void {
+/**
+ * Una vez por evento y pestaña, salvo `repeat` (hechos contables: capítulos,
+ * escuchas). Nunca lanza; sin `sendBeacon` no hace nada.
+ */
+export function trackPlanEvent(event: string, { repeat = false }: { repeat?: boolean } = {}): void {
   try {
-    if (sent.has(event) || typeof navigator === "undefined" || !navigator.sendBeacon) return;
+    if ((!repeat && sent.has(event)) || typeof navigator === "undefined" || !navigator.sendBeacon) return;
     sent.add(event);
     const plan = planStore.get();
     const source = plan ? planSource(plan.plan, plan.trialEndsAt) : undefined;
