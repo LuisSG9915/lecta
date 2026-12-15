@@ -158,7 +158,7 @@ y con V1 desplegada, para que esas altas queden medidas.
   eventos; lo leído sin red o sin sesión no suma capítulo; el día es UTC y cambia a las
   18:00 de Ciudad de México.
 
-### V2. Landing: probar primero, cuenta después [Decisión #1, #2] — implementada el 2026-12-15, sin desplegar
+### V2. Landing: probar primero, cuenta después [Decisión #1, #2] — desplegada el 2026-12-15 (`a266b385`)
 
 Hecha con las opciones recomendadas de las decisiones #1 y #2, por confirmar. Falta la
 salida: test de 5 segundos y sesiones observadas.
