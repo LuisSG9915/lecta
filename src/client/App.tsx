@@ -32,7 +32,7 @@ const AttachBookSheet = lazy(() => import("./components/AttachBookSheet"));
 import { CompanionProvider, useCompanionSafe } from "./components/CompanionProvider";
 import { Companion } from "./components/Companion";
 import { triggerHaptic } from "./lib/haptics";
-import Shelf, { type ShelfItem, type BookLike } from "./components/Shelf";
+import Shelf, { type ShelfItem, type ShelfListenRequest, type BookLike } from "./components/Shelf";
 import BookCover from "./components/BookCover";
 import Dialog from "./components/Dialog";
 import AppNav, { type NavDestination } from "./components/AppNav";
@@ -47,10 +47,8 @@ import {
 import { decidePendingDelete, PENDING_DELETE_KEY, clearSyncCursors } from "./lib/account-cleanup";
 import { pushOverlay, type OverlayHandle } from "./lib/history";
 import { sha256Hex } from "./lib/hash";
-import { loadTtsLandingPosition } from "./lib/tts-landing";
 import type { CatalogBook } from "./lib/catalog";
 import { parseTrialBook, type TrialBook } from "./lib/trial";
-import { isReviewDueWord } from "./lib/fsrs-light";
 import {
   COMPANION_LETTERS_KEY,
   parseCompanionLetters,
@@ -66,6 +64,7 @@ import {
   getStoredBook,
   isDbScopeActive,
   listBookOps,
+  listKnowledge,
   listSavedWords,
   listStoredBooks,
   markBookOpened,
@@ -357,11 +356,13 @@ export default function App() {
   const [resumeRequest, setResumeRequest] = useState<{
     hash: string;
     key: number;
-    sectionIndex: number;
+    // Sin sección: «Escuchar» arranca donde abra el libro.
+    sectionIndex?: number;
     ratio?: number;
     anchor?: string;
     anchorOffset?: number;
     resumeAudio?: boolean;
+    firstListen?: boolean;
     // Salto a una cita del Cuaderno: se busca el texto en la sección.
     snippet?: string;
     reason?: "quote";
@@ -717,6 +718,8 @@ export default function App() {
   }, []);
 
   const [dueReviewsCount, setDueReviewsCount] = useState(0);
+  // «Repasar N palabras» de la estantería: el Herbario abre ya en la sesión.
+  const [reviewRequested, setReviewRequested] = useState(false);
   const [hasJourneyAlert, setHasJourneyAlert] = useState(false);
 
   useEffect(() => {
@@ -726,13 +729,20 @@ export default function App() {
       listSavedWords(undefined, scope),
       loadSessionValue(COMPANION_LETTERS_KEY, scope).catch(() => null),
       loadSessionValue(CALIBRATION_DONE_KEY, scope).catch(() => null),
-    ]).then(([savedWords, rawLetters, rawCalibration]) => {
+      // La misma cola que abre el repaso: la estantería no promete palabras
+      // que la sesión descarta (las ya conocidas).
+      import("./lib/learn"),
+      listKnowledge(undefined, scope).catch(() => []),
+    ]).then(async ([savedWords, rawLetters, rawCalibration, learn, knowledge]) => {
+      const rawExposure = await loadSessionValue(learn.LEARN_EXPOSURE_KEY, scope).catch(() => null);
       if (cancelled) return;
-      let count = 0;
-      for (const w of savedWords) {
-        if (isReviewDueWord(w)) count++;
-      }
-      setDueReviewsCount(count);
+      setDueReviewsCount(
+        learn.reviewQueue(
+          savedWords,
+          learn.knownKeysFor(knowledge),
+          learn.parseLearnExposure(rawExposure),
+        ).length,
+      );
       const letters = parseCompanionLetters(rawLetters);
       setHasJourneyAlert(letters.some((l) => !l.read));
       setCalibrationDone(rawCalibration === "1");
@@ -1999,20 +2009,17 @@ export default function App() {
     else void openStoredBook(item);
   };
 
-  // «Continuar escuchando»: abre el libro y pide al lector arrancar el audio
-  // en la oración donde se dejó (landing guardado).
-  const resumeAudioFromShelf = (item: ShelfItem) => {
+  // «Escuchar»: abre el libro y pide al lector arrancar el audio, en la
+  // oración donde se dejó de escuchar (landing vigente) o donde se leía.
+  const resumeAudioFromShelf = (item: ShelfItem, { landing, firstListen }: ShelfListenRequest) => {
     resumeAudioKeyRef.current += 1;
-    const landing = loadTtsLandingPosition(item.hash);
-    if (landing) {
-      setResumeRequest({
-        hash: item.hash,
-        key: resumeAudioKeyRef.current,
-        sectionIndex: landing.sectionIndex,
-        anchor: landing.anchor,
-        resumeAudio: true,
-      });
-    }
+    setResumeRequest({
+      hash: item.hash,
+      key: resumeAudioKeyRef.current,
+      ...(landing ? { sectionIndex: landing.sectionIndex, anchor: landing.anchor } : {}),
+      resumeAudio: true,
+      firstListen,
+    });
     openShelfItem(item);
   };
 
@@ -2788,9 +2795,9 @@ export default function App() {
                       setPrepRequest(null);
                       openShelfItem(item);
                     }}
-                    onResumeAudio={(item) => {
+                    onResumeAudio={(item, request) => {
                       setPrepRequest(null);
-                      resumeAudioFromShelf(item);
+                      resumeAudioFromShelf(item, request);
                     }}
                     onPrepareChapter={prepareChapterFromShelf}
                     onSelect={(b, initialWord) => {
@@ -2852,7 +2859,10 @@ export default function App() {
                     dbUserId={dbUserId}
                     vocabVersion={vocabVersion}
                     onOpenVocab={openNotebookOverlay}
-                    onOpenPractice={() => navigateTo("vocabulary")}
+                    onOpenPractice={() => {
+                      setReviewRequested(true);
+                      navigateTo("vocabulary");
+                    }}
                     onOpenAccount={() => navigateTo("account")}
                     onOpenJourney={() => openJourneyFrom("shelf")}
                     onRequestCalibration={(lang) => handleOpenCalibration(lang)}
@@ -2889,6 +2899,11 @@ export default function App() {
                       onVocabChange={() => setVocabVersion((v) => v + 1)}
                       onOpenJourney={() => openJourneyFrom("vocab")}
                       initialBookFilter={vocabFilterRequest?.bookHash}
+                      reviewRequested={reviewRequested}
+                      onReviewRequestHandled={(started) => {
+                        setReviewRequested(false);
+                        if (!started) setMessage("No hay palabras por repasar ahora.");
+                      }}
                       onOpenQuote={openQuoteFromNotebook}
                       canOpenQuote={(quote) => Boolean(quoteShelfItem(quote.bookHash))}
                     />

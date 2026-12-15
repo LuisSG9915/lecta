@@ -48,6 +48,26 @@ export function loadTtsLandingPosition(bookHash: string): TtsLandingPosition | n
   return null;
 }
 
+// Escuchar también mueve la posición de lectura, que se vuelve a sellar al
+// cerrar el libro: solo una ventaja mayor dice que se siguió leyendo a ojo.
+const LANDING_SLACK_MS = 2 * 60_000;
+
+/**
+ * Punto de escucha desde el que conviene seguir, o `null` si después se leyó
+ * más allá sin audio: ahí manda la posición de lectura.
+ */
+export function currentTtsLanding(
+  bookHash: string,
+  readingUpdatedAt: number | undefined,
+): TtsLandingPosition | null {
+  const landing = loadTtsLandingPosition(bookHash);
+  if (!landing) return null;
+  if (readingUpdatedAt !== undefined && landing.updatedAt + LANDING_SLACK_MS < readingUpdatedAt) {
+    return null;
+  }
+  return landing;
+}
+
 export function clearTtsLandingPosition(bookHash: string): void {
   if (!bookHash) return;
   memoryLanding.delete(bookHash);

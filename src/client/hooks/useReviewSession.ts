@@ -395,7 +395,8 @@ export function useReviewSession({
 
 
   // `onlyKeys` sirve al puente «Repasar estas N palabras» de la ficha.
-  const startAdaptiveFlow = (onlyKeys?: ReadonlySet<string>) => {
+  // Devuelve si la sesión arrancó.
+  const startAdaptiveFlow = (onlyKeys?: ReadonlySet<string>): boolean => {
     setPracticeNote("");
     const pool = onlyKeys
       ? reviewWords.filter((word) => onlyKeys.has(word.key))
@@ -403,7 +404,7 @@ export function useReviewSession({
     const candidates = pool.slice(0, REVIEW_SESSION_SIZE);
     if (!candidates.length) {
       if (onlyKeys) setPracticeNote("Esas palabras todavía no toca repasarlas.");
-      return;
+      return false;
     }
 
     const challenges = buildAdaptivePracticeQueue(candidates, {
@@ -439,9 +440,10 @@ export function useReviewSession({
       setPracticeNote(
         "Estas palabras necesitan una oración o un significado para repasarse.",
       );
-      return;
+      return false;
     }
     beginQueue(queueItems);
+    return true;
   };
 
   // «Partida rápida» pregunta igual que la sesión: solo palabras vencidas que

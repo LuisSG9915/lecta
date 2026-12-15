@@ -5985,6 +5985,11 @@ b.lecta-anchor {
   pointer-events: none;
 }
 
+/* El reproductor es más alto que el dock de lectura: sin esto el aviso lo pisa. */
+.reader:not([data-layout="pages"]):has(.dock-audio-play-btn) .reader-floating-lane {
+  bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+}
+
 .reader-floating-lane > * {
   pointer-events: auto;
 }

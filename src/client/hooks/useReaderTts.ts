@@ -89,8 +89,15 @@ export interface UseReaderTtsParams {
   catalogRef?: MutableRefObject<ChapterCatalog | null>;
   metricsRef?: MutableRefObject<PageLayout | null>;
   layoutRef?: MutableRefObject<"scroll" | "pages">;
-  /** «Continuar escuchando»: arranca el audio en el landing guardado. */
-  pendingAudioResume?: { key: number; sectionIndex: number } | null;
+  /**
+   * Petición de la estantería: con sección arranca en el landing guardado
+   * («Continuar escuchando»); sin ella, donde el libro quedó abierto («Escuchar»).
+   */
+  pendingAudioResume?: { key: number; sectionIndex?: number; firstListen?: boolean } | null;
+  /** Páginas: destino aún sin colocar; el audio espera a que se resuelva. */
+  pendingPageRef?: MutableRefObject<unknown>;
+  /** Arrancó el audio pedido desde la estantería: hay que enseñar el reproductor. */
+  onShelfListenStarted?: () => void;
   latestPositionRef?: MutableRefObject<SavedBookPosition | null>;
   companion?: {
     open: boolean;
@@ -122,6 +129,13 @@ export interface UseReaderTtsParams {
   currentChapterLabel?: string | null;
 }
 
+// Espera entre «ready» y el arranque pedido desde la estantería: cubre los
+// cuadros de la restauración (50 ms con la pestaña oculta).
+const AUDIO_RESUME_WAIT_MS = 120;
+const AUDIO_RESUME_MAX_TRIES = 20;
+const FIRST_LISTEN_NOTICE =
+  "Lecta no envía el texto de tu libro a ningún servidor para leerlo. Cambia la voz en el reproductor.";
+
 export function useReaderTts(params: UseReaderTtsParams = {}) {
   const {
     sectionDoc,
@@ -141,6 +155,8 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     layoutRef,
     latestPositionRef,
     pendingAudioResume = null,
+    pendingPageRef,
+    onShelfListenStarted,
     companion,
     docHidden = false,
     selection = null,
@@ -505,15 +521,38 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
     );
   }, [state, closeSheet, sectionIndexRef, catalogRef, bookHash]);
 
+  const startTtsRef = useRef(startTts);
+  useEffect(() => {
+    startTtsRef.current = startTts;
+  }, [startTts]);
+
   useEffect(() => {
     if (!pendingAudioResume || pendingAudioResume.key === appliedAudioResumeKeyRef.current) return;
-    if (state !== "ready" || sectionIndex !== pendingAudioResume.sectionIndex) return;
+    const { key, sectionIndex: target, firstListen } = pendingAudioResume;
+    if (state !== "ready" || (target !== undefined && sectionIndex !== target)) return;
     if (!ttsRef.current || ttsSnap.status !== "idle") return;
-    appliedAudioResumeKeyRef.current = pendingAudioResume.key;
-    landingStartRef.current = loadTtsLandingPosition(bookHash);
-    // El botón de la estantería exige consentimiento previo.
-    startTts();
-  }, [pendingAudioResume, state, sectionIndex, ttsSnap.status, bookHash, startTts]);
+    // «ready» llega antes de restaurar el punto de lectura (un cuadro después,
+    // o cuando se mide la página): arrancar ya leería desde el inicio del
+    // capítulo. Si entretanto otra navegación recarga la sección, se cancela.
+    let timer = 0;
+    let tries = 0;
+    const begin = () => {
+      if (pendingPageRef?.current && tries < AUDIO_RESUME_MAX_TRIES) {
+        tries += 1;
+        timer = window.setTimeout(begin, AUDIO_RESUME_WAIT_MS);
+        return;
+      }
+      appliedAudioResumeKeyRef.current = key;
+      landingStartRef.current = target === undefined ? null : loadTtsLandingPosition(bookHash);
+      // El botón de la estantería ya dejó dado el consentimiento.
+      startTtsRef.current();
+      // Restaurar el punto de lectura baja la página y eso retira las barras.
+      onShelfListenStarted?.();
+      if (firstListen) ttsFns.current.onStatus(FIRST_LISTEN_NOTICE);
+    };
+    timer = window.setTimeout(begin, AUDIO_RESUME_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [pendingAudioResume, state, sectionIndex, ttsSnap.status, bookHash, pendingPageRef, onShelfListenStarted]);
 
   const onTtsRequest = useCallback(() => {
     const ctl = ttsRef.current;

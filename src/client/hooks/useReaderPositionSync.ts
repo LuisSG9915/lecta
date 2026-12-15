@@ -11,7 +11,8 @@ type CapturePosition = () => SavedBookPosition | null;
 type Deps = {
   resumeRequest: {
     key: number;
-    sectionIndex: number;
+    /** Sin sección: «Escuchar» desde donde abra el libro; no se navega. */
+    sectionIndex?: number;
     ratio?: number;
     anchor?: string;
     anchorOffset?: number;
@@ -49,6 +50,7 @@ export function useReaderPositionSync(deps: Deps): void {
     if (!resumeRequest || resumeRequest.key === appliedResumeKeyRef.current) return;
     if (state !== "ready") return;
     appliedResumeKeyRef.current = resumeRequest.key;
+    if (resumeRequest.sectionIndex === undefined) return;
     void navigate("resume", {
       index: resumeRequest.sectionIndex,
       restore: {

@@ -130,6 +130,20 @@ export function isTtsSupported(): boolean {
   );
 }
 
+/**
+ * iOS solo deja hablar a la página si la primera frase se pide dentro del
+ * toque, y abrir el libro tarda más: se gasta aquí una frase muda.
+ */
+export function unlockSystemVoice(): void {
+  try {
+    const silent = new SpeechSynthesisUtterance(" ");
+    silent.volume = 0;
+    window.speechSynthesis.speak(silent);
+  } catch {
+    /* sin motor de voz: el lector ya lo avisa */
+  }
+}
+
 const KITTEN_CONSENT_KEY = "lecta:kitten-tts-consent";
 
 export function hasKittenConsent(): boolean {

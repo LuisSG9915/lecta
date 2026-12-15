@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Shelf, { type ShelfItem } from "./Shelf";
 import { clearTtsLandingPosition, saveTtsLandingPosition } from "../lib/tts-landing";
-import { consentTts } from "../lib/ttsSettings";
+import { consentTts, loadTtsSettings } from "../lib/ttsSettings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -928,12 +928,20 @@ describe("Shelf - Continuar escuchando", () => {
       paragraphText: "Una frase.",
       anchor: "Una frase.",
       chapterLabel,
-      updatedAt: 1,
+      updatedAt: Date.now(),
     });
 
+  beforeEach(() => {
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { speak: vi.fn() },
+      configurable: true,
+    });
+  });
   afterEach(() => {
     clearTtsLandingPosition("h-test-1");
     localStorage.clear();
+    // @ts-expect-error se quita el stub
+    delete window.speechSynthesis;
   });
 
   it("sale con landing y consentimiento, con el capítulo", async () => {
@@ -944,19 +952,31 @@ describe("Shelf - Continuar escuchando", () => {
     const btn = host.querySelector(".btn--resume-audio") as HTMLButtonElement;
     expect(btn.textContent).toBe("Continuar escuchando · Cap. 3");
     await act(async () => btn.click());
-    expect(onResumeAudio).toHaveBeenCalledWith(expect.objectContaining({ hash: "h-test-1" }));
+    expect(onResumeAudio).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: "h-test-1" }),
+      { landing: expect.objectContaining({ sectionIndex: 4 }), firstListen: false },
+    );
   });
 
-  it("no sale sin consentimiento ni sin landing", async () => {
-    landing("Cap. 3");
+  it("sin landing ofrece «Escuchar» y la primera vez acepta la voz del dispositivo", async () => {
+    const onResumeAudio = vi.fn();
+    await mount(onResumeAudio);
+    const btn = host.querySelector(".btn--resume-audio") as HTMLButtonElement;
+    expect(btn.textContent).toBe("Escuchar");
+    await act(async () => btn.click());
+    expect(onResumeAudio).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: "h-test-1" }),
+      { landing: null, firstListen: true },
+    );
+    expect(loadTtsSettings()).toMatchObject({ engine: "auto", enabled: true });
+  });
+
+  it("sin motor de voz no promete «Escuchar»", async () => {
+    // @ts-expect-error se quita el stub
+    delete window.speechSynthesis;
     await mount(vi.fn());
     expect(host.querySelector(".btn--resume-audio")).toBeNull();
-    act(() => root.unmount());
-    root = createRoot(host);
-    clearTtsLandingPosition("h-test-1");
-    consentTts();
-    await mount(vi.fn());
-    expect(host.querySelector(".btn--resume-audio")).toBeNull();
+    expect(host.querySelector('[aria-label^="Escuchar "]')).toBeNull();
   });
 
   it("muestra el aviso descartable de past_due en la estantería y abre el Carné al pulsar Actualizar tarjeta", async () => {

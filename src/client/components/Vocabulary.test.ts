@@ -1107,6 +1107,59 @@ describe("Sesión de repaso: solo lo que ya se presentó", () => {
     expect(text()).toContain("1 de 2");
   });
 
+  // «Repasar N palabras» de la estantería (plan v2, V4).
+  const renderRequested = (onReviewRequestHandled: (started: boolean) => void, requested = true) =>
+    act(async () => {
+      root.render(
+        h(Vocabulary, {
+          onClose: vi.fn(),
+          books: [],
+          initialBookFilter: "otro-libro",
+          reviewRequested: requested,
+          onReviewRequestHandled,
+        }),
+      );
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+  const due = (form: string) =>
+    word({
+      form,
+      meaning: "algo",
+      context: `Vimos ${form} ayer.`,
+      card: { reps: 2, stability: 5, due: past() } as never,
+    });
+
+  it("la petición de la estantería espera la evidencia, quita el filtro y arranca una vez", async () => {
+    listWordsMock.mockResolvedValue([due("brisa"), due("cedro")]);
+    let resolveKnowledge!: (rows: never[]) => void;
+    vi.mocked(listKnowledge).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveKnowledge = resolve as never;
+      }),
+    );
+    const handled = vi.fn();
+    await renderRequested(handled);
+    expect(handled).not.toHaveBeenCalled();
+    await act(async () => {
+      resolveKnowledge([{ key: "es:cedro", language: "es", lemma: "cedro", known: true, updatedAt: 1 }] as never);
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+    expect(handled).toHaveBeenCalledTimes(1);
+    expect(handled).toHaveBeenCalledWith(true);
+    expect(host.querySelector(".nb-practice")).toBeTruthy();
+    // «cedro» ya se conoce: no entra aunque esté vencida.
+    expect(text()).toContain("1 de 1");
+    await renderRequested(handled, false);
+    expect(handled).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la cola vacía avisa y deja el Herbario", async () => {
+    const handled = vi.fn();
+    await renderRequested(handled);
+    expect(handled).toHaveBeenCalledWith(false);
+    expect(host.querySelector(".nb-practice")).toBeNull();
+  });
+
   it("sin repasos pendientes no se practica por adelantado", async () => {
     const future = new Date(Date.now() + 86_400_000 * 2).toISOString();
     listWordsMock.mockResolvedValue([

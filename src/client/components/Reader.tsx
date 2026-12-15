@@ -349,11 +349,13 @@ type ReaderProps = {
   positionSyncVersion?: number;
   resumeRequest?: {
     key: number;
-    sectionIndex: number;
+    // Sin sección: «Escuchar» arranca donde abra el libro.
+    sectionIndex?: number;
     ratio?: number;
     anchor?: string;
     anchorOffset?: number;
     resumeAudio?: boolean;
+    firstListen?: boolean;
     snippet?: string;
     reason?: "quote";
   } | null;
@@ -938,6 +940,7 @@ export default function Reader({
   // Se recalcula al cargar, guardar o quitar palabras (savedWordsRef no
   // provoca render). Antes leía una caché que nadie llenaba: siempre 0.
   const [weeklyWordsCount, setWeeklyWordsCount] = useState(0);
+  const openedToListenRef = useRef(Boolean(resumeRequest?.resumeAudio));
   const [resumeOverlayData, setResumeOverlayData] = useState<{
     recapLine: string;
     lastReadSentences: string;
@@ -1887,6 +1890,18 @@ export default function Reader({
   );
 
   // ---------- «Leer en voz alta» ----------
+  const showBars = useCallback(() => setBarsVisible(true), [setBarsVisible]);
+  const pendingAudioResume = useMemo(
+    () =>
+      resumeRequest?.resumeAudio
+        ? {
+            key: resumeRequest.key,
+            sectionIndex: resumeRequest.sectionIndex,
+            firstListen: resumeRequest.firstListen,
+          }
+        : null,
+    [resumeRequest],
+  );
   const {
     ttsRef,
     ttsSnap,
@@ -1942,9 +1957,9 @@ export default function Reader({
     sectionIndexRef,
     stateRef,
     containerRef,
-    pendingAudioResume: resumeRequest?.resumeAudio
-      ? { key: resumeRequest.key, sectionIndex: resumeRequest.sectionIndex }
-      : null,
+    pendingAudioResume,
+    pendingPageRef,
+    onShelfListenStarted: showBars,
     catalogRef,
     metricsRef,
     layoutRef,
@@ -2170,7 +2185,13 @@ export default function Reader({
           });
 
           // Pantalla Única de Reentrada >48h (Fase 1 Anti-Abandono)
-          if (saved?.updatedAt && returnLayerFor(saved.updatedAt) === "overlay" && !disposed) {
+          // Quien pidió escuchar ya está oyendo el texto: la pantalla lo taparía.
+          if (
+            saved?.updatedAt &&
+            returnLayerFor(saved.updatedAt) === "overlay" &&
+            !openedToListenRef.current &&
+            !disposed
+          ) {
             void (async () => {
               try {
                 const offset = containerRef.current
@@ -2236,7 +2257,7 @@ export default function Reader({
           // lector perdió el hilo — la tarjeta le dice dónde quedó y
           // le da la opción de releer el capítulo desde su inicio.
           const daysSince = saved ? daysAgo(saved.updatedAt) : 0;
-          if (daysSince >= RESUME_CARD_MIN_DAYS && !disposed) {
+          if (daysSince >= RESUME_CARD_MIN_DAYS && !openedToListenRef.current && !disposed) {
             const range = catalog.ranges.find(
               (r) =>
                 r.startSection <= entry.sectionIndex &&

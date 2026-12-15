@@ -96,11 +96,23 @@ const OfflineKitSheet = lazy(() => import("./OfflineKitSheet"));
 import type { ArticleImportMeta } from "./ArticleImportSheet";
 import { hasLectaPlus } from "../../shared/plan";
 import { needsCoatChoice, useUserPlan } from "../lib/account-plan";
-import { loadTtsLandingPosition } from "../lib/tts-landing";
+import { currentTtsLanding, type TtsLandingPosition } from "../lib/tts-landing";
 import { chapterPlaceText } from "../lib/chapter-place";
-import { loadTtsSettings } from "../lib/ttsSettings";
+import {
+  consentTts,
+  isTtsSupported,
+  loadTtsSettings,
+  unlockSystemVoice,
+} from "../lib/ttsSettings";
 import { startSilentKeepAlive } from "../lib/ttsMediaSession";
 import { SUBTITLE_ZONE_ENABLED } from "../lib/screen-zone";
+
+export type ShelfListenRequest = {
+  /** Punto de escucha vigente; null = donde quedó la lectura. */
+  landing: TtsLandingPosition | null;
+  /** Primera escucha en este dispositivo: el lector explica qué voz suena. */
+  firstListen: boolean;
+};
 
 // Ítem de la estantería: lo que hace falta para dibujar la tarjeta,
 // sin el archivo. remoteOnly marca los que existen en la cuenta pero
@@ -158,8 +170,8 @@ export type ShelfProps = {
   library?: ShelfItem[];
   checking?: boolean;
   onOpen?: (book: ShelfItem) => void;
-  /** «Continuar escuchando»: abre el libro y retoma el audio donde se dejó. */
-  onResumeAudio?: (book: ShelfItem) => void;
+  /** «Escuchar»: abre el libro y arranca la voz donde se dejó de oír o de leer. */
+  onResumeAudio?: (book: ShelfItem, request: ShelfListenRequest) => void;
   /** «Preparar el capítulo»: abre el libro y su hoja «Antes de leer». */
   onPrepareChapter?: (book: ShelfItem) => void;
   onRemove?: (hash: string) => void;
@@ -718,13 +730,27 @@ export default function Shelf({
     return freshest ? library.find((book) => book.hash === freshest.bookHash) : undefined;
   }, [latestHash, library, positions]);
 
-  // Solo con consentimiento de voz y un punto de escucha guardado.
-  const listenLanding = useMemo(() => {
-    if (!current || !onResumeAudio || current.paperOnly || current.remoteOnly) return null;
+  const canListen = (book: ShelfItem) =>
+    Boolean(onResumeAudio) &&
+    isTtsSupported() &&
+    !book.paperOnly &&
+    !book.remoteOnly &&
+    !book.mediaKind;
+  const landingOf = (book: ShelfItem) =>
+    currentTtsLanding(book.hash, positionByHash.get(book.hash)?.updatedAt);
+  const currentLanding = current ? landingOf(current) : null;
+  // Todo lo que exige un gesto del usuario va aquí, antes de abrir el libro.
+  // Tocar «Escuchar» ya es pedir la voz: se da por aceptada la del dispositivo
+  // y el lector cuenta lo que decía el aviso previo.
+  const listenTo = (book: ShelfItem) => {
+    triggerHaptic(10);
     const settings = loadTtsSettings();
-    if (settings.consentedAt === null) return null;
-    return loadTtsLandingPosition(current.hash);
-  }, [current, onResumeAudio]);
+    const firstListen = settings.consentedAt === null;
+    if (firstListen) consentTts();
+    unlockSystemVoice();
+    if (settings.backgroundAudio) startSilentKeepAlive();
+    onResumeAudio?.(book, { landing: landingOf(book), firstListen });
+  };
 
   const [habitReminder, setHabitReminder] = useState<NotificationPayload | null>(null);
 
@@ -1366,20 +1392,17 @@ export default function Shelf({
                     >
                       Continuar leyendo{heroMode ? ` · ${heroMode.label}` : ""}
                     </button>
-                    {listenLanding && onResumeAudio ? (
+                    {canListen(current) ? (
                       <button
                         type="button"
                         className="btn btn--quiet btn--resume-audio"
-                        onClick={() => {
-                          triggerHaptic(10);
-                          // Dentro del gesto: el autoplay no deja hacerlo después.
-                          if (loadTtsSettings().backgroundAudio) startSilentKeepAlive();
-                          onResumeAudio(current);
-                        }}
+                        onClick={() => listenTo(current)}
                       >
-                        {listenLanding.chapterLabel
-                          ? `Continuar escuchando · ${listenLanding.chapterLabel}`
-                          : "Continuar escuchando"}
+                        {!currentLanding
+                          ? "Escuchar"
+                          : currentLanding.chapterLabel
+                            ? `Continuar escuchando · ${currentLanding.chapterLabel}`
+                            : "Continuar escuchando"}
                       </button>
                     ) : null}
                     <button
@@ -1797,6 +1820,17 @@ export default function Shelf({
                                     : "Sin empezar"
                               }${book.pendingUpload ? " · Subiendo…" : ""}`}
                       </span>
+                      {canListen(book) ? (
+                        <button
+                          type="button"
+                          className="btn--quiet shelf-book-more"
+                          aria-label={`Escuchar ${bookTitle}`}
+                          title="Escuchar"
+                          onClick={() => listenTo(book)}
+                        >
+                          <Icon name="headphones" size={18} />
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="btn--quiet shelf-book-more"

@@ -67,8 +67,11 @@ export function useReaderScrollBars(deps: Deps): void {
         const y = window.scrollY;
         const delta = y - lastScrollY.current;
         lastScrollY.current = y;
-        if (y < 90 || delta < -4) setBarsVisible(true);
-        else if (delta > 4 && y > 160) setBarsVisible(false);
+        // Si la página la mueve la voz, el reproductor se queda como estaba.
+        if (!isTtsProgrammaticScroll()) {
+          if (y < 90 || delta < -4) setBarsVisible(true);
+          else if (delta > 4 && y > 160) setBarsVisible(false);
+        }
         const nextRatio = scrollRatioNow();
         if (nextRatio === 0 || nextRatio === 1 || Math.abs(nextRatio - lastScrollRatioRef.current) >= 0.005) {
           lastScrollRatioRef.current = nextRatio;

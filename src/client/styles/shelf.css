@@ -880,6 +880,7 @@
 .shelf-book-footer .shelf-book-meta {
   flex: 1;
   min-inline-size: 0;
+  white-space: normal;
 }
 
 .shelf-book-more {

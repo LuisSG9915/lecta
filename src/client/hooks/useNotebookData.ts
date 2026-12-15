@@ -28,6 +28,8 @@ export type UseNotebookDataResult = {
   /** Copia al día de `words` para los manejadores asíncronos (calificar). */
   wordsRef: React.RefObject<SavedWord[] | null>;
   loadError: boolean;
+  /** Palabras, conocimiento, exposición y «Usar IA» ya leídos: la cola de repaso es la real. */
+  ready: boolean;
   /** Preferencia «Usar IA» (Cuenta): una lectura al abrir el cuaderno. */
   useAi: boolean;
   knowledge: KnownWord[];
@@ -56,6 +58,7 @@ export function useNotebookData({
     wordsRef.current = words;
   }, [words]);
   const [loadError, setLoadError] = useState(false);
+  const [ready, setReady] = useState(false);
   // Apagada, los modos que llaman al generador (contexto, oración nueva) lo
   // avisan y la corrección de «escribir» no se ofrece.
   const [useAi, setUseAi] = useState(true);
@@ -84,11 +87,17 @@ export function useNotebookData({
   useEffect(() => {
     let cancelled = false;
     const scope = captureDbScope();
+    // Se resuelve al pintar las palabras, sin esperar el relleno de significados.
+    let wordsShown = () => {};
+    const wordsLoad = new Promise<void>((resolve) => {
+      wordsShown = resolve;
+    });
     void listSavedWords(undefined, scope)
       .then(async (list) => {
         const sorted = list.sort((a, b) => b.savedAt - a.savedAt);
         if (cancelled) return;
         setWords(sorted);
+        wordsShown();
         // Guardadas sin significado: el catálogo puede tener ficha
         // ya (Wikcionario o una definición IA posterior al guardado);
         // rellenarlas habilita los repasos por significado.
@@ -111,19 +120,25 @@ export function useNotebookData({
       })
       .catch(() => {
         if (!cancelled) setLoadError(true);
+        wordsShown();
       });
-    void loadUseAi(scope).then((on) => {
+    const useAiLoad = loadUseAi(scope).then((on) => {
       if (!cancelled) setUseAi(on);
+    }).catch(() => {
+      /* queda el valor por defecto */
     });
-    void listKnowledge(undefined, scope).then((list) => {
+    const knowledgeLoad = listKnowledge(undefined, scope).then((list) => {
       if (!cancelled) setKnowledge(list);
     }).catch(() => {
       /* sin evidencia cargada la cola de Aprender no excluye nada */
     });
-    void loadSessionValue(LEARN_EXPOSURE_KEY, scope).then((raw) => {
+    const exposureLoad = loadSessionValue(LEARN_EXPOSURE_KEY, scope).then((raw) => {
       if (!cancelled) setExposure(parseLearnExposure(raw));
     }).catch(() => {
       /* sin registro previo: cola completa */
+    });
+    void Promise.all([wordsLoad, useAiLoad, knowledgeLoad, exposureLoad]).then(() => {
+      if (!cancelled) setReady(true);
     });
     void listAllReviews(scope)
       .then((list) => {
@@ -141,6 +156,8 @@ export function useNotebookData({
       });
     return () => {
       cancelled = true;
+      // Al ocultarse y volver, lo leído antes puede estar viejo.
+      setReady(false);
     };
     // vocabVersion: el padre avisa cuando el vocabulario cambia fuera
     // (lector, sync, calibración) y el cuaderno abierto se recarga.
@@ -151,6 +168,7 @@ export function useNotebookData({
     setWords,
     wordsRef,
     loadError,
+    ready,
     useAi,
     knowledge,
     setKnowledge,

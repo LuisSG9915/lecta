@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -126,6 +127,10 @@ export type VocabularyProps = {
   // papel»). El padre remonta la vista en cada petición: la semilla
   // solo se aplica al montar y el select queda libre después.
   initialBookFilter?: string;
+  // «Repasar N palabras» de la estantería: abre la sesión de repaso en cuanto
+  // la cola está lista. El padre retira la petición al avisarle.
+  reviewRequested?: boolean;
+  onReviewRequestHandled?: (started: boolean) => void;
   // «Abrir en el libro» desde Citas y Hallazgos; sin él no se ofrece.
   onOpenQuote?: (quote: SavedAnnotation) => void;
   canOpenQuote?: (quote: SavedAnnotation) => boolean;
@@ -141,6 +146,8 @@ export function Vocabulary({
   presentation = "overlay",
   backLabel,
   initialBookFilter,
+  reviewRequested = false,
+  onReviewRequestHandled,
   onOpenQuote,
   canOpenQuote,
 }: VocabularyProps) {
@@ -154,6 +161,7 @@ export function Vocabulary({
     setWords,
     wordsRef,
     loadError,
+    ready: notebookReady,
     useAi,
     knowledge,
     setKnowledge,
@@ -529,6 +537,32 @@ export function Vocabulary({
     notifyVocabChange,
   });
   const { learn, startLearn } = learnSession;
+
+  // Petición de la estantería. Una sesión a medias se respeta; un filtro
+  // previo se quita antes, porque la cifra prometida es la de todo el Herbario.
+  const runRequestedReview = useEffectEvent(() => {
+    if ((queue && queue.items.length > 0) || learn) {
+      onReviewRequestHandled?.(true);
+      return;
+    }
+    if (view.languageFilter !== "all" || view.bookFilter !== "all") {
+      setLanguageFilter("all");
+      setBookFilter("all");
+      return;
+    }
+    setTab("words");
+    onReviewRequestHandled?.(startAdaptiveFlow());
+  });
+  useEffect(() => {
+    if (!reviewRequested || !notebookReady) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) runRequestedReview();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reviewRequested, notebookReady, view.languageFilter, view.bookFilter]);
 
   // El taller se monta debajo del héroe: al abrirlo lo traemos a la vista en
   // vez de dejar que el lector adivine que apareció más abajo.

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   saveTtsLandingPosition,
   loadTtsLandingPosition,
+  currentTtsLanding,
   clearTtsLandingPosition,
   applyTtsLandingMarker,
   removeTtsLandingMarker,
@@ -19,6 +20,18 @@ describe("TTS Landing Position & Marker (Fase 3 Anti-Abandono)", () => {
 
   afterEach(() => {
     clearTtsLandingPosition(bookHash);
+  });
+
+  it("el punto de escucha caduca si después se leyó más allá sin audio", () => {
+    expect(currentTtsLanding(bookHash, undefined)).toBeNull();
+    const at = 1_000_000;
+    saveTtsLandingPosition({
+      bookHash, sectionIndex: 1, sentenceIndex: 0, paragraphText: "a", anchor: "a", updatedAt: at,
+    });
+    expect(currentTtsLanding(bookHash, undefined)?.sectionIndex).toBe(1);
+    // Cerrar el libro vuelve a sellar la posición unos segundos después.
+    expect(currentTtsLanding(bookHash, at + 30_000)?.sectionIndex).toBe(1);
+    expect(currentTtsLanding(bookHash, at + 10 * 60_000)).toBeNull();
   });
 
   it("guarda y carga la posición de aterrizaje auditivo correctamente", () => {
