@@ -3,8 +3,9 @@
 Fase V0 de `docs/designs/2026-12-14-plan-v2-habito-y-superficies.md`. Medido contra
 `lecta` (producción) con `pnpm retention:stats --weeks 8|30` y
 `pnpm landing:stats --days 30|90`, ambos de solo lectura. Excluye cuentas de prueba
-(`@smoke.test`, `@example.com`, `smoke%`; 3 excluidas). Lo que vieron los usuarios es el
-deploy `e9cb8c2` (2026-12-05): sin Folio Editorial ni «Tu gato» en Tú.
+(`@smoke.test`, `@example.com`, `smoke%`; 3 excluidas). Casi toda la ventana
+es anterior a Folio Editorial y «Tu gato» en Tú (en producción desde `7cddf905`,
+2026-12-14, o algún deploy inmediatamente anterior sin anotar).
 
 ## Retención por cohorte (30 semanas)
 

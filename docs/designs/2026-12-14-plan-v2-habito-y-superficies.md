@@ -14,9 +14,9 @@ nocturno, el filtro «Lecturas de 10 min» de `DiscoverRail.tsx` y artículos po
 `share_target` (`public/manifest.webmanifest`, `src/client/lib/share-target.ts`). También
 está la continuidad `?probar=` → cuenta (`RESUME_TRIAL_BOOK_KEY` en `App.tsx`).
 
-Folio Editorial (`463ac16` y siguientes) y «Tu gato» en Tú (`0607224`) están en `main`
-**sin desplegar** (el último deploy es `e9cb8c2`, 2026-12-05). La línea base de V0 mide lo
-que los usuarios vieron antes de esos cambios.
+Folio Editorial (`463ac16` y siguientes) y «Tu gato» en Tú (`0607224`) están en producción
+desde el deploy `7cddf905` (2026-12-14) o alguno inmediatamente anterior sin anotar. La
+línea base de V0 cubre sobre todo lo que los usuarios vieron antes de esos cambios.
 
 Conclusión: **no falta construir módulos, falta que llegue gente, que los vea y que formen un hábito.**
 Este plan no añade monetización: mide la que ya existe.
@@ -93,7 +93,9 @@ fases marcadas **[Decisión]** no se ejecutan hasta que Luis apruebe la fila de 
   con que describen Lecta y una hipótesis de a quién buscar primero. Alimenta las
   Decisiones #2 y #7.
 
-### D2. Que se pueda encontrar y enlazar
+### D2. Que se pueda encontrar y enlazar — archivos desplegados el 2026-12-14
+
+Falta: Search Console y la vista previa en WhatsApp (los hace Luis).
 
 - **Hallazgo (2026-12-14):** `lectal.app/robots.txt` y `/sitemap.xml` responden 200 con
   el HTML de la app (fallback SPA): no existen. La raíz `/` es la app; la landing vive en
