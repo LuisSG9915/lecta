@@ -188,7 +188,7 @@ salida: test de 5 segundos y sesiones observadas.
   ni bloquea el dock). En sesión observada, al menos 4 de 5 entienden que la palabra ya se
   guardó y para qué sirve la cuenta, y quien la crea encuentra su palabra y su libro.
 
-### V4. Auditoría de superficies + «Escuchar» en la tarjeta — programada el 2026-12-15, sin desplegar
+### V4. Auditoría de superficies + «Escuchar» en la tarjeta — desplegada el 2026-12-15 (`cb1f5682`)
 
 - **Hecho:** tabla en `docs/auditoria/superficies-2026-12.md`; «Escuchar» y «Repasar» a un
   toque desde la estantería. **Falta:** sonido en un iPhone y en el Z Flip5, `share_target`
