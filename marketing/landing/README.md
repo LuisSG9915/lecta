@@ -29,8 +29,12 @@ renderiza `scripts/landing-art/render.mjs`; la página usa las versiones
 - El JS va en archivo aparte porque la CSP del sitio (`script-src 'self'`)
   bloquea scripts en línea; no añadir `<script>` en línea ni handlers
   `on*`.
-- Todos los CTA apuntan a `/?gato=<pelaje>` (relativo: misma app en `lectal.app` y en `workers.dev`)
-  (`landing.js:APP`, `setCoat`); pelaje por defecto `ginger`.
+- Jerarquía (V2 del plan v2, 2026-12): el botón principal de hero, barra fija y
+  cierre abre *Marianela* sin cuenta (`data-cta-try` → `/?probar=<id>`);
+  «Crear cuenta gratis» (`data-cta`) es el secundario. Los enlaces son relativos
+  y suman `?src=`, y `?gato=<pelaje>` solo si la persona eligió gato
+  (`landing.js:syncLinks`). `cta:try-es`/`cta:try-en` no distinguen la posición
+  del botón.
 - Respeta `prefers-reduced-motion` (`reduce`): sin animación de vuelo ni
   dibujo progresivo de tinta.
 - `landingPage()` copia solo `index.html`, `landing.js`, `fonts/` y `web/`

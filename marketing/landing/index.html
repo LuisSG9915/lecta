@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lecta — Lee en español o inglés y aprende las palabras que no conoces</title>
-<meta name="description" content="Lecta es una app para leer libros que te enseña las palabras que no conoces. En español y en inglés, en tu celular y tu compu. Crea tu cuenta gratis.">
-<meta property="og:title" content="Lecta — Lee. Las palabras se quedan.">
+<meta name="description" content="Lecta es una app para leer libros que te enseña las palabras que no conoces. En español y en inglés, en tu celular y tu compu. Empieza un clásico sin crear cuenta.">
+<meta property="og:title" content="Lecta — Lee libros de verdad sin soltar el hilo">
 <meta property="og:description" content="Toca una palabra, guárdala y Lecta te la recuerda antes de que se te olvide. Gratis.">
 <meta property="og:image" content="https://lectal.app/inicio/web/og.jpg">
 <meta property="og:url" content="https://lectal.app/inicio/">
@@ -74,11 +74,13 @@ p{margin:0;text-wrap:pretty}
 /* ---------- Hero ---------- */
 .hero{position:relative;padding:clamp(2.5rem,7vw,5.5rem) 0 0}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(2rem,5vw,4.5rem);align-items:center}
-.hero h1{font-size:clamp(3rem,8.4vw,6rem);line-height:.98;letter-spacing:-.035em}
+.hero h1{font-size:clamp(2.7rem,7vw,5.2rem);text-wrap:balance;line-height:.98;letter-spacing:-.035em}
 .hero h1 em{font-style:normal;color:var(--vermilion)}
 .hero__lede{margin-top:1.4rem;font-size:clamp(1.15rem,1.9vw,1.35rem);line-height:1.45;color:var(--ink-soft);max-width:34ch}
 .hero__cta{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin-top:2rem}
-.hero__note{margin-top:1rem;color:var(--ink-soft);font-size:.98rem;display:flex;flex-wrap:wrap;gap:.35rem 1.1rem}
+.hero__alt{margin-top:.6rem;color:var(--ink-soft)}
+.hero__alt a{display:inline-block;padding:.6rem 0;color:var(--vermilion)}
+.hero__note{margin-top:.6rem;color:var(--ink-soft);font-size:.98rem;display:flex;flex-wrap:wrap;gap:.35rem 1.1rem}
 .hero__note span{display:inline-flex;align-items:center;gap:.35rem}
 .hero__note svg{width:15px;height:15px;color:var(--sage)}
 
@@ -127,7 +129,6 @@ p{margin:0;text-wrap:pretty}
 
 .fly{position:fixed;z-index:60;pointer-events:none;font:600 1.1rem/1 var(--serif);color:var(--sage);background:var(--paper-raised);padding:.35rem .6rem;border-radius:var(--r-pill);box-shadow:var(--shadow-2)}
 
-.hero__plus{margin-top:.6rem;color:var(--ink-soft);font-size:.98rem}
 /* Qué puedes leer: estante tipográfico, sin portadas */
 .books{padding:clamp(3rem,7vw,5rem) 0 0}
 .books .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:end}
@@ -342,7 +343,7 @@ body.is-night .nav .brand,body.is-night .nav__links a:not(.btn){color:var(--nigh
 .close h2{font-size:clamp(2.6rem,6vw,4.6rem);max-width:12ch;line-height:1}
 .close h2 em{font-style:normal;color:var(--moon)}
 .close p{margin-top:1.1rem;font-size:1.2rem;color:var(--night-soft);max-width:30ch}
-.close .btn{margin-top:1.8rem;align-self:flex-start}
+.close__cta{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.8rem}
 footer{background:var(--night);color:var(--night-soft);font-size:.95rem}
 footer .wrap{display:flex;flex-wrap:wrap;gap:.6rem 2rem;align-items:center;justify-content:space-between;padding-block:1.6rem;border-top:1px solid rgba(255,255,255,.08)}
 footer a{color:var(--night-ink)}
@@ -412,7 +413,7 @@ footer a{color:var(--night-ink)}
       <a href="#gatos">Elige tu gato</a>
       <a href="#sendero">Cómo funciona</a>
       <a href="#precios">Precios</a>
-      <a class="btn btn--primary" href="/" data-cta data-cta-id="nav">Crear cuenta gratis</a>
+      <a class="btn" href="/" data-cta data-cta-id="nav">Crear cuenta gratis</a>
     </nav>
   </div>
 </header>
@@ -421,18 +422,18 @@ footer a{color:var(--night-ink)}
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap">
       <div>
-        <h1 id="hero-title">Lee. Las palabras <em>se quedan.</em></h1>
-        <p class="hero__lede">Lee tus libros en Lecta. Cuando no entiendas una palabra, tócala: te decimos qué significa, la guardamos y te la recordamos después.</p>
+        <h1 id="hero-title">Lee libros de verdad <em>sin soltar el hilo.</em></h1>
+        <p class="hero__lede">Entiende las palabras que te detienen sin salir de la página, y haz de la lectura un rato de cada día.</p>
         <div class="hero__cta">
-          <a class="btn btn--primary btn--lg" href="/" data-cta data-cta-id="hero">Crear mi cuenta gratis</a>
-          <a class="btn btn--quiet" href="#sendero">Ver cómo funciona</a>
+          <a class="btn btn--primary btn--lg" href="/?probar=marianela" data-cta-try="marianela" data-cta-id="try-es"><span>Leer <i>Marianela</i> ahora</span></a>
+          <a class="btn btn--lg" href="/" data-cta data-cta-id="hero">Crear cuenta gratis</a>
         </div>
+        <p class="hero__alt">¿Prefieres leer en inglés? <a href="/?probar=alice-wonderland" data-cta-try="alice-wonderland" data-cta-id="try-en">Abre <i lang="en">Alice in Wonderland</i></a></p>
         <p class="hero__note">
-          <span><svg aria-hidden="true"><use href="#i-check"/></svg>Gratis para siempre</span>
+          <span><svg aria-hidden="true"><use href="#i-check"/></svg>Empiezas sin cuenta</span>
           <span><svg aria-hidden="true"><use href="#i-check"/></svg>Sin tarjeta</span>
           <span><svg aria-hidden="true"><use href="#i-check"/></svg>Funciona sin internet</span>
         </p>
-        <p class="hero__plus">¿Quieres Kindle e IA? Lecta+ desde $42 al mes (plan anual).</p>
       </div>
 
       <div class="page-wrap" style="position:relative">
@@ -475,7 +476,7 @@ footer a{color:var(--night-ink)}
           <a class="btn" href="/?probar=christmas-carol" data-cta-try="christmas-carol" data-cta-id="try-en" lang="en">A Christmas Carol</a>
           <a class="btn" href="/?probar=call-of-the-wild" data-cta-try="call-of-the-wild" data-cta-id="try-en" lang="en">The Call of the Wild</a>
         </div>
-        <p class="books__fine">Sin cuenta: se abre en el lector de Lecta. Toca cualquier palabra.</p>
+        <p class="books__fine">Sin cuenta: se abre en el lector de Lecta.</p>
       </div>
       <ul class="shelf" aria-label="Algunos clásicos incluidos">
         <li class="spine" style="--c:var(--vermilion);--h:11.5rem"><b>Don Quijote</b><small>Cervantes</small></li>
@@ -655,13 +656,16 @@ footer a{color:var(--night-ink)}
     <div class="close__art" aria-hidden="true"><picture><source media="(max-width:60rem)" srcset="web/hero-noche-movil.webp"><img src="web/hero-noche.webp" alt="" loading="lazy" width="1600" height="900"></picture></div>
     <div class="wrap">
       <h2 id="close-title">Esta noche, lee un capítulo. <em>Mañana sabrás más palabras.</em></h2>
-      <p>Crea tu cuenta gratis y empieza con el libro que tú elijas.</p>
-      <a class="btn btn--primary btn--lg" href="/" data-cta data-cta-id="close">Crear mi cuenta gratis</a>
+      <p>Empieza con un clásico, sin cuenta. O crea la tuya y trae el libro que tú elijas.</p>
+      <div class="close__cta">
+        <a class="btn btn--primary btn--lg" href="/?probar=marianela" data-cta-try="marianela" data-cta-id="try-es"><span>Leer <i>Marianela</i> ahora</span></a>
+        <a class="btn btn--lg" href="/" data-cta data-cta-id="close">Crear cuenta gratis</a>
+      </div>
     </div>
   </section>
 </main>
 
-<div class="sticky-cta" id="stickyCta" aria-hidden="true"><img src="web/gato-ginger-3.webp" data-stage="3" alt="" width="44" height="44"><a class="btn btn--primary" href="/" data-cta data-cta-id="sticky" tabindex="-1">Crear mi cuenta gratis</a></div>
+<div class="sticky-cta" id="stickyCta" aria-hidden="true"><img src="web/gato-ginger-3.webp" data-stage="3" alt="" width="44" height="44"><a class="btn btn--primary" href="/?probar=marianela" data-cta-try="marianela" data-cta-id="try-es" tabindex="-1"><span>Leer <i>Marianela</i> ahora</span></a></div>
 
 <footer>
   <div class="wrap">
