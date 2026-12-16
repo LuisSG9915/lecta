@@ -1,5 +1,5 @@
 import { app } from "./app";
-import { isProbePath, isWorkerRoute, legacyHostRedirect } from "./canonical-host";
+import { isProbePath, isWorkerRoute, legacyHostRedirect, pageMethodRedirect } from "./canonical-host";
 import { withClient, type WorkerEnv } from "./db";
 import { EnrichmentWorkflow } from "./enrichment-workflow";
 import {
@@ -26,6 +26,8 @@ const handler: ExportedHandler<WorkerEnv> = {
     }
     const redirect = legacyHostRedirect(request);
     if (redirect) return redirect;
+    const methodRedirect = pageMethodRedirect(request);
+    if (methodRedirect) return methodRedirect;
     if (env.ASSETS && !isWorkerRoute(new URL(request.url).pathname)) {
       return env.ASSETS.fetch(request);
     }

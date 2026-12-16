@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CANONICAL_ORIGIN, isProbePath, isWorkerRoute, legacyHostRedirect } from "./canonical-host";
+import { CANONICAL_ORIGIN, isProbePath, isWorkerRoute, legacyHostRedirect, pageMethodRedirect } from "./canonical-host";
 import handler from "./index";
 import type { WorkerEnv } from "./db";
 
@@ -117,5 +117,33 @@ describe("fetch del Worker", () => {
     expect(nivelJs).toContain("/api/catalog/");
     expect(nivelJs).toContain("/?probar=");
     expect(landingHtml).toContain('href="/nivel/"');
+  });
+});
+
+describe("pageMethodRedirect", () => {
+  it("el fetch del Worker responde 303 sin pasar por los assets", async () => {
+    const fetchAssets = vi.fn();
+    const env = { ASSETS: { fetch: fetchAssets } } as unknown as WorkerEnv;
+    const res = await handler.fetch!(
+      new Request("https://lectal.app/inicio/", { method: "POST" }) as never,
+      env,
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(303);
+    expect(fetchAssets).not.toHaveBeenCalled();
+  });
+  it("convierte un POST a una página en 303 a la misma ruta", () => {
+    const res = pageMethodRedirect(new Request("https://lectal.app/?a=1", { method: "POST" }));
+    expect(res?.status).toBe(303);
+    expect(res?.headers.get("location")).toBe("https://lectal.app/?a=1");
+  });
+  it("nunca sale del propio origen: `//otro.com/` no es una redirección abierta", () => {
+    const res = pageMethodRedirect(new Request("https://lectal.app//otro.com/", { method: "POST" }));
+    expect(new URL(res?.headers.get("location") ?? "", "https://lectal.app/").origin).toBe("https://lectal.app");
+  });
+  it("no toca GET, rutas del worker ni archivos", () => {
+    expect(pageMethodRedirect(new Request("https://lectal.app/"))).toBeNull();
+    expect(pageMethodRedirect(new Request("https://lectal.app/api/x", { method: "POST" }))).toBeNull();
+    expect(pageMethodRedirect(new Request("https://lectal.app/a.js", { method: "POST" }))).toBeNull();
   });
 });

@@ -54,3 +54,22 @@ export function isWorkerRoute(pathname: string): boolean {
     pathname.startsWith("/models/")
   );
 }
+
+/**
+ * Un POST (u otro método) de navegación a una página estática lo contesta
+ * Cloudflare con 405 y cuerpo vacío: Chrome/Brave pintan «Esta página no
+ * funciona». Se responde 303 a la misma ruta para que el navegador la pida con GET.
+ */
+export function pageMethodRedirect(request: Request): Response | null {
+  const method = request.method;
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return null;
+  const url = new URL(request.url);
+  if (isWorkerRoute(url.pathname)) return null;
+  const last = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+  if (last.includes(".") && !last.endsWith(".html")) return null;
+  return new Response(null, {
+    status: 303,
+    // Absoluta: con la ruta sola, `//otro.com/` mandaría a otro dominio.
+    headers: { location: `${url.origin}${url.pathname}${url.search}`, "cache-control": "no-store" },
+  });
+}
