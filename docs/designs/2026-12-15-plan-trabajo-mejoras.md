@@ -38,13 +38,13 @@ V7, V8: cuando haya hueco          V9: si P2 muestra que la consulta no se descu
 
 | # | Qué | Archivos / comando | Salida verificable |
 |---|---|---|---|
-| 0.0 | **CI de `main` en verde** (última corrida verde: 2026-11-27; detalle abajo) | `src/client/lib/article-import.test.ts`, `.github/workflows/ci.yml`, `playwright.config.ts` / `wrangler.jsonc`, `docs/flaky-tests.md` | Una corrida de CI en `main` con los 4 jobs en verde y los `@smoke` de WebKit ejecutados |
+| 0.0 | **CI de `main` en verde** (hecho el 2026-12-15; detalle abajo) | `src/client/lib/article-import.test.ts`, `.github/workflows/ci.yml`, `playwright.config.ts` / `wrangler.jsonc`, `docs/flaky-tests.md` | Una corrida de CI en `main` con los 4 jobs en verde y los `@smoke` de WebKit ejecutados |
 | 0.1 | Revisar, commitear y desplegar el arreglo de POST a páginas estáticas (303 a misma ruta) si Luis lo aprueba | `src/worker/canonical-host.ts`, `.test.ts`, `src/worker/index.ts` | `pnpm gate` verde; tras deploy, `POST /inicio/` → 303 (hoy 405) y un GET normal sigue 200 |
 | 0.2 | Corregir el contraste del aviso de error del panel «Tu Kindle», que rompe «Recorrido 9» de `critical-journeys`: 2,52 (`#9e3a23` sobre `#141b2b`; mínimo 4,5). `.kindle-panel` reasigna `--vermilion` pero no `--danger`, que se resuelve en la raíz | Reasignar `--danger` en `.kindle-panel` (`src/client/styles/app.css`); el aviso está en `KindleAppearancePanel.tsx:385` | «Recorrido 9» en verde y ninguna otra prueba de `critical-journeys` rota (el archivo tiene 10) |
 | 0.3 | **Cerrado (recomendado, decisión B):** el día de los eventos V1 se queda en UTC. Ya está documentado en V1 del plan v2 («Límites conocidos»). Pasarlo a CDMX obligaría a cambiar también lecturas y repasos en `retention-stats.mjs`, y los eventos ya guardados seguirían en UTC | — | Ninguna |
 | 0.4 | Prueba manual de la app Android nativa contra producción (login, biblioteca, lectura, sync básica) con una cuenta **ya verificada y con contraseña**: según la prueba del 2026-12-04, alta y enlace mágico no funcionan en la app por Turnstile. La voz del sistema tampoco existe en ese WebView. No bloquea nada | `docs/designs/2026-12-04-app-movil-nativa.md` | Nota de resultado en ese documento y pendientes concretos listados |
 
-**Detalle de 0.0 y 0.2** (arreglos hechos el 2026-12-15, verificados en local; falta una corrida de CI):
+**Detalle de 0.0 y 0.2** (hechos el 2026-12-15; CI de `main` en verde en la corrida 49695174273, `25626f1`: 4 jobs, E2E 50/50 con los `@smoke` de WebKit):
 
 - `article-import.test.ts`: en Node 22, jsdom no reconoce el `Blob` nativo que produce el zip y
   guarda el texto `[object Blob]`. Es del entorno de pruebas; los navegadores no se ven afectados.
