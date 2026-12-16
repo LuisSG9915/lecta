@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://localhost:5188",
-    trace: "on-first-retry",
+    trace: "retain-on-failure",
   },
   projects: [
     {

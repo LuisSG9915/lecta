@@ -586,7 +586,7 @@ export function ReaderContent(props: ReaderContentProps) {
         <span className="page-nav-count meta" aria-live="polite">
           {pageCount
             ? `${(pageLabel ?? sectionTitle) ? `${pageLabel ?? sectionTitle} · ` : ""}${page + 1} / ${pageCount}`
-            : ""}
+            : "\u00a0"}
         </span>
       )}
       {pageCount > 1 ? (

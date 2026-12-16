@@ -280,7 +280,9 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
         pageCountRef.current = 1;
         pageAnchorRef.current = null;
         setPage(0);
-        setPageCount(1);
+        // 0 = sin medir: con 1, la última sección anunciaba «Fin del libro»
+        // un instante antes del recuento.
+        setPageCount(0);
         // En paginado el destino real lo resuelve el recuento después
         // del primer «ready»: la posición intermedia (página 0 de 1)
         // no es evidencia de lectura — el seguimiento de la invitación
