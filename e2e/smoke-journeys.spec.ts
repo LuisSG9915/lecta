@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderReaderView } from "../src/worker/kindle/views";
 import { paginateChapter } from "../src/worker/kindle/epub-reader";
@@ -17,7 +18,13 @@ test.beforeEach(async ({ context }) => {
 // recorridos no prueban el SW; el modo offline lo cubre el Recorrido 4.
 test.use({ serviceWorkers: "block" });
 
-const MINIMAL_EPUB_PATH = path.resolve(process.cwd(), "fixtures/minimal.epub");
+// Contenido y no ruta: con la ruta, en WebKit la selección a veces no llegaba a
+// la app (ni error ni petición de `epub-intake`; ver docs/flaky-tests.md).
+const MINIMAL_EPUB = {
+  name: "minimal.epub",
+  mimeType: "application/epub+zip",
+  buffer: readFileSync(path.resolve(process.cwd(), "fixtures/minimal.epub")),
+};
 
 test.describe("Lecta — Journeys Críticos de Estabilización", () => {
   test("Journey 1: Apertura y Carga de EPUB limpia sin errores de consola (@smoke)", async ({
@@ -44,7 +51,7 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
 
     // 1. Cargar EPUB de prueba
     const fileInput = page.locator('input[type="file"][accept*="epub"]');
-    await fileInput.setInputFiles(MINIMAL_EPUB_PATH);
+    await fileInput.setInputFiles(MINIMAL_EPUB);
 
     // 2. Esperar que el contenedor del lector renderice
     const reader = page.locator(".reader");
@@ -191,7 +198,7 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
 
     // 2. Abrir libro minimal
     const fileInput = page.locator('input[type="file"][accept*="epub"]');
-    await fileInput.setInputFiles(MINIMAL_EPUB_PATH);
+    await fileInput.setInputFiles(MINIMAL_EPUB);
     await expect(page.locator(".reader")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".book-content")).toContainText("Capítulo uno", {
       timeout: 15_000,
@@ -464,7 +471,7 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
       // 1. En Contexto A, cargar libro minimal (apertura automática Zero-Friction)
       await pageA.waitForTimeout(500);
       const fileInputA = pageA.locator('input[type="file"][accept*="epub"]');
-      await fileInputA.setInputFiles(MINIMAL_EPUB_PATH);
+      await fileInputA.setInputFiles(MINIMAL_EPUB);
       await expect(pageA.locator(".reader")).toBeVisible({ timeout: 15_000 });
       await expect(pageA.locator(".book-content")).toContainText("Capítulo uno", {
         timeout: 15_000,
@@ -515,7 +522,7 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
       // Cargar el libro en Contexto B (apertura automática Zero-Friction)
       await pageB.waitForTimeout(500);
       const fileInputB = pageB.locator('input[type="file"][accept*="epub"]');
-      await fileInputB.setInputFiles(MINIMAL_EPUB_PATH);
+      await fileInputB.setInputFiles(MINIMAL_EPUB);
       await expect(pageB.locator(".reader")).toBeVisible({ timeout: 15_000 });
 
       // 5. Verificar que el lector en Contexto B abre o sincroniza directamente en el Capítulo dos

@@ -338,6 +338,80 @@ test.describe("Lecta — la última posición real del lector", () => {
       `tras el gesto de retroceso: antes ${before.offsetPx}px, después ${after.offsetPx}px`,
     ).toBeLessThanOrEqual(24);
   });
+
+  // Al reabrir, el salto de scroll de la estantería puede llegar con el lector
+  // ya montado y sin texto. Ese guardado pisaba la fila antes de leerla.
+  test("un scroll con el libro aún sin texto no pisa el punto guardado", async ({
+    page,
+  }) => {
+    await disableServiceWorker(page);
+    // Lecturas lentas de `session`: alargan el tramo entre abrir el EPUB y
+    // leer la posición, para que el guardado perezoso (400 ms) caiga dentro.
+    await page.addInitScript(() => {
+      const add = IDBRequest.prototype.addEventListener;
+      IDBRequest.prototype.addEventListener = function (
+        this: IDBRequest,
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions,
+      ) {
+        const source = this.source as IDBObjectStore | null;
+        if (
+          type !== "success" ||
+          source?.name !== "session" ||
+          typeof listener !== "function"
+        )
+          return add.call(this, type, listener, options);
+        return add.call(
+          this,
+          type,
+          (event) => {
+            const slow = document.documentElement.dataset.slowSession;
+            if (slow) setTimeout(() => listener.call(this, event), 200);
+            else listener.call(this, event);
+          },
+          options,
+        );
+      };
+    });
+    await importScrollBook(page);
+    await page.evaluate((token) => {
+      const el = [
+        ...document.querySelectorAll<HTMLElement>(".book-content p"),
+      ].find((node) => (node.textContent ?? "").trim().startsWith(token));
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      window.scrollTo(
+        0,
+        rect.top + window.scrollY + Math.round(rect.height * 0.55),
+      );
+    }, TARGET_TOKEN);
+    await page.waitForTimeout(1_500);
+    const before = await readViewTop(page);
+    expect(before.token).toBe(TARGET_TOKEN);
+
+    await page.goBack();
+    await expect(page.locator(".reader")).toHaveCount(0);
+    await page.evaluate(() => {
+      document.documentElement.dataset.slowSession = "1";
+      const timer = setInterval(() => {
+        if (!document.querySelector(".reader")) return;
+        clearInterval(timer);
+        window.dispatchEvent(new Event("scroll"));
+      }, 20);
+    });
+    await page
+      .locator(`button[aria-label="Abrir ${BOOK_TITLE}"]`)
+      .first()
+      .click();
+    await waitForReader(page);
+    await settle(page, 400, 6_000);
+
+    const after = await readViewTop(page);
+    expect(after.token).toBe(before.token);
+    expect(Math.abs(after.offsetPx - before.offsetPx)).toBeLessThanOrEqual(24);
+  });
+
   // Cambiar de modo a mitad de párrafo no puede mover el punto de lectura.
   // Antes, de scroll a páginas caía en la página donde EMPIEZA el bloque
   // (una página antes) y de páginas a scroll se saltaba el párrafo que venía

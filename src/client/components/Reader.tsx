@@ -1556,7 +1556,9 @@ export default function Reader({
   const capturePosition = useCallback((): SavedBookPosition | null => {
     const container = containerRef.current;
     const book = bookRef.current;
-    if (!container || !book) return null;
+    // Sin texto montado no hay posición: al abrir, un scroll tardío guardaba
+    // el principio del capítulo antes de leer la fila con el punto real.
+    if (!container?.hasChildNodes() || !book) return null;
     const sizes = book.sections.map((s) => Math.max(0, s.size || 0));
     const index = sectionIndexRef.current;
     let ratio: number;
