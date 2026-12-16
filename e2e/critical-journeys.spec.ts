@@ -620,6 +620,16 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     }
 
     // 3. Auditoría de accesibilidad con Axe en la Estantería
+    // A media animación de entrada, axe mide colores mezclados con el fondo.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== "running" ||
+            animation.effect?.getComputedTiming().endTime === Infinity,
+        ),
+    );
     const shelfAxe = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa"])
       .analyze();

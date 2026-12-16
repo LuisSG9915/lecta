@@ -369,12 +369,17 @@ describe("ScreenShelf", () => {
 
     await typeSearch("matrix");
     await clickButton("Matrix");
-    await flushDeep();
     // Película = capítulo «movie»: ya está en la lista → «Ver palabras».
-    const verPalabras = [...sheet()!.querySelectorAll("button")].find(
-      (b) => b.textContent === "Ver palabras",
-    )!;
-    expect(verPalabras).toBeTruthy();
+    // Se sondea: crypto.subtle resuelve en otro hilo y un solo flushDeep()
+    // no siempre lo alcanza con el runner cargado.
+    const verPalabras = await vi.waitFor(async () => {
+      await flushDeep();
+      const button = [...sheet()!.querySelectorAll("button")].find(
+        (b) => b.textContent === "Ver palabras",
+      );
+      expect(button).toBeTruthy();
+      return button!;
+    });
     await act(async () => {
       verPalabras.click();
       await flush();

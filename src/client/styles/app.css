@@ -797,6 +797,7 @@ button.app-nav-sync-indicator:focus-visible {
   --paper-raised: var(--night-2);
   --paper-sunken: color-mix(in srgb, var(--night-ink) 7%, var(--night));
   --vermilion: var(--moon);
+  --danger: var(--moon);
   --accent-primary: var(--moon);
   --on-accent: var(--night);
   --chip-active-bg: color-mix(in srgb, var(--moon) 16%, transparent);

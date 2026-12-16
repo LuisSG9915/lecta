@@ -30,6 +30,9 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
     env: {
+      // Sin sesión remota: el binding de IA exigiría CLOUDFLARE_API_TOKEN y el
+      // servidor no arrancaría en CI. Las pruebas no llaman a la IA real.
+      CLOUDFLARE_VITE_FORCE_LOCAL: "true",
       CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE:
         "postgresql://mock:mock@localhost:5432/mock",
       // Segundo binding (catálogo con caché): sin su cadena local

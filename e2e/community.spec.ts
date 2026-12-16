@@ -196,7 +196,7 @@ test.describe("Lecta — biblioteca comunitaria", () => {
     });
 
     // --- Compartir: Opciones → «Compartir a la comunidad» ---
-    await page.locator(".shelf-book-more").first().click();
+    await page.locator('.shelf-book-more[title="Opciones del libro"]').first().click();
     // La guía se arma en el dispositivo (foliate + worker de palabras)
     // antes del PUT: puede tardar más de un segundo. Hay que esperar el
     // PUT; la hoja de opciones guarda una copia del libro al abrirse, así
@@ -212,7 +212,7 @@ test.describe("Lecta — biblioteca comunitaria", () => {
     await sharePut;
     // Tras compartir, la estantería se refresca y Opciones ofrece retirar.
     await expect(async () => {
-      await page.locator(".shelf-book-more").first().click();
+      await page.locator('.shelf-book-more[title="Opciones del libro"]').first().click();
       try {
         await expect(
           page.getByRole("button", {
@@ -254,7 +254,7 @@ test.describe("Lecta — biblioteca comunitaria", () => {
     await expect(paperBook.locator(".shelf-paperonly-badge")).toBeVisible();
 
     // Opciones del libro «solo papel»: ni «Descargar y abrir» ni compartir.
-    await paperBook.locator(".shelf-book-more").click();
+    await paperBook.locator('.shelf-book-more[title="Opciones del libro"]').click();
     await expect(
       page.getByRole("button", { name: "Descargar y abrir" }),
     ).toHaveCount(0);

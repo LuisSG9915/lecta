@@ -98,7 +98,7 @@ test.describe("Lecta — Leo este libro en papel", () => {
     await expect(page.locator(".reader")).toHaveCount(0);
 
     // Entrada única: Opciones del libro → «Leo este libro en papel».
-    await page.locator(".shelf-book-more").first().click();
+    await page.locator('.shelf-book-more[title="Opciones del libro"]').first().click();
     await page
       .getByRole("button", { name: "Leo este libro en papel" })
       .click();
@@ -249,7 +249,7 @@ test.describe("Lecta — Leo este libro en papel", () => {
     await expect(remoteBook).toBeVisible({ timeout: 15_000 });
     await expect(remoteBook).toContainText("Libro en la nube");
 
-    await page.locator(".shelf-book-more").first().click();
+    await page.locator('.shelf-book-more[title="Opciones del libro"]').first().click();
     await page
       .getByRole("button", { name: "Leo este libro en papel" })
       .click();
