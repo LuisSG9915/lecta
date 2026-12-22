@@ -401,11 +401,12 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
             layoutRef?.current === "pages"
               ? root.closest(".page-viewport")?.getBoundingClientRect()
               : null;
-          const bar = document.querySelector(".reader-bar")?.getBoundingClientRect().bottom ?? 0;
+          // La barra superior no se descuenta: tapa a ratos, y la posición de
+          // lectura también se mide desde el borde de la ventana.
           visible = firstVisibleSentence(
             items,
             root,
-            box ?? { top: Math.max(0, bar), bottom: window.innerHeight, left: 0, right: window.innerWidth },
+            box ?? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth },
           );
         }
         const saved = latestPositionRef?.current;

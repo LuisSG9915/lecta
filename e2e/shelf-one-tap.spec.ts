@@ -91,6 +91,23 @@ for (const layout of ["scroll", "pages"] as const) {
   });
 }
 
+// Con la primera frase en un solo renglón y la barra superior ya a la vista,
+// la frase queda debajo de la barra: sigue siendo el punto de lectura (falló
+// en CI, donde la letra es más angosta).
+test("«Escuchar» no se salta la frase que tapa la barra superior", async ({ page, context }) => {
+  await context.addInitScript(() =>
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent =
+        ".book-content p{letter-spacing:-3px !important}.reader-bar{transform:none !important}";
+      document.head.append(style);
+    }),
+  );
+  await importBook(page);
+  await readToTarget(page);
+  expect((await listenFromCard(page)).startsWith(TARGET)).toBe(true);
+});
+
 test("«Escuchar» tras más de 48 h no queda tapado por la pantalla de regreso", async ({ page }) => {
   await importBook(page);
   await readToTarget(page);
