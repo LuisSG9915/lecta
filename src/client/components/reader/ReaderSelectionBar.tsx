@@ -49,6 +49,18 @@ function snapToWord(node: Node, offset: number, toStart: boolean): number {
 
 const HANDLE_FINGER_OFFSET_PX = 24;
 
+// Arrastrar despacio un tirador era para Android una presión larga: soltaba la
+// selección. Va con un listener propio porque React registra `touchstart`
+// como pasivo y ahí `preventDefault` no hace nada.
+const blockLongPress = (handle: HTMLSpanElement | null) => {
+  if (!handle) return;
+  const stop = (event: TouchEvent) => {
+    if (event.cancelable) event.preventDefault();
+  };
+  handle.addEventListener("touchstart", stop, { passive: false });
+  return () => handle.removeEventListener("touchstart", stop);
+};
+
 function SelectionHandles({ containerRef }: { containerRef?: RefObject<HTMLElement | null> }) {
   const [ends, setEnds] = useState<{ sx: number; sy: number; ex: number; ey: number } | null>(null);
 
@@ -124,6 +136,7 @@ function SelectionHandles({ containerRef }: { containerRef?: RefObject<HTMLEleme
   return (
     <>
       <span
+        ref={blockLongPress}
         className="selection-handle selection-handle--start"
         style={{ left: ends.sx, top: ends.sy }}
         data-which="start"
@@ -131,6 +144,7 @@ function SelectionHandles({ containerRef }: { containerRef?: RefObject<HTMLEleme
         aria-hidden="true"
       />
       <span
+        ref={blockLongPress}
         className="selection-handle selection-handle--end"
         style={{ left: ends.ex, top: ends.ey }}
         data-which="end"

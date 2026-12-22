@@ -7966,6 +7966,11 @@ b.lecta-anchor {
   z-index: 45;
 }
 
+/* Raya de diálogo pegada a su palabra (lib/dialogue-dash.ts). */
+.dash-bind {
+  white-space: nowrap;
+}
+
 /* Tiradores propios de la selección táctil (ReaderSelectionBar): sustituyen
    a los de Android, que se van junto con su barra «Copiar / Seleccionar
    todo» al reaplicar la selección por código. Gota de 20 px apuntando al
@@ -7977,6 +7982,8 @@ b.lecta-anchor {
   height: 20px;
   background: var(--vermilion);
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   cursor: grab;
 }
 

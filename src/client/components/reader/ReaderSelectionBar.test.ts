@@ -45,6 +45,27 @@ describe("ReaderSelectionBar", () => {
     expect(host.innerHTML).toBe("");
   });
 
+  it("tocar un tirador cancela la presión larga de Android, que borraba la selección al arrastrar despacio", async () => {
+    const original = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = () => [new DOMRect(10, 10, 40, 16)] as unknown as DOMRectList;
+    const text = document.createElement("p");
+    text.textContent = "perenne";
+    document.body.append(text);
+    window.getSelection()!.selectAllChildren(text);
+    await act(async () => {
+      root.render(h(ReaderSelectionBar, { ...defaultProps, selButton: { ...passageButton, touch: true } }));
+    });
+    const handles = host.querySelectorAll(".selection-handle");
+    expect(handles).toHaveLength(2);
+    for (const handle of handles) {
+      const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+      handle.dispatchEvent(touch);
+      expect(touch.defaultPrevented).toBe(true);
+    }
+    window.getSelection()!.removeAllRanges();
+    Range.prototype.getClientRects = original;
+  });
+
   describe("Barra de pasajes para frases (>1 palabra)", () => {
     it("renderiza la barra de pasajes con las acciones completas", async () => {
       await act(async () => {

@@ -6,6 +6,7 @@
 // quitar el modo desenrolla esos spans sin perder marcas ni notas.
 
 import { isStopword } from "../../shared/stopwords";
+import { bindDialogueDashes, unbindDialogueDashes } from "./dialogue-dash";
 
 export const SYNTACTIC_LINE_CLASS = "syn-line";
 export const SYNTACTIC_CHUNK_CLASS = "lecta-syntactic-chunk";
@@ -255,6 +256,14 @@ export function applySyntacticLines(
   root: ParentNode,
   options?: SyntacticLinesOptions,
 ) {
+  // El reparto solo ve nodos de texto directos: sin soltar antes las rayas se
+  // perdían cortes y la raya quedaba en la línea anterior.
+  unbindDialogueDashes(root);
+  splitSyntacticLines(root, options);
+  bindDialogueDashes(root);
+}
+
+function splitSyntacticLines(root: ParentNode, options?: SyntacticLinesOptions) {
   clearSyntacticLines(root);
 
   const enableSyntactic = options?.syntacticLines ?? true;
