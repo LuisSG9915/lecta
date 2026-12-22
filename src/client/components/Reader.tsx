@@ -1294,8 +1294,8 @@ export default function Reader({
   });
 
   // Barra Zen auto-desvanecible (B.1): a los 3s de lectura activa o tras cambiar de página,
-  // la barra superior se desvanece suavemente a opacidad 0.15. Un movimiento de ratón o
-  // toque en el tercio superior la restaura al 100%.
+  // la barra superior se desvanece suavemente a opacidad 0.15. Un movimiento de ratón o un
+  // toque la restaura; pedida por el lector ya no se desvanece (useReaderChrome).
   const resetZenFadeTimer = useCallback(() => {
     setIsZenFaded(false);
     if (zenFadeTimerRef.current) clearTimeout(zenFadeTimerRef.current);

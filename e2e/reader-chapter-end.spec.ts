@@ -122,7 +122,18 @@ test.describe("Lecta — cierre de capítulo en modo páginas", () => {
     );
 
     const card = page.locator(".chapter-summary");
-    await expect(card).toBeVisible({ timeout: 8_000 });
+    const toggle = page.locator(".page-end-card-toggle");
+    await expect(toggle).toBeVisible({ timeout: 8_000 });
+    // Al llegar no tapa texto: nace plegada si no cabe bajo la última línea.
+    const gap = await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(".book-content")!.lastElementChild!);
+      const last = [...range.getClientRects()].filter((r) => r.height > 0).at(-1)!;
+      return document.querySelector(".page-end-card")!.getBoundingClientRect().top - last.bottom;
+    });
+    expect(gap, "la tarjeta tapa las últimas líneas").toBeGreaterThanOrEqual(0);
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await expect(card).toBeVisible();
     // La tarjeta no le quita alto al visor: si lo hiciera, repaginaría (la
     // semilla del bucle).
     await page.waitForTimeout(500);
@@ -147,7 +158,6 @@ test.describe("Lecta — cierre de capítulo en modo páginas", () => {
     // Plegar la tarjeta deja leer las líneas que tapa sin repaginar: el visor
     // y el recuento no cambian, y desplegarla la devuelve.
     const countAtEnd = await pageCount(page);
-    const toggle = page.locator(".page-end-card-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect((await toggle.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await toggle.click();

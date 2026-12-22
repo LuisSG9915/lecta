@@ -130,7 +130,7 @@ const projectWithWords = async (
     state = withLiveFinishedBooks(
       state,
       (await listPositions(bound))
-        .filter((p) => (p.progress ?? 0) >= 0.99 || (p.ratio ?? 0) >= 0.99)
+        .filter((p) => (p.progress ?? 0) >= 0.99)
         .map((p) => p.bookHash),
       Date.now(),
     );

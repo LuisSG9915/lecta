@@ -45,6 +45,9 @@ async function saveWord(page: Page, word: string) {
     return null;
   }, word);
   expect(point).not.toBeNull();
+  // Un toque a menos de 180 ms de un scroll se ignora (`validateTapIntent`), y
+  // guardar desplaza la ficha: sin esta espera el segundo toque cae ahí.
+  await page.waitForTimeout(250);
   await page.mouse.click(point!.x, point!.y);
   const card = page.locator(".word-unified-card");
   await expect(card).toBeVisible({ timeout: 6_000 });

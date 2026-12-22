@@ -51,6 +51,73 @@ describe("PageEndCard", () => {
     expect(body.hidden).toBe(false);
   });
 
+  // Geometría simulada (jsdom no mide): visor 0–600, tarjeta desde 300.
+  const withGeometry = (lastLineBottom: number) => {
+    const rect = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("page-end-card") ? rect(300, 600) : rect(0, 600);
+    });
+    const original = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = () => [rect(0, 20), rect(lastLineBottom - 20, lastLineBottom)] as unknown as DOMRectList;
+    return () => {
+      Range.prototype.getClientRects = original;
+      vi.restoreAllMocks();
+    };
+  };
+
+  const renderOverText = () => {
+    const content = document.createElement("div");
+    content.innerHTML = "<p>Final del capítulo</p>";
+    const contentRef = { current: content };
+    act(() => {
+      root.render(
+        h(PageEndCard, { contentRef, children: h("section", { className: "chapter-summary" }, "Resumen") }),
+      );
+    });
+    return host.querySelector<HTMLButtonElement>(".page-end-card-toggle")!;
+  };
+
+  it("nace plegada si taparía las últimas líneas del capítulo", () => {
+    const restore = withGeometry(500);
+    const toggle = renderOverText();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Desplegarla a mano manda: no se vuelve a plegar sola.
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    restore();
+  });
+
+  it("se pliega si el visor se achica y el texto queda debajo", () => {
+    let notify = () => {};
+    const observed: Element[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe(el: Element) {
+        observed.push(el);
+      }
+      disconnect() {}
+    });
+    let restore = withGeometry(200);
+    const toggle = renderOverText();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(observed).toContain(host);
+    restore();
+    restore = withGeometry(500);
+    act(() => notify());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it("nace desplegada si el texto termina antes de la tarjeta", () => {
+    const restore = withGeometry(200);
+    expect(renderOverText().getAttribute("aria-expanded")).toBe("true");
+    restore();
+  });
+
   it("el plegado no pasa al capítulo siguiente", () => {
     render(0);
     act(() => host.querySelector<HTMLButtonElement>(".page-end-card-toggle")!.click());

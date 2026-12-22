@@ -196,7 +196,8 @@ export function finishedBookHashes(
 ): string[] {
   const result = new Set<string>(finishedBooks);
   for (const pos of positions) {
-    if ((pos.progress ?? 0) >= 0.99 || (pos.ratio ?? 0) >= 0.99) {
+    // `ratio` no cuenta: es la posición dentro del capítulo, no del libro.
+    if ((pos.progress ?? 0) >= 0.99) {
       result.add(pos.bookHash);
     }
   }
