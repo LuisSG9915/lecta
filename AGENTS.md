@@ -222,6 +222,12 @@ Inspirados en las observaciones de Andrej Karpathy sobre errores típicos de LLM
   matiz de la frase. La caché de sesión de explicaciones lleva versión
   `passage_meaning:v2:<variante>:`; las entradas `v1` se ignoran solas (es
   caché efímera, no hace falta migración).
+- **Ninguna petición de IA sale sin un «sí»** (2026-12-22): todo pasa por `aiFetch` (`src/client/lib/ai-consent.ts`),
+  nunca por `accountFetch` directo. Sin respuesta guardada, un toque abre `AiConsentPrompt` y lo automático
+  (`ask: false`) se calla. `loadUseAi` solo decide si se ofrecen los botones; no autoriza a enviar.
+- **Comunidad** (2026-12-22): compartir deja la guía en `guides/<hash>.json` (pendiente); otros lectores solo ven
+  `guides-approved/<hash>.json`, que el dueño aprueba en el panel de análisis (`src/worker/community-review.ts`,
+  `docs/retiro-de-contenido.md`).
 - **`canExplain` = hay sesión** y la preferencia «Usar IA» (`useAi`) se respetan:
   sin sesión no hay consultas automáticas y el panel muestra el aviso de
   iniciar sesión en vez de un botón que siempre fallaría con 401.

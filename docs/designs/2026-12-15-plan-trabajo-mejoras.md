@@ -1,155 +1,148 @@
-# Plan de trabajo: mejoras recomendadas (2026-12-15)
+# Plan de trabajo de Lecta: lectores primero
 
-Deriva de `docs/designs/2026-12-14-plan-v2-habito-y-superficies.md`, de su línea base
-(`docs/metricas/2026-12-linea-base.md`) y del estado del árbol al 2026-12-15 (último deploy
-`cb1f5682`). No inventa fases nuevas: ordena las que faltan, cierra huecos técnicos y pone
-la validación y la distribución antes de construir más superficies.
+Creado el 2026-12-15 y **reescrito el 2026-12-22**. La versión anterior queda en git (`fdd8354`).
+Este es el único plan vigente: decide el orden de trabajo. El detalle de las fases de producto
+V5–V9 sigue en `docs/designs/2026-12-14-plan-v2-habito-y-superficies.md`.
 
-Regla vigente del plan v2: con ~6 cuentas reales y 12 visitas/mes ninguna tasa decide.
-Hasta ~50 altas/mes, las fases se aprueban con evidencia cualitativa (test de 5 s, sesiones
-observadas, dispositivo) y las métricas solo se registran.
+## 1. Por qué cambia el orden
 
-## 1. Orden y dependencias
+- Al 2026-12-14 había 6 cuentas reales, 12 visitas a la landing en 30 días y 0 de 2 pruebas
+  convertidas en pago (`docs/metricas/2026-12-linea-base.md`). Falta gente, no funciones.
+- El plan v2 ponía las conversaciones con lectores antes de la landing, y el primer canal antes de
+  las dos fases siguientes. El código se desplegó el 14 y 15 de diciembre; las conversaciones y el
+  canal no tienen evidencia en el repo.
+- El plan original (2026-09-26) ya pedía restauración probada, alertas de costo, consentimiento
+  para la IA y revisión de guías antes de abrir la beta. Se perdieron en el camino.
 
-```
-P0 (0.0 CI en verde primero; el resto en paralelo)
+## 2. Reglas
 
-P2 validación V2–V4 ─┐
-                     ├─► punto de control D3 ─► P3 V5 «Sesión de hoy» ─► V6
-D1/D2 ─► D3 canal ───┘
+1. **Código de producto congelado** hasta el punto de control del 25 de enero (§4). Se permiten:
+   las tareas de la etapa 1, los errores que impidan leer, entrar o conservar datos, y los de seguridad.
+2. **Un frente a la vez.** No se abre una etapa de producto con otra a medias.
+3. **Se cierra con evidencia escrita**, no con una casilla. Lo que no se probó se anota como no probado.
+4. **Con pocas cuentas, deciden las observaciones**, no los porcentajes. Hasta unas 50 altas al mes
+   las métricas solo se registran.
+5. Migraciones, secrets, deploys y escrituras en producción requieren autorización de Luis.
 
-V7, V8: cuando haya hueco          V9: si P2 muestra que la consulta no se descubre
-```
+## 3. Etapas
 
-- **P0**: 0.0 (CI en verde) va antes que cualquier otro cambio de código; sin él, la
-  verificación de §5 no se cumple en CI. Los demás puntos son pequeños e independientes.
-- **P1 (D1/D2/D3)** es el cuello de botella real y lo ejecuta Luis; no depende de código.
-- **P2** valida lo ya desplegado (V2, V3, V4) antes de apilar V5 encima. No espera a P1.
-- **Punto de control D3** (plan v2, §4): si ningún canal trae visitas, se revisan mensaje y
-  público antes de construir V5 y V6.
-- **P3 (V5)** es la siguiente fase de producto; requiere el punto de control y las decisiones
-  #3, E y F de §4.
-- **P4** no depende del volumen: V6 va después de V5, V7 y V8 cuando haya hueco y V9 solo si
-  P2 lo justifica. Requiere las decisiones #4/#5/#6.
-
-## 2. Fases
-
-### P0. Cierre técnico inmediato (0.0 primero, el resto en paralelo)
-
-| # | Qué | Archivos / comando | Salida verificable |
+| Etapa | Fechas | Responsable | Resultado |
 |---|---|---|---|
-| 0.0 | **CI de `main` en verde** (hecho el 2026-12-15; detalle abajo) | `src/client/lib/article-import.test.ts`, `.github/workflows/ci.yml`, `playwright.config.ts` / `wrangler.jsonc`, `docs/flaky-tests.md` | Una corrida de CI en `main` con los 4 jobs en verde y los `@smoke` de WebKit ejecutados |
-| 0.1 | **Hecho el 2026-12-15** (`5f849a3`, versión `242c07ee`): POST a páginas estáticas → 303 a la misma URL | `src/worker/canonical-host.ts`, `.test.ts`, `src/worker/index.ts` | `pnpm gate` verde; tras deploy, `POST /inicio/` → 303 (hoy 405) y un GET normal sigue 200 |
-| 0.2 | Corregir el contraste del aviso de error del panel «Tu Kindle», que rompe «Recorrido 9» de `critical-journeys`: 2,52 (`#9e3a23` sobre `#141b2b`; mínimo 4,5). `.kindle-panel` reasigna `--vermilion` pero no `--danger`, que se resuelve en la raíz | Reasignar `--danger` en `.kindle-panel` (`src/client/styles/app.css`); el aviso está en `KindleAppearancePanel.tsx:385` | «Recorrido 9» en verde y ninguna otra prueba de `critical-journeys` rota (el archivo tiene 10) |
-| 0.3 | **Cerrado (recomendado, decisión B):** el día de los eventos V1 se queda en UTC. Ya está documentado en V1 del plan v2 («Límites conocidos»). Pasarlo a CDMX obligaría a cambiar también lecturas y repasos en `retention-stats.mjs`, y los eventos ya guardados seguirían en UTC | — | Ninguna |
-| 0.4 | Prueba manual de la app Android nativa contra producción (login, biblioteca, lectura, sync básica) con una cuenta **ya verificada y con contraseña**: según la prueba del 2026-12-04, alta y enlace mágico no funcionan en la app por Turnstile. La voz del sistema tampoco existe en ese WebView. No bloquea nada | `docs/designs/2026-12-04-app-movil-nativa.md` | Nota de resultado en ese documento y pendientes concretos listados |
+| 0. Escuchar | 22 dic – 3 ene | Luis | 5 conversaciones y público elegido |
+| 1. Preparar la llegada | 22 dic – 3 ene | Código, con decisiones de Luis | Datos, privacidad y cobro comprobados |
+| 2. Traer lectores | 4 – 24 ene | Luis | 3 canales probados y 5 sesiones observadas |
+| Punto de control | 25 ene | Luis | Seguir, corregir o parar |
+| 3. Una mejora de producto | Desde el 25 ene | Código | La que pida la evidencia |
 
-**Detalle de 0.0 y 0.2** (hechos el 2026-12-15; CI de `main` en verde en la corrida 49695174273, `25626f1`: 4 jobs, E2E 50/50 con los `@smoke` de WebKit):
+Las etapas 0 y 1 van en paralelo. Las fechas son una propuesta: dependen de las horas semanales de
+Luis (decisión 1). Si se retrasan, se mueve la fecha; no se salta la etapa.
 
-- `article-import.test.ts`: en Node 22, jsdom no reconoce el `Blob` nativo que produce el zip y
-  guarda el texto `[object Blob]`. Es del entorno de pruebas; los navegadores no se ven afectados.
-  CI pasa a Node 24, la versión local.
-- e2e: el binding `"ai"` obligaba a `vite preview` a abrir una sesión remota con
-  `CLOUDFLARE_API_TOKEN`. `playwright.config.ts` fija `CLOUDFLARE_VITE_FORCE_LOCAL=true`, sin secret.
-- Pruebas desactualizadas que el e2e caído ocultaba: `community` y `paper-reading` pulsaban
-  «Escuchar» (V4) en lugar de «Opciones del libro»; «Recorrido 9» medía el contraste a media
-  animación de entrada.
-- `ScreenShelf.test.ts`: sondea en vez de esperar una sola vez; registrada en `docs/flaky-tests.md`.
-- 0.2: `--danger` reasignado en `.kindle-panel`.
+### Etapa 0. Escuchar
 
-No toca migraciones ni secrets. Cada punto es un commit atómico si aplica.
-
-### P1. Distribución e investigación (Luis; unas 7 semanas de calendario)
-
-| # | Tarea | Salida verificable |
+| # | Tarea | Se cierra cuando |
 |---|---|---|
-| 1.1 | **D1:** conversar 15–20 min con las personas reales que acepten (objetivo ≥3). Preguntas: cómo llegaron, qué leían, por qué dejaron de abrir Lecta, cómo se la explicarían a un amigo. Sin nombres ni correos | `docs/investigacion/2026-12-conversaciones.md` con frases textuales y a quién buscar primero; alimenta decisiones #7 y #8 |
-| 1.2 | **D2:** dar de alta `lectal.app` en Google Search Console y enviar `/sitemap.xml`; pegar `/inicio/` en WhatsApp y comprobar título + imagen | Captura/nota de Search Console e índice; preview de WhatsApp verificado |
-| 1.3 | **D3:** elegir el primer canal (decisión #8) y publicar una semana por canal como creador, respetando normas de autopromoción; dos ganchos: `/nivel/` («¿puedo leer este libro en inglés?») y `/inicio/` («leer ya un clásico y consultar palabras difíciles») | `docs/metricas/distribucion.md` con una fila por publicación (fecha, canal, gancho, UTM, visitas, altas, comentarios); logro: 3 canales probados y uno elegido para insistir 4 semanas, o conclusión escrita; referencia ≥200 visitas/mes (desde 12) |
+| 0.1 | 5 conversaciones de 15–20 min. Primero, las personas con cuenta que acepten; el resto, lectores que no conozcan Lecta. Preguntas: qué leen, qué hacen con una palabra desconocida, cómo llegaron, por qué dejaron de abrir Lecta y cómo la explicarían | `docs/investigacion/2026-12-conversaciones.md` tiene frases textuales, sin nombres ni correos |
+| 0.2 | **Probar la promesa central** con esas 5 personas: enseñarles las palabras que Lecta sugiere para un capítulo y contar cuántas ya conocían | Hay un porcentaje por persona en el mismo documento. Meta original: al menos 60 % de las sugeridas no eran conocidas |
+| 0.3 | Elegir **un** público (decisión 2) | Está escrito en `PRODUCT.md`; landing y publicaciones le hablan a él |
 
-Calendario de D3: 3 semanas para probar tres canales y 4 para insistir en el elegido. El punto de
-control previo a P3 se decide al terminar las 3 primeras; la insistencia sigue en paralelo.
+### Etapa 1. Preparar la llegada
 
-Medición lista: los enlaces van a `/inicio/?utm_source=…` o `/nivel/?utm_source=…`; `pnpm landing:stats --days 14` separa por fuente.
+Las tareas 1.1 a 1.5 se cierran antes de publicar en el primer canal.
 
-### P2. Validación de lo ya desplegado (V2–V4; 1 semana)
-
-Ejecutar antes de V5; el resultado decide ajustes de landing/aviso, no reabre el diseño.
-
-| # | Prueba | Criterio de salida |
+| # | Tarea | Se cierra cuando |
 |---|---|---|
-| 2.1 | Test de 5 segundos a 5 personas fuera del proyecto sobre `/inicio/` | ≥4 dicen qué es Lecta y qué harían primero |
-| 2.2 | Sesión observada (5 personas nuevas): llegar a leer el primer párrafo sin ayuda | ≥4 de 5; anotar dónde dudan |
-| 2.3 | Sesión observada: encontrar «Escuchar» y «Repasar» en la estantería; guardar primera palabra y entender el aviso V3; encontrar la palabra guardada al crear cuenta | ≥4 de 5 en cada tarea; ninguna lectura interrumpida por el aviso |
-| 2.4 | Sesión observada: consultar el significado de una palabra sin ayuda, como tarea propia | Se anota cuántas de 5 lo logran; si ≥2 no lo descubren, se activa V9 |
-| 2.5 | Pruebas de dispositivo: sonido en iPhone y en Z Flip5; `share_target` con la PWA instalada en Z Flip5 | Actualizar «Sin comprobar» de `docs/auditoria/superficies-2026-12.md`; si `share_target` falla, abrir incidencia separada |
-| 2.6 | Registrar tropiezos repetidos (sin arreglarlos en caliente) | `docs/investigacion/2026-12-sesiones-observadas.md` con una lista priorizada que alimente V9 o ajustes de P4 |
+| 1.1 | **Restauración.** Averiguar qué respaldos ofrece el plan de CockroachDB y restaurar en una base aparte, nunca sobre `lecta`. Definir qué pasa si se pierden los EPUB de R2 | Existe `docs/restauracion.md` con pasos, duración, pérdida máxima de datos y resultado de la prueba |
+| 1.2 | **Aviso de IA. Implementado en local el 2026-12-22, sin desplegar.** Nada sale hacia la IA sin un «sí»: la pregunta aparece en el primer uso (`src/client/lib/ai-consent.ts`) y el aviso nombra a los proveedores | `LegalNotice.tsx` describe lo que hace la app: estado inicial, qué se envía, a quién y cómo apagarlo; con prueba |
+| 1.3 | **Guías de Comunidad. Implementado en local el 2026-12-22, sin desplegar.** Compartir deja la guía pendiente; Luis la aprueba o retira en el panel de análisis (`src/worker/community-review.ts`). Al desplegar, las guías ya compartidas dejan de verse hasta aprobarlas | Una guía no aprobada no aparece en el listado, y `docs/retiro-de-contenido.md` dice quién retira, cómo y dónde se registra |
+| 1.4 | **Compra real** de Lecta+ hecha por Luis: pagar, ver el plan activo, cancelar y ver cómo caduca | El resultado está en `docs/checklist-pre-lanzamiento.md` (I2) |
+| 1.5 | **Costo.** Anotar el gasto mensual de CockroachDB separando POS de Lecta, y el de IA; fijar un tope y un aviso | Hay cifras y tope en `docs/costos.md`, y el aviso está configurado |
+| 1.6 | **Deploy seguro.** `pnpm run deploy` corre `gate` y se niega a subir si el CI del commit no está en verde. Prever una salida manual para emergencias | Un intento con CI rojo se detiene |
+| 1.7 | **Documentos.** Mover la bitácora de deploys de `AGENTS.md` a `docs/deploys.md`; marcar como históricos `plan.md`, `plan2.md` y `ROADMAP-LECTA.md`; poner al día el checklist de lanzamiento | `AGENTS.md` conserva solo reglas y el último deploy; ningún otro documento se declara plan vigente |
 
-### P3. V5 «Sesión de hoy» (código; 2–3 días + 1 semana de uso)
+### Etapa 2. Traer lectores
 
-**Requisito:** punto de control D3 superado (§1).
+Se aprovecha enero, cuando mucha gente se propone leer más o aprender inglés.
 
-**Decisiones previas de Luis:**
-- **#3:** duración por defecto (recomendada 10 min, ajustable en Tú).
-- **E:** qué pasa con el anillo de meta semanal que ya existe en Biblioteca (`Shelf.tsx`).
-  Recomendado: el de «Hoy» lo sustituye y la meta semanal queda en Tú y Camino. Con los dos habría
-  dos anillos con reglas distintas (un día cuenta desde 1 min) y V6 quedaría contradicha.
-- **F:** qué cierra el anillo si la duración se baja de 10 min. La sesión cerrada de la métrica
-  norte exige ≥ 10 min. Recomendado: el anillo sigue la duración elegida y la métrica norte no
-  cambia; «anillos cerrados» y «sesiones cerradas» se reportan como cifras distintas.
+| # | Tarea | Se cierra cuando |
+|---|---|---|
+| 2.1 | Alta de `lectal.app` en Google Search Console, envío del sitemap y prueba del enlace de `/inicio/` en WhatsApp. Conviene hacerlo antes del 4 de enero | Search Console acepta el sitemap y WhatsApp muestra título e imagen |
+| 2.2 | Tres canales, uno por semana (4, 11 y 18 de enero). Luis publica como creador y respeta las normas de cada comunidad. Enlaces: `/nivel/?utm_source=…` o `/inicio/?utm_source=…` | `docs/metricas/distribucion.md` tiene una fila por publicación: fecha, canal, mensaje, visitas, altas y comentarios |
+| 2.3 | 5 sesiones observadas con personas nuevas, sin ayudarles: explicar qué es Lecta tras 5 segundos en la landing; llegar al primer párrafo; consultar una palabra; guardarla y encontrarla al crear cuenta; encontrar «Escuchar» y «Repasar» | `docs/investigacion/2027-01-sesiones-observadas.md` dice cuántas de 5 lograron cada tarea y dónde dudaron |
+| 2.4 | Probar en iPhone y Z Flip5 que la voz suena, y en el Z Flip5 que se puede compartir hacia la PWA instalada | `docs/auditoria/superficies-2026-12.md` está al día |
+| 2.5 | Cada lunes, `pnpm landing:stats --days 7` y `pnpm retention:stats` | La cifra semanal está en `distribucion.md` |
 
-Alcance:
-- Tarjeta arriba en Biblioteca con una sola acción principal: «Hoy: 10 min · seguir *X*» y, si hay vencidas, «+ repaso de N palabras» (N ≤ 3). Anillo que se cierra con la sesión cerrada de §2 del plan v2, con la duración que fije la decisión F.
-- Reutiliza última posición, `reviewQueue` (`learn.ts`), minutos de `reading-activity` y «Escuchar» de V4. La duración
-  se guarda en `dailyGoalMs` de `reading-goal.ts` (admite 1, 3, 5 y 10 min; 15 habría que
-  añadirlo), no en una clave nueva. Ojo: ese valor también decide qué día cuenta para la meta semanal, hoy
-  1 min por defecto; subirlo a 10 la vuelve más exigente. Gratis: no depende de `GET /api/study-plan`.
-- Repaso: N ≤ 3 convive hoy con «Dosis de hoy: 5 palabras» del menú (`AppNav.tsx`). Unificar la cifra
-  o el texto en esta fase para no anunciar dos dosis.
-- Sin culpa: si ayer no se cerró, no se dice; sin cifras de racha en la tarjeta.
-- **Lazy** (chunk bajo demanda) para respetar `check:size` (último dato ~189,4/205 kB gzip).
-- Sin migración.
+Los tropiezos se anotan y no se corrigen en caliente, salvo los que permite la regla 1.
 
-Paso y comprobación:
-1. Hook/derivación pura de «sesión de hoy» (estado del día, objetivo de minutos, cola de repaso ≤3, siguiente acción) + pruebas unitarias herméticas.
-2. Componente de tarjeta + anillo con tests de UI (estados: sin libro, con libro y vencidas, anillo cerrado).
-3. Integración en Biblioteca + `aria` y foco; e2e de humo de la tarjeta.
-4. Registro de anillos cerrados con los datos de V1, sin evento nuevo si alcanzan. Si F permite menos de 10 min, no alcanzan: se añade un evento a la lista cerrada existente, sin migración.
-5. `pnpm gate` verde y deploy.
+## 4. Punto de control: 25 de enero
 
-Salida: 5 personas la usan 7 días; ≥4 explican qué cierra el anillo sin explicarles; ≥3 lo cierran 3 días o más; preguntas abiertas anotadas.
+Umbrales propuestos; Luis los confirma antes del 4 de enero (decisión 5). Son para decidir el
+siguiente paso, no una prueba estadística. «Vuelve» significa abrir y leer otro día dentro de los 7
+siguientes al alta; quien se registre después del 17 de enero aún no cuenta.
 
-### P4. Simplificación y contenido (V6 tras V5; V7 y V8 cuando haya hueco; V9 condicional)
+| Lo que se vea | Qué se hace |
+|---|---|
+| Algún canal trae visitas (referencia: 200 al mes en total) y al menos 3 personas nuevas vuelven | Insistir 4 semanas en ese canal (hasta el 21 de febrero) y abrir la etapa 3 |
+| Llegan visitas, pero casi nadie crea cuenta o vuelve | Corregir el tropiezo más repetido de las sesiones; no se construye nada nuevo |
+| La mayoría de las palabras sugeridas ya eran conocidas | Mejorar la predicción antes que cualquier otra función |
+| Ningún canal trae visitas | Cambiar mensaje o público y repetir una sola ronda de 3 semanas |
+| La segunda ronda tampoco funciona | Parar el desarrollo y decidir si Lecta sigue como producto o como proyecto personal |
 
-| Fase | Qué | Decisión | Salida |
+## 5. Etapa 3: una mejora, elegida por la evidencia
+
+Se abre **una**. La siguiente espera a que 5 personas hayan usado la anterior durante 7 días.
+
+| Si la evidencia muestra… | Se construye |
+|---|---|
+| Leen una vez y no vuelven | V5, «Sesión de hoy» |
+| Se confunden con tinta, sellos y rangos | V6, una sola recompensa visible |
+| No encuentran sus palabras o se pierden en Camino | V7, navegación |
+| Abandonan porque los libros son largos | V8, lecturas de 10 minutos |
+| 2 o más de 5 no descubren cómo consultar una palabra | V9, pista única al abrir el libro |
+
+Notas de V5 que no hay que perder:
+
+- Una tarjeta en Biblioteca con una acción principal, «Hoy: 10 min · seguir *X*», y hasta 3 palabras
+  de repaso si hay vencidas. Sin culpa y sin cifras de racha.
+- La duración se guarda en `dailyGoalMs` (`reading-goal.ts`; admite 1, 3, 5 y 10 min). Ese valor
+  también decide qué día cuenta para la meta semanal: subirlo la vuelve más exigente.
+- El anillo de «Hoy» sustituye al de meta semanal de Biblioteca; no pueden convivir dos reglas.
+- El anillo sigue la duración elegida. La métrica norte no cambia, y ambas cifras se reportan aparte.
+- «Dosis de hoy: 5 palabras» (`AppNav.tsx`) debe usar la misma cifra que la tarjeta.
+- Carga bajo demanda, sin migración, con pruebas unitarias, de interfaz y e2e de humo.
+- Se cierra si 4 de 5 personas explican qué cierra el anillo y 3 de 5 lo cierran 3 días o más.
+
+## 6. Qué no se hace ahora
+
+- **Google Play y App Store.** Sin cuenta de desarrollador, Play Billing ni prueba cerrada. La app
+  Android se queda como está y no recibe trabajo nuevo; el canal es la web instalable.
+- Funciones nuevas de cobro, hasta que hayan vencido al menos 30 pruebas.
+- Trabajo nuevo en Kindle, gato o voz, salvo los errores que permite la regla 1.
+- Refactor de `Reader.tsx` y limpieza del código apagado de «Series y películas».
+- Anuncios de pago y prensa.
+- Separar el léxico de producción de `lecta_dev` y crear un entorno de staging. Son riesgos conocidos;
+  se revisan en el punto de control. Mientras tanto, ninguna prueba escribe en `lexicon_*`.
+
+## 7. Decisiones de Luis
+
+| # | Decisión | Antes de | Recomendación |
 |---|---|---|---|
-| V6 | Poda de UI en primera capa: anillo + gato; tinta, sellos, rango, cofres y Exlibris a «Más» en Camino (sin borrar datos) | #4 (rec.: solo el gato) | Prueba de UI que fija indicadores por capa; sesión observada sin preguntas sobre marcadores |
-| V7 | Test de 5 s `Herbario` vs `Palabras`; plegar 5 pestañas de Camino a 3 + «Más»; cambiar etiqueta solo si gana | #5 | Resultado escrito; literales de pruebas actualizados si cambia |
-| V8 | ≥15 textos nuevos <10 min por idioma en «Lecturas de 10 min», con auditoría de derechos y `catalog-debrand` | #6 (rec.: inglés primero) | ≥3 de 5 terminan uno de una sentada |
-| V9 | Solo si P2 muestra que ≥2 de 5 no descubren cómo consultar una palabra: pista única al abrir libro | — | 5 personas nuevas: ≥4 consultan sin ayuda |
+| 1 | Horas semanales disponibles | 27 dic | Repartirlas primero entre conversaciones y canales |
+| 2 | Público principal | 3 ene | Hispanohablantes que quieren leer en inglés, si las conversaciones no dicen otra cosa |
+| 3 | IA encendida de inicio o preguntar la primera vez | Resuelta el 22 dic | **Aprobado:** preguntar la primera vez, nombrando al proveedor |
+| 4 | Guías de Comunidad: pausar las nuevas, revisar antes de publicar o limitar a dominio público | Resuelta el 22 dic | **Aprobado:** solo dominio público y revisión de cada una; consultar a un abogado antes de abrir a libros comerciales |
+| 5 | Umbrales del punto de control | 3 ene | Los de §4 |
+| 6 | Primer canal | 3 ene | Una comunidad donde Luis ya participe |
+| 7 | Tope mensual de gasto | 3 ene | Fijarlo después de ver las cifras de 1.5 |
 
-## 3. Qué no se hace ahora
+## 8. Verificación de cambios de código
 
-- Nuevas funciones de monetización (E9–E12 aún no se han mostrado a nadie; revisar cuando ≥30 pruebas hayan vencido).
-- Refactor de `Reader.tsx` (4.416 líneas): deuda aceptada, solo si se toca esa zona.
-- Limpieza del código dormido de pantalla/Series; no se toca.
-- Nuevas migraciones o secrets: cualquier fase que los necesite se detiene y se pide autorización.
+- `pnpm gate` en verde y CI de `main` en verde después del push; el gate local no corre e2e.
+- El e2e de la superficie tocada, cuando exista.
+- Tras un deploy autorizado: comprobación en `lectal.app` y registro de lo que quedó sin probar.
 
-## 4. Decisiones que bloquean trabajo
+## 9. Ya cerrado de la versión anterior
 
-| # | Fase | Decisión |
-|---|---|---|
-| A | P0.1 | ¿Se commitea y despliega el arreglo de POST→303 de `canonical-host`? **Sí (Luis, 2026-12-15); desplegado.** |
-| B | P0.3 | Día de eventos V1: dejar UTC, ya documentado (recomendado), o pasar a CDMX |
-| C | P3 | #3: duración por defecto de «Hoy» (rec. 10 min, ajustable en Tú) |
-| D | P4 y D3 | #4, #5, #6 y #7/#8 del plan v2 (primera capa, etiqueta, idioma de contenido, público y canal) |
-| E | P3 | ¿El anillo de «Hoy» sustituye al de meta semanal de Biblioteca? (rec. sí) |
-| F | P3 | ¿El anillo sigue la duración elegida aunque sea menor de 10 min? (rec. sí, sin cambiar la métrica norte) |
-| G | V2 (ya desplegada) | Confirmar #1 (*Marianela* como libro principal) y #2 (titular «Lee libros de verdad sin soltar el hilo») |
-
-## 5. Verificación de cierre por fase
-
-- `pnpm gate` en verde en cada cambio de código (typecheck + lint 0 warnings + test + build + `check:size`).
-- CI de `main` en verde tras el push: `pnpm gate` local no basta, porque corre con otra versión de Node y sin e2e.
-- E2E de humo (`@smoke`) y, cuando aplique, el e2e específico de la superficie tocada.
-- Evidencia de salida escrita en el documento de la fase (sin nombres ni correos de participantes).
+- CI de `main` en verde (`25626f1`, corrida 49695174273; E2E 50/50).
+- POST a páginas responde 303 (`5f849a3`, versión `242c07ee`).
+- Contraste del aviso de error de «Tu Kindle».
+- Los eventos de métricas siguen contando el día en UTC.
