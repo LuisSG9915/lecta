@@ -16,9 +16,9 @@ export interface TtsConsentDialogProps {
 }
 
 // Diálogo de consentimiento y preparación de «Leer en voz alta»:
-// Explica la voz neural (~24 MB inglés KittenTTS / ~63 MB español Piper VITS,
+// Explica la voz natural (~24 MB inglés KittenTTS / ~63 MB español Piper VITS,
 // descargada una sola vez y guardada offline en CacheStorage) frente a la voz
-// ligera del sistema (0 MB).
+// del dispositivo (0 MB). Los nombres de los motores no salen en pantalla.
 export default function TtsConsentDialog({
   onAccept,
   onDismiss,
@@ -30,12 +30,7 @@ export default function TtsConsentDialog({
   const lang2 = (bookLanguage ?? "en").toLowerCase().slice(0, 2);
   const hasNeuralForLang = lang2 === "es" || lang2 === "en";
   const neuralKind: TtsEngineKind = lang2 === "es" ? "piper" : "kitten";
-  const neuralName = neuralKind === "piper" ? "Piper VITS es_MX" : "KittenTTS Neural";
   const neuralSize = neuralKind === "piper" ? "~63 MB" : "~24 MB";
-  const neuralDescription =
-    neuralKind === "piper"
-      ? "con la voz neuronal claude-high en español mexicano a 22 kHz"
-      : "con 8 voces naturales a 24 kHz para lecturas en inglés";
   const [downloading, setDownloading] = useState(false);
   const [percent, setPercent] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -64,8 +59,8 @@ export default function TtsConsentDialog({
       await kittenTtsEngine.init(undefined, neuralKind);
       onAccept("kitten-neural");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Error al descargar el modelo.";
-      setErrorMsg(msg);
+      console.warn("[Lecta TTS] descarga de la voz falló:", err);
+      setErrorMsg("No se pudo descargar la voz. Revisa tu conexión e inténtalo de nuevo.");
       setDownloading(false);
     }
   };
@@ -95,16 +90,14 @@ export default function TtsConsentDialog({
         <p className="tts-consent-text">
           {hasNeuralForLang ? (
             <>
-              Lecta incluye el motor neural <strong>{neuralName} ({neuralSize})</strong>{" "}
-              {neuralDescription} (se descarga <strong>una sola vez</strong> y funciona sin
-              conexión), además de la voz de tu dispositivo al instante. Lecta jamás envía
-              el texto de tus libros a servidores externos.
+              Descarga una voz más natural: se baja <strong>una sola vez</strong> ({neuralSize}),
+              funciona sin conexión y el texto del libro no sale de tu dispositivo. O empieza
+              ahora mismo con la voz que ya trae.
             </>
           ) : (
             <>
-              Para este idioma Lecta lee al instante usando{" "}
-              <strong>la voz integrada de tu dispositivo (0 MB)</strong>. Lecta jamás envía
-              el texto de tus libros a servidores externos.
+              En este idioma Lecta lee con <strong>la voz de tu dispositivo</strong>, sin
+              descargar nada.
             </>
           )}
         </p>
@@ -124,7 +117,7 @@ export default function TtsConsentDialog({
               />
             </div>
             <p className="tts-progress-text">
-              Descargando Voz Neural HD (Offline)... {downloadProgress}%
+              Descargando la voz… {downloadProgress}%
             </p>
           </div>
         ) : downloading ? (
@@ -142,7 +135,7 @@ export default function TtsConsentDialog({
               />
             </div>
             <p className="tts-progress-text">
-              Descargando modelo neural... {percent}%
+              Descargando la voz… {percent}%
             </p>
           </div>
         ) : null}
@@ -163,17 +156,15 @@ export default function TtsConsentDialog({
                     className="btn btn--primary"
                     onClick={handleDownloadNeural}
                     data-autofocus
-                    aria-label={`Descargar modelo neural ${neuralName}`}
                   >
-                    Descargar {neuralName} ({neuralSize})
+                    Descargar voz natural ({neuralSize})
                   </button>
                   <button
                     type="button"
                     className="btn--quiet"
                     onClick={handleUseBrowser}
-                    aria-label="Usar voz ligera del sistema sin descargar"
                   >
-                    Usar voz ligera del sistema (0 MB)
+                    Usar la voz de mi dispositivo
                   </button>
                 </>
               ) : (
@@ -182,9 +173,8 @@ export default function TtsConsentDialog({
                   className="btn btn--primary"
                   onClick={handleUseBrowser}
                   data-autofocus
-                  aria-label="Usar voz del sistema sin descargar"
                 >
-                  Usar voz del sistema (0 MB)
+                  Usar la voz de mi dispositivo
                 </button>
               )}
               {hasNeuralForLang && isModelDownloaded && onDeleteModel ? (
@@ -192,9 +182,8 @@ export default function TtsConsentDialog({
                   type="button"
                   className="btn--quiet tts-delete-model-btn"
                   onClick={onDeleteModel}
-                  aria-label="Borrar datos de voz offline"
                 >
-                  <Icon name="trash" size={15} /> Borrar datos de voz offline ({neuralSize})
+                  <Icon name="trash" size={15} /> Borrar la voz descargada ({neuralSize})
                 </button>
               ) : null}
               <button
@@ -211,7 +200,7 @@ export default function TtsConsentDialog({
               className="btn--quiet"
               onClick={handleUseBrowser}
             >
-              Continuar con voz del sistema mientras tanto
+              Empezar con la voz de mi dispositivo mientras tanto
             </button>
           )}
         </div>

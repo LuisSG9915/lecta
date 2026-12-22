@@ -66,6 +66,20 @@ describe("ReaderSelectionBar", () => {
     Range.prototype.getClientRects = original;
   });
 
+  it("con la voz activa, «Escuchar aquí» sale una sola vez en el menú de palabra", async () => {
+    await act(async () => {
+      root.render(
+        h(ReaderSelectionBar, {
+          ...defaultProps,
+          onDefine: vi.fn(),
+          onListenFromHere: vi.fn(),
+          selButton: { ...passageButton, word: { word: "perenne", context: "" } as never },
+        }),
+      );
+    });
+    expect(host.querySelectorAll(".selection-listen")).toHaveLength(1);
+  });
+
   describe("Barra de pasajes para frases (>1 palabra)", () => {
     it("renderiza la barra de pasajes con las acciones completas", async () => {
       await act(async () => {

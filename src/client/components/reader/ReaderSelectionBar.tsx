@@ -303,8 +303,7 @@ export const ReaderSelectionBar = memo(function ReaderSelectionBar(props: Reader
             <span>Tinta</span>
           </button>
           {listenBtn}
-          {listenBtn}
-      {copyBtn}
+          {copyBtn}
         </>
       ) : (
       <>

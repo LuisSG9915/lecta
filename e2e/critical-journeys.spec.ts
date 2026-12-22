@@ -553,10 +553,10 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     // 3. Verificar diálogo de consentimiento TTS (TtsConsentDialog)
     const ttsDialog = page.locator("[role='dialog']").filter({ hasText: "voz alta" });
     await expect(ttsDialog).toBeVisible({ timeout: 5_000 });
-    // El fixture está en español: la voz neural es Piper VITS es_MX
+    // El fixture está en español: la voz natural ocupa ~63 MB
     // (KittenTTS solo cubre inglés desde la voz híbrida).
-    await expect(ttsDialog).toContainText("Piper VITS es_MX");
-    await expect(ttsDialog).toContainText("voz ligera del sistema");
+    await expect(ttsDialog).toContainText("Descargar voz natural (~63 MB)");
+    await expect(ttsDialog).toContainText("Usar la voz de mi dispositivo");
 
     // 4. Descartar el diálogo
     await page.keyboard.press("Escape");

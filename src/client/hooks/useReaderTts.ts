@@ -37,7 +37,7 @@ import {
   noteTtsProgrammaticScroll,
   withTtsProgrammaticNav,
 } from '../lib/ttsGuards';
-import { sentenceIndexForAnchor, sentenceIndexForLanding } from '../lib/ttsSentences';
+import { firstVisibleSentence, sentenceIndexForAnchor, sentenceIndexForLanding } from '../lib/ttsSentences';
 import { loadTtsLandingPosition, type TtsLandingPosition } from '../lib/tts-landing';
 import { anchorAtViewTop } from '../lib/reading-location';
 import { pageOfElement, type PageLayout } from '../lib/pagination';
@@ -391,6 +391,23 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
           const at = sentenceIndexForLanding(items, landing);
           if (at >= 0) return at;
         }
+        // El ancla guardada nombra un párrafo: si viene cortado por arriba, la
+        // voz retrocedía a su primera frase, fuera de la vista. Nunca antes de
+        // lo que se ve.
+        let visible = -1;
+        const root = containerRef.current;
+        if (root) {
+          const box =
+            layoutRef?.current === "pages"
+              ? root.closest(".page-viewport")?.getBoundingClientRect()
+              : null;
+          const bar = document.querySelector(".reader-bar")?.getBoundingClientRect().bottom ?? 0;
+          visible = firstVisibleSentence(
+            items,
+            root,
+            box ?? { top: Math.max(0, bar), bottom: window.innerHeight, left: 0, right: window.innerWidth },
+          );
+        }
         const saved = latestPositionRef?.current;
         const anchor =
           saved?.sectionIndex === currentIdx && saved.anchor
@@ -398,7 +415,7 @@ export function useReaderTts(params: UseReaderTtsParams = {}) {
             : containerRef.current
               ? anchorAtViewTop(containerRef.current)
               : null;
-        return sentenceIndexForAnchor(items, anchor);
+        return Math.max(visible, sentenceIndexForAnchor(items, anchor));
       },
     });
 
