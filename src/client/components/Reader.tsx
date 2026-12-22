@@ -213,6 +213,7 @@ import { useReaderBookAward } from "../hooks/useReaderBookAward";
 import { useReaderSessionStart } from "../hooks/useReaderSessionStart";
 import { useReaderCalibrationOffer } from "../hooks/useReaderCalibrationOffer";
 import { useReaderZenFade } from "../hooks/useReaderZenFade";
+import { useSelectionBackLayer } from "../hooks/useSelectionBackLayer";
 import { useReaderDenseStall } from "../hooks/useReaderDenseStall";
 import { useReaderPageMetrics } from "../hooks/useReaderPageMetrics";
 import { useReaderReflow } from "../hooks/useReaderReflow";
@@ -3645,6 +3646,14 @@ export default function Reader({
     },
     [containerRef, sectionPassages, openPassageBar],
   );
+  const takeSelectionLayer = useSelectionBackLayer(selButton !== null || passageBar !== null, () => {
+    reappliedRangeRef.current = null;
+    window.getSelection()?.removeAllRanges();
+    setSelButton(null);
+    setPassageBar(null);
+  });
+  // Lo que se abre desde el menú empuja su propia capa: la del menú sale antes.
+  const leaveSelection = () => takeSelectionLayer()?.release();
   // «Escuchar desde aquí»: la voz salta a la frase donde empieza la selección.
   const listenFromSelection = useCallback(() => {
     const sel = window.getSelection();
@@ -4080,10 +4089,25 @@ export default function Reader({
         selButton={selButton}
         setSelButton={setSelButton}
         savePassageSelection={savePassageSelection}
-        openQuoteCardFromSelection={openQuoteCardFromSelection}
-        askCatAboutSelection={askCatAboutSelection}
-        setDeepModal={setDeepModal}
-        onDefine={openSelection}
+        openQuoteCardFromSelection={() => {
+          leaveSelection();
+          openQuoteCardFromSelection();
+          // Ya copió el texto: marcada detrás de la postal, el siguiente «atrás»
+          // cerraría el libro con la selección a la vista.
+          window.getSelection()?.removeAllRanges();
+        }}
+        askCatAboutSelection={(text) => {
+          leaveSelection();
+          return askCatAboutSelection(text);
+        }}
+        setDeepModal={(open) => {
+          leaveSelection();
+          setDeepModal(open);
+        }}
+        onDefine={(hit) => {
+          leaveSelection();
+          openSelection(hit);
+        }}
         containerRef={containerRef}
         onNotePassage={() => void notePassageFromSelection()}
         onListenFromHere={
@@ -4135,7 +4159,10 @@ export default function Reader({
           );
         }}
         onSaveNote={(passage, note) => updatePassage(passage, { color: passage.color, note: note.trim() || undefined })}
-        onQuoteCard={(passage) => openQuoteCardFromSelection(passage.text)}
+        onQuoteCard={(passage) => {
+          leaveSelection();
+          openQuoteCardFromSelection(passage.text);
+        }}
         onRemove={(passage) => void removeMark(passage.key, "Subrayado quitado.")}
       />
 
