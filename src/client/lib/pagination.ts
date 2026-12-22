@@ -62,6 +62,13 @@ export function pageOfElement(el: HTMLElement, l: PageLayout): number {
   return pageOfColumn(columnOfOffset(offsetLeftInFlow(el), l), l);
 }
 
+/** Página donde empieza un rango; null sin geometría (jsdom, oculto). */
+export function pageForRange(container: HTMLElement, range: Range, l: PageLayout): number | null {
+  const rect = range.getClientRects?.()[0];
+  if (!rect) return null;
+  return pageOfColumn(columnOfOffset(rect.left - container.getBoundingClientRect().left, l), l);
+}
+
 function offsetLeftInFlow(el: HTMLElement): number {
   let x = el.offsetLeft;
   let p = el.offsetParent as HTMLElement | null;

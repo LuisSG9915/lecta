@@ -1,7 +1,8 @@
 // Recuento de páginas y resolución del destino pendiente cuando cambian las
 // métricas de paginación. Extraído de Reader.tsx (B7).
 import { useEffect, useRef } from "react";
-import { totalPages, pageForText, pageForFragment, pageForAnchor, fragmentAnchor } from "../lib/pagination";
+import { totalPages, pageForText, pageForRange, pageForFragment, pageForAnchor, fragmentAnchor } from "../lib/pagination";
+import { markSearchHit } from "../lib/passage-marks";
 import type { PageLayout } from "../lib/pagination";
 import type { SavedBookPosition } from "../lib/idb";
 import type { PageAnchorOffset } from "./useReaderAnchoring";
@@ -12,6 +13,7 @@ type Ref<T> = { current: T };
 
 type PendingPage = {
   snippet?: string;
+  match?: string;
   fragment?: string;
   anchor?: string;
   anchorOffset?: number;
@@ -89,7 +91,14 @@ export function useReaderPageMetrics(deps: Deps): void {
       if (pending) {
         intent = true;
         const flash = pending.flash ?? true;
-        if (pending.snippet) next = pageForText(container, pending.snippet, metrics, "snippet", flash) ?? 0;
+        if (pending.snippet) {
+          // La página de la coincidencia, no la del inicio de su párrafo.
+          const hit = pending.match ? markSearchHit(container, pending.snippet, pending.match) : null;
+          next =
+            (hit && pageForRange(container, hit, metrics)) ??
+            pageForText(container, pending.snippet, metrics, "snippet", flash) ??
+            0;
+        }
         else if (pending.fragment) {
           const found = pageForFragment(container, pending.fragment, metrics, { flash });
           if (found != null) restoredAnchor = fragmentAnchor(container, pending.fragment);

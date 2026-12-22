@@ -171,7 +171,9 @@ export function scrollToSnippet(container: HTMLElement, snippet: string): boolea
   const target = normalizeBlockText(snippet);
   if (!target) return false;
   const blocks = [...container.querySelectorAll(BLOCK_SELECTOR)];
-  for (let len = Math.min(80, target.length); len >= 24; len -= 16) {
+  // El texto entero se prueba siempre, por corto que sea: el final de un
+  // párrafo da fragmentos de pocas letras.
+  for (let len = Math.min(80, target.length); len >= Math.min(24, target.length); len -= 16) {
     const piece = target.slice(0, len);
     for (const el of blocks) {
       const text = normalizeBlockText(el.textContent ?? "");

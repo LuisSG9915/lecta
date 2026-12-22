@@ -6,6 +6,7 @@ import { useRef } from "react";
 
 type PendingPage = {
   snippet?: string;
+  match?: string;
   fragment?: string;
   anchor?: string;
   // Fracción del bloque ancla ya leída (0–1), como en scroll.

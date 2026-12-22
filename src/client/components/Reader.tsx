@@ -2760,7 +2760,7 @@ export default function Reader({
   // de partida para «Volver a donde estaba».
   const jumpTo = useCallback((
     index: number,
-    locate?: { anchor?: string; snippet?: string; fragment?: string },
+    locate?: { anchor?: string; snippet?: string; match?: string; fragment?: string },
     intent: NavIntent = "lookup",
   ) => {
     const pos = latestPositionRef.current;
@@ -2779,7 +2779,7 @@ export default function Reader({
     navigate(intent, {
       index,
       fragment: locate?.fragment,
-      restore: { anchor: locate?.anchor, snippet: locate?.snippet },
+      restore: { anchor: locate?.anchor, snippet: locate?.snippet, match: locate?.match },
     });
   }, [setReturnPoint, closeSheet, trackMove, navigate, latestPositionRef]);
 

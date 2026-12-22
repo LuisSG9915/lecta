@@ -93,7 +93,8 @@ const foldNeedle = (text: string) => {
 // palabra o el EPUB variantes de espaciado).
 export function findPassageRange(
   container: HTMLElement,
-  passage: Pick<SavedAnnotation, "text">,
+  /** `head`: el rango cubre solo ese comienzo del texto. */
+  passage: Pick<SavedAnnotation, "text"> & { head?: string },
   /** Plegado ya hecho del mismo contenedor (el DOM de texto no debe haber cambiado). */
   precomputed?: FoldedContainer,
 ): Range | null {
@@ -116,12 +117,48 @@ export function findPassageRange(
       end = tailAt + tail.length;
     }
   }
+  if (at !== -1 && passage.head) end = at + foldNeedle(passage.head).length;
   if (at === -1 || end <= at) return null;
 
   if (at >= map.offsets.length || end - 1 >= map.offsets.length) return null;
   const range = document.createRange();
   range.setStart(map.nodes[map.nodeIdx[at]], map.offsets[at]);
   range.setEnd(map.nodes[map.nodeIdx[end - 1]], map.offsets[end - 1] + 1);
+  return range;
+}
+
+const SEARCH_HIGHLIGHT_NAME = "lecta-search-hit";
+const SEARCH_HIT_MS = 6_000;
+type SearchTarget = { container: HTMLElement; snippet: string; match: string };
+let searchTarget: SearchTarget | null = null;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+const paintSearchHit = (): Range | null => {
+  if (!searchTarget) return null;
+  const { container, snippet, match } = searchTarget;
+  const range = findPassageRange(container, { text: snippet, head: match });
+  if (range && typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined")
+    CSS.highlights.set(SEARCH_HIGHLIGHT_NAME, new Highlight(range));
+  return range;
+};
+
+export function clearSearchHit(): void {
+  clearTimeout(searchTimer);
+  searchTarget = null;
+  if (typeof CSS !== "undefined") CSS.highlights?.delete(SEARCH_HIGHLIGHT_NAME);
+}
+
+/**
+ * Marca unos segundos la coincidencia de una búsqueda. `snippet` es el texto
+ * que empieza en ella (distingue la segunda aparición de la primera). Devuelve
+ * su rango para llevarla a la vista, o null si no está.
+ */
+export function markSearchHit(container: HTMLElement, snippet: string, match: string): Range | null {
+  clearSearchHit();
+  searchTarget = { container, snippet, match };
+  const range = paintSearchHit();
+  if (!range) searchTarget = null;
+  else searchTimer = setTimeout(clearSearchHit, SEARCH_HIT_MS);
   return range;
 }
 
@@ -149,6 +186,8 @@ export function applyPassageMarks(
   container
     .querySelectorAll("[data-passage-note]")
     .forEach((node) => node.removeAttribute("data-passage-note"));
+  // Las marcas de palabras que se pintan después del salto parten los nodos.
+  if (searchTarget?.container === container) paintSearchHit();
   if (!passages.length) return;
   // Poner atributos no cambia los nodos de texto: un solo plegado sirve
   // para las notas y para el resaltado.

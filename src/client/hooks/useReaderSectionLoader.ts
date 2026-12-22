@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { ChapterCatalog } from "../lib/chapters";
 import { targetAt } from "../lib/chapters";
 import { bindDialogueDashes } from "../lib/dialogue-dash";
+import { markSearchHit } from "../lib/passage-marks";
 import type { EpubBook } from "../lib/epub";
 import {
   getBookLanguage,
@@ -334,7 +335,16 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
             anchorKeeperRef.current = null;
             let anchoredByText: { anchor: string; offset: number } | null = null;
             let anchored: boolean;
-            if (restore.snippet) anchored = scrollToSnippet(container, restore.snippet);
+            if (restore.snippet) {
+              anchored = scrollToSnippet(container, restore.snippet);
+              // Centrar el párrafo no basta: si es más alto que la ventana, la
+              // coincidencia queda fuera.
+              const hit = restore.match
+                ? markSearchHit(container, restore.snippet, restore.match)
+                : null;
+              const rect = hit?.getClientRects?.()[0];
+              if (rect) window.scrollBy(0, rect.top - window.innerHeight * 0.35);
+            }
             else if (restore.fragment)
               anchored = scrollToFragment(container, restore.fragment);
             else if (restore.anchor) {
