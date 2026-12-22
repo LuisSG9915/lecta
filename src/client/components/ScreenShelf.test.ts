@@ -335,8 +335,13 @@ describe("ScreenShelf", () => {
     // Sin píldoras de idioma: el audio quedó fijo.
     expect(sheet()?.querySelector('[aria-label="Idioma del audio"]')).toBeNull();
     // La temporada del siguiente episodio (s01e01 → T1 E2) viene elegida.
-    const season1 = pill("Temporada", "1")!;
-    expect(season1.getAttribute("aria-pressed")).toBe("true");
+    // El hash sale de crypto.subtle, en otro hilo: con el runner cargado un
+    // solo flushDeep() no lo alcanza (docs/flaky-tests.md).
+    await vi.waitFor(async () => {
+      await flushDeep();
+      expect(pill("Temporada", "1")!.getAttribute("aria-pressed")).toBe("true");
+      expect(sheet()!.querySelector('.screen-ep[aria-label="Episodio 2"][aria-pressed="true"]')).toBeTruthy();
+    });
     expect(loadPreparedChapters).toHaveBeenCalledWith(hash);
 
     // Episodio 1 marcado como preparado (✓ + etiqueta accesible) y el
