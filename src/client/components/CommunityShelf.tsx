@@ -53,6 +53,7 @@ import {
   coverageAffinity,
   type RatedCoverage,
 } from "../lib/coverage-display";
+import { formDict } from "../lib/form-dict";
 
 // Misma forma que el manifiesto del catálogo: forma → fichas del léxico.
 type GuideEntries = Record<string, LexiconEntry[]>;
@@ -62,7 +63,7 @@ const lookupGuideForms = async (
   scope?: DbScope,
 ): Promise<GuideEntries> => {
   const result = await batchLookup(forms, language, scope);
-  return result.ok ? result.entries : {};
+  return result.ok ? result.entries : formDict<LexiconEntry[]>();
 };
 
 type Props = {

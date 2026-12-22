@@ -167,6 +167,10 @@ describe("downloadCatalogEpub", () => {
 });
 
 describe("manifiesto → vista de predictSection", () => {
+  it("entriesByFormOf no inventa fichas para «constructor»", () => {
+    expect(entriesByFormOf(MANIFEST)["constructor"]).toBeUndefined();
+  });
+
   it("entriesByFormOf reconstruye las fichas con campos slim", () => {
     const byForm = entriesByFormOf(MANIFEST);
     expect(byForm.casa[0].lemma).toBe("casa");

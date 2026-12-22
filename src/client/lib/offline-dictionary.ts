@@ -15,6 +15,7 @@ import { sanitizeSectionDocument } from "./sanitize";
 import { isStopword } from "../../shared/stopwords";
 import { isWordToken, menteBaseForms } from "../../shared/word-form";
 import { cliticBaseForms } from "./knowledge";
+import { formDict } from "./form-dict";
 import type { BookVocabManifest } from "./catalog";
 
 export interface PrecacheProgress {
@@ -376,7 +377,7 @@ export async function prefetchUpcomingChaptersLexicon(
     language,
     missingFromLocalCore,
     options?.scope,
-  ).catch(() => ({}));
+  ).catch(() => formDict<LexiconEntry[]>());
   const wordsToFetch = missingFromLocalCore.filter((f) => !alreadyCached[f]);
 
   let newlyCached = 0;

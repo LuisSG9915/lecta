@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { createChapterAnalyzer } from "./chapter-analysis";
+import {
+  createChapterAnalyzer,
+  deserializeChapterAnalysis,
+  serializeChapterAnalysis,
+} from "./chapter-analysis";
+import { predictSection } from "./knowledge";
 import type { ChapterCatalog, ChapterTarget } from "./chapters";
 import type { EpubBook } from "./epub";
 
@@ -59,6 +64,27 @@ const analyzer = (
     lookup: deps.lookup ?? (async () => ({ ok: true, entries: {} })),
     isCurrent: deps.isCurrent,
   });
+
+// «constructor» es una palabra del libro y también una propiedad de Object:
+// sin ficha, `entries["constructor"]` daba una función, la predicción lanzaba
+// y el capítulo no abría.
+describe("palabras que son propiedades de Object", () => {
+  const predict = (analysis: { forms: string[]; entries: Record<string, never[]> }) =>
+    predictSection(analysis.forms, analysis.entries, new Set(), new Map(), 3);
+
+  it("un capítulo con «constructor» sin ficha se predice, también desde lo guardado", async () => {
+    const cat = catalog([["cap.xhtml", 0, 1]]);
+    const a = analyzer(fakeBook(["Brandon el constructor"]), cat, {
+      extractWords: async () => ["constructor"],
+    });
+    const result = await a.analyze(cat.ranges[0]);
+    if (result.state !== "ready") throw new Error(result.state);
+    expect(predict(result as never).missing).toEqual(["constructor"]);
+
+    const restored = deserializeChapterAnalysis(serializeChapterAnalysis(result)!);
+    expect(predict(restored as never).missing).toEqual(["constructor"]);
+  });
+});
 
 describe("createChapterAnalyzer", () => {
   it("analiza solo el texto del rango, no de las secciones vecinas", async () => {

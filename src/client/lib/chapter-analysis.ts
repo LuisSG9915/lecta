@@ -19,6 +19,7 @@ import { isWordToken, menteBaseForms } from "../../shared/word-form";
 import { cliticBaseForms, type KnowledgeMap } from "./knowledge";
 import { capitalOnlyForms } from "./section-words";
 import { sanitizeSectionDocument } from "./sanitize";
+import { formDict } from "./form-dict";
 import { batchLookup, type BatchLookupResult, type LexiconEntry } from "./lexicon";
 
 export type ChapterAnalysis =
@@ -70,7 +71,7 @@ export function deserializeChapterAnalysis(raw: string): ChapterAnalysis | null 
     return {
       state: "ready",
       forms: data.forms,
-      entries: data.entries ?? {},
+      entries: formDict(data.entries),
       capitalOnly: new Set(data.capitalOnly ?? []),
       text: data.text ?? "",
       coveragePct: 100,
@@ -188,7 +189,7 @@ export function createChapterAnalyzer(
       return {
         state: "ready",
         forms,
-        entries: result.entries,
+        entries: formDict<LexiconEntry[]>(result.entries),
         capitalOnly: capitalOnlyForms(words),
         text,
         coveragePct: 100,

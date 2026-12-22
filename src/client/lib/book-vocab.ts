@@ -7,12 +7,13 @@ import {
   type DbScope,
 } from "./idb";
 import { cliticBaseForms, dedupeKey, isWordToken, menteBaseForms } from "../../shared/word-form";
-import { LEXICON_CATALOG_REV, type BookVocabManifest } from "./catalog";
+import { LEXICON_CATALOG_REV, reviveVocabManifest, type BookVocabManifest } from "./catalog";
 import { accountFetch } from "./account-fetch";
 import { BATCH_LOOKUP_LIMIT, type BatchLookupResult, type LexiconEntry } from "./lexicon";
 import { extractUniqueWords } from "./segmenter";
 import { sanitizeSectionDocument } from "./sanitize";
 import { normalizeBlockText } from "./reading-location";
+import { formDict } from "./form-dict";
 import { isStopword } from "../../shared/stopwords";
 
 // Análisis de vocabulario de un libro propio: produce el mismo
@@ -34,13 +35,14 @@ export const bookVocabKey = (hash: string) => `bookVocab:v1:${hash}`;
 // índices — el formato slim del manifiesto del catálogo.
 export function buildBookVocabManifest(
   forms: string[],
-  entriesByForm: Record<string, LexiconEntry[]>,
+  lookupEntries: Record<string, LexiconEntry[]>,
   wordCount: number,
   occurrences?: Record<string, number>,
 ): BookVocabManifest {
   const entries: BookVocabManifest["entries"] = [];
   const indexOf = new Map<string, number>();
-  const byForm: Record<string, number[]> = {};
+  const entriesByForm = formDict(lookupEntries);
+  const byForm = formDict<number[]>();
   const missing: string[] = [];
 
   const idxOf = (entry: LexiconEntry) => {
@@ -109,7 +111,7 @@ export async function loadBookVocab(
     const lang = parsed.language ?? language ?? "es";
     const expected = LEXICON_CATALOG_REV[lang] ?? 0;
     if ((parsed.catalogRev ?? 0) !== expected) return null;
-    return parsed;
+    return reviveVocabManifest(parsed);
   } catch {
     return null;
   }
@@ -140,7 +142,7 @@ export async function slimBatchLookup(
   if (!unique.length) return { ok: true, entries: {} };
   if (typeof navigator !== "undefined" && !navigator.onLine)
     return { ok: false, error: "Sin conexión con el catálogo.", entries: {} };
-  const entries: Record<string, LexiconEntry[]> = {};
+  const entries = formDict<LexiconEntry[]>();
   for (let i = 0; i < unique.length; i += BATCH_LOOKUP_LIMIT) {
     const chunk = unique.slice(i, i + BATCH_LOOKUP_LIMIT);
     try {
@@ -247,7 +249,7 @@ export async function analyzeStoredBook(
   if (!result.ok) return null;
 
   const formSet = new Set(forms);
-  const occurrences: Record<string, number> = {};
+  const occurrences = formDict<number>();
   for (const word of words) {
     const form = word.toLowerCase();
     if (formSet.has(form)) occurrences[form] = (occurrences[form] ?? 0) + 1;

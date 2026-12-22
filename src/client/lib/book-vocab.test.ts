@@ -246,6 +246,45 @@ describe("analyzeStoredBook", () => {
   });
 });
 
+describe("palabras que son propiedades de Object", () => {
+  beforeEach(() => {
+    store.clear();
+    booksMock.books.set("h1", {
+      hash: "h1",
+      name: "libro.epub",
+      addedAt: 1,
+      data: new Blob(["epub"]),
+    } as StoredBook);
+  });
+  const analyze = (entries: Record<string, LexiconEntry[]>) =>
+    analyzeStoredBook("h1", undefined, {
+      open: fakeOpen(["constructor constructor"]),
+      extractWords: async () => ["constructor", "constructor"],
+      lookup: async () => ({ ok: true as const, entries }),
+    });
+
+  it("«constructor» sin ficha va a missing y se cuenta bien", async () => {
+    const manifest = await analyze({});
+    expect(manifest?.missing).toEqual(["constructor"]);
+    expect(manifest?.occurrences?.constructor).toBe(2);
+    // Releído de la base sigue sin inventar índices.
+    expect((await loadBookVocab("h1"))?.byForm["constructor"]).toBeUndefined();
+  });
+
+  it("descarta el conteo corrupto que guardaban las versiones anteriores", async () => {
+    await analyze({});
+    const saved = JSON.parse(store.get(bookVocabKey("h1"))!);
+    saved.occurrences = { constructor: "function Object() { [native code] }1", casa: 3 };
+    store.set(bookVocabKey("h1"), JSON.stringify(saved));
+    expect((await loadBookVocab("h1"))?.occurrences).toEqual({ casa: 3 });
+  });
+
+  it("«constructor» con ficha conserva sus índices", async () => {
+    const manifest = await analyze({ constructor: [entry("constructor", 3.46)] });
+    expect(manifest?.byForm.constructor).toEqual([0]);
+  });
+});
+
 describe("loadBookVocab", () => {
   beforeEach(() => store.clear());
 
