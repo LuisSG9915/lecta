@@ -63,6 +63,16 @@ type TextPiece = { node: Text; path: NodePath; start: number; end: number };
 const BLOCK_SELECTOR =
   "p, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, figcaption, pre, div, section, article";
 
+// Un salto de línea dentro del párrafo es del archivo, no del texto: los EPUB
+// de Gutenberg cortan a ~70 columnas y el segmentador cierra oración en «\n»,
+// así que la voz paraba en cada renglón. Se cambia por un espacio, carácter a
+// carácter para no mover offsets. El que sigue a un <br> (versos) sí separa.
+const joinLines = (node: Text, value: string): string => {
+  if (!/[\r\n]/.test(value) || node.parentElement?.closest("pre")) return value;
+  const keep = node.previousSibling?.nodeName === "BR" ? (/^[\r\n]+/.exec(value)?.[0].length ?? 0) : 0;
+  return value.slice(0, keep) + value.slice(keep).replace(/[\r\n]/g, " ");
+};
+
 // Nodos de texto en orden de documento con su tramo absoluto dentro
 // del texto concatenado de la sección (incluye los «\n» insertados
 // entre bloques — los tramos de `pieces` solo cubren texto real).
@@ -96,13 +106,37 @@ export function collectTextPieces(root: HTMLElement): {
         start: at,
         end: at + value.length,
       });
-      parts.push(value);
+      parts.push(joinLines(node, value));
       at += value.length;
       lastBlock = block;
     }
     cursor = walker.nextNode();
   }
   return { pieces, text: parts.join("") };
+}
+
+// La voz descargada tiene un límite de tiempo por oración (kittenTtsEngine):
+// una de 500 letras lo agotaba y se caía a la voz del dispositivo.
+const MAX_SPOKEN_LENGTH = 240;
+
+/** Parte una oración larga tras su última pausa que quepa o, sin pausas, entre palabras. */
+function spokenParts(segment: string, index: number): { segment: string; index: number }[] {
+  const out: { segment: string; index: number }[] = [];
+  let rest = segment;
+  let at = index;
+  while (rest.trim().length > MAX_SPOKEN_LENGTH) {
+    const head = rest.slice(0, MAX_SPOKEN_LENGTH);
+    const cut =
+      /^[\s\S]{60,}[;:]\s+/.exec(head)?.[0].length ??
+      /^[\s\S]{60,}[,)—]\s+/.exec(head)?.[0].length ??
+      /^[\s\S]+\s/.exec(head)?.[0].length ??
+      MAX_SPOKEN_LENGTH;
+    out.push({ segment: rest.slice(0, cut), index: at });
+    rest = rest.slice(cut);
+    at += cut;
+  }
+  out.push({ segment: rest, index: at });
+  return out;
 }
 
 // ¿La oración trae algo que decir? Separadores sueltos («—», «…»)
@@ -197,7 +231,8 @@ export function buildSentenceMap(
   const segmenter = new Intl.Segmenter(language, { granularity: "sentence" });
   const items: SentenceLayoutItem[] = [];
   let sentenceIndex = 0;
-  for (const part of segmenter.segment(text)) {
+  const parts = [...segmenter.segment(text)].flatMap((s) => spokenParts(s.segment, s.index));
+  for (const part of parts) {
     const trimmed = part.segment.trim();
     if (!trimmed || !hasSpeakable(trimmed)) continue;
     const firstPiece = pieces.find(
