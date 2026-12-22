@@ -1,3 +1,4 @@
+import { cardDueTomorrow } from "../../shared/first-review";
 import { openDB, type IDBPDatabase } from "idb";
 import type { Card } from "./fsrs";
 import type { PreparationRecord } from "./preparation";
@@ -1678,6 +1679,14 @@ export async function saveWord(
   });
 }
 
+// Guardar viendo el significado es la primera exposición, venga de la ficha,
+// el glosario, el papel o la voz: la palabra vence mañana en vez de quedarse
+// fuera del repaso. Sin significado sigue pendiente de «Aprender».
+function withFirstReview<W extends Omit<SavedWord, "key" | "savedAt">>(word: W, now: number): W {
+  if (!word.meaning?.trim() || word.presentedAt || word.card) return word;
+  return { ...word, presentedAt: now, card: cardDueTomorrow(now) };
+}
+
 // Guardar una palabra y su evidencia «aún no la sé» son un solo acto:
 // van en una transacción para que nunca quede la palabra sin la señal
 // (o al revés). La palabra se fusiona con lo que ya haya (regla de
@@ -1703,7 +1712,7 @@ export async function saveWordWithKnowledge(input: {
       knowledgeKey(input.knowledge.language, input.knowledge.lemma),
     );
     const next = mergeKnowledgeWrite(existingKnowledge, input.knowledge, now);
-    const merged = mergePreparationWord(existing, input.word, now);
+    const merged = mergePreparationWord(existing, withFirstReview(input.word, now), now);
     if (merged) await wordsStore.put(merged);
     if (next) await knowledgeStore.put(next);
     await tx.done;
@@ -1727,7 +1736,7 @@ export async function fillSavedWordMeaning(
   expectedStamp: number | undefined,
   patch: Pick<
     SavedWord,
-    "meaning" | "lemma" | "pos" | "senseEntryId" | "senseOrder"
+    "meaning" | "lemma" | "pos" | "senseEntryId" | "senseOrder" | "presentedAt" | "card"
   >,
   scope?: DbScope,
 ): Promise<SavedWord | null> {
@@ -1747,6 +1756,10 @@ export async function fillSavedWordMeaning(
       pos: word.pos ?? patch.pos,
       senseEntryId: word.senseEntryId ?? patch.senseEntryId,
       senseOrder: word.senseOrder ?? patch.senseOrder,
+      // Solo si quien llama mostró el significado y la palabra no se había visto.
+      ...(patch.card && isUnseenWord(word)
+        ? { presentedAt: patch.presentedAt, card: patch.card }
+        : {}),
       updatedAt: Date.now(),
     };
     await store.put(updated);
@@ -2179,6 +2192,9 @@ export async function recordPassiveExposure(
 
 export const mergePreparationKnowledge = mergeKnowledgeWrite;
 
+const isUnseenWord = (word: SavedWord) =>
+  !word.presentedAt && (word.card?.reps ?? 0) === 0;
+
 // Fila de `savedWords` a escribir por una respuesta «desconocida»
 // nueva. `null` = nada que escribir. Una palabra activa se conserva
 // intacta (tarjeta, acepción, contexto y fechas son del lector). Una
@@ -2205,7 +2221,8 @@ export function mergePreparationWord(
       bookTitle: existing.bookTitle ?? word.bookTitle,
       senseEntryId: existing.senseEntryId ?? word.senseEntryId,
       senseOrder: existing.senseOrder ?? word.senseOrder,
-      card: existing.card ?? word.card,
+      presentedAt: existing.presentedAt ?? word.presentedAt,
+      card: isUnseenWord(existing) ? (word.card ?? existing.card) : (existing.card ?? word.card),
     };
   }
   return {

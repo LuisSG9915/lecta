@@ -1,4 +1,5 @@
 import { createEmptyCard, fsrs, generatorParameters, type Card, type Grade } from "ts-fsrs";
+import { FSRS_STEPS } from "../../shared/first-review";
 import { requestRetentionFor } from "./fsrs-light";
 
 export {
@@ -30,8 +31,8 @@ function schedulerFor(requestRetention: number): ReturnType<typeof fsrs> {
         // Un solo paso corto de aprendizaje (1 min) para «Otra vez»/«Difícil»:
         // un acierto limpio («Bien») gradúa la tarjeta a días desde el primer
         // repaso en vez de atraparla en pasos de 6–10 minutos.
-        learning_steps: ["1m"],
-        relearning_steps: ["10m"],
+        learning_steps: [...FSRS_STEPS.learning_steps],
+        relearning_steps: [...FSRS_STEPS.relearning_steps],
       }),
     );
     schedulers.set(clamped, instance);

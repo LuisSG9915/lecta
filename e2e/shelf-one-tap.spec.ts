@@ -156,3 +156,38 @@ test("«Repasar» abre la sesión con la primera tarjeta", async ({ page }) => {
   await expect(page.locator(".nb-practice")).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: test.info().outputPath("repasar.png") });
 });
+
+test("sin vencidas, «Aprender» abre la ficha de las palabras pendientes", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await importBook(page);
+  await page.goto("/");
+  await expect(page.locator(".shelf-main")).toBeVisible();
+  await page.evaluate(
+    (name) =>
+      new Promise<void>((resolve) => {
+        const req = indexedDB.open(name);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("savedWords", "readwrite");
+          for (let i = 1; i <= 7; i++) {
+            tx.objectStore("savedWords").put({
+              key: `es:palabra${i}`, language: "es", form: `palabra${i}`, lemma: `palabra${i}`,
+              meaning: `significado ${i}`, savedAt: Date.now(), updatedAt: Date.now(),
+            });
+          }
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+        };
+      }),
+    TEST_DB_NAME,
+  );
+  await page.goto("/");
+  const learn = page.getByRole("button", { name: "Herbario · Aprender 5 palabras" });
+  await learn.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("aprender-estanteria.png") });
+  await learn.click();
+  await expect(page.getByRole("button", { name: "Mostrar significado" })).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: test.info().outputPath("aprender.png") });
+  await expect(page.getByText("No hay palabras por repasar ahora.")).toHaveCount(0);
+});

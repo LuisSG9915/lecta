@@ -541,7 +541,7 @@ export default function Journey({
   const todayReadPct = Math.min(1, todayMs / effectiveDailyGoalMs);
 
   const reviewsToday = useMemo(
-    () => reviews.filter((r) => dayKeyOf(r.createdAt, timeZone) === todayKey).length,
+    () => reviews.filter((r) => r.kind !== "reencounter" && dayKeyOf(r.createdAt, timeZone) === todayKey).length,
     [reviews, timeZone, todayKey],
   );
   const todayVocabPct = useMemo(() => {

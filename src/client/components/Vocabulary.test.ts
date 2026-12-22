@@ -1129,6 +1129,14 @@ describe("Sesión de repaso: solo lo que ya se presentó", () => {
       card: { reps: 2, stability: 5, due: past() } as never,
     });
 
+  it("sin vencidas, la petición de la estantería abre «Aprender»", async () => {
+    listWordsMock.mockResolvedValue([word({ form: "brisa", meaning: "viento suave" })]);
+    const handled = vi.fn();
+    await renderRequested(handled);
+    expect(handled).toHaveBeenCalledWith(true);
+    expect(host.textContent).toContain("Aprender1 de 1");
+  });
+
   it("la petición de la estantería espera la evidencia, quita el filtro y arranca una vez", async () => {
     listWordsMock.mockResolvedValue([due("brisa"), due("cedro")]);
     let resolveKnowledge!: (rows: never[]) => void;

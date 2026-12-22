@@ -551,7 +551,13 @@ export function Vocabulary({
       return;
     }
     setTab("words");
-    onReviewRequestHandled?.(startAdaptiveFlow());
+    if (startAdaptiveFlow()) {
+      onReviewRequestHandled?.(true);
+      return;
+    }
+    // Sin vencidas, la estantería ofrece las que faltan por aprender.
+    if (learnable.length > 0) startLearn();
+    onReviewRequestHandled?.(learnable.length > 0);
   });
   useEffect(() => {
     if (!reviewRequested || !notebookReady) return;

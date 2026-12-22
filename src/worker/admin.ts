@@ -183,9 +183,9 @@ FROM (
   UNION ALL
   SELECT 'review', user_id,
          (to_timestamp(created_at::float8/1000) AT TIME ZONE $3)::date, NULL, NULL,
-         count(*)::numeric,
-         count(*) FILTER (WHERE kind <> 'declared')::numeric,
-         count(*) FILTER (WHERE kind <> 'declared'
+         count(*) FILTER (WHERE kind <> 'reencounter')::numeric,
+         count(*) FILTER (WHERE kind NOT IN ('declared','reencounter'))::numeric,
+         count(*) FILTER (WHERE kind NOT IN ('declared','reencounter')
                           AND rating IN ('hard','good','easy','correct'))::numeric
     FROM lecta_user_reviews
    WHERE created_at >= $1::float8 AND created_at <= $2::float8
@@ -299,9 +299,9 @@ FROM (
   SELECT 'word_lang', user_id, language, NULL, count(*)::numeric, 0::numeric, 0::numeric
     FROM lecta_user_words WHERE deleted = false GROUP BY user_id, language
   UNION ALL
-  SELECT 'reviews', user_id, NULL, NULL, count(*)::numeric,
-         count(*) FILTER (WHERE kind <> 'declared')::numeric,
-         count(*) FILTER (WHERE kind <> 'declared'
+  SELECT 'reviews', user_id, NULL, NULL, count(*) FILTER (WHERE kind <> 'reencounter')::numeric,
+         count(*) FILTER (WHERE kind NOT IN ('declared','reencounter'))::numeric,
+         count(*) FILTER (WHERE kind NOT IN ('declared','reencounter')
                           AND rating IN ('hard','good','easy','correct'))::numeric
     FROM lecta_user_reviews GROUP BY user_id
   UNION ALL
@@ -368,7 +368,7 @@ FROM (
         (to_timestamp((payload->>'at')::bigint::float8/1000) AT TIME ZONE $3)::date::text
   UNION ALL
   SELECT 'rating', NULL, rating, NULL, count(*)::numeric, 0::numeric, 0::numeric
-    FROM lecta_user_reviews WHERE created_at >= $1::float8 GROUP BY rating
+    FROM lecta_user_reviews WHERE created_at >= $1::float8 AND kind <> 'reencounter' GROUP BY rating
   UNION ALL
   SELECT 'kind', NULL, kind, NULL, count(*)::numeric, 0::numeric, 0::numeric
     FROM lecta_user_reviews WHERE created_at >= $1::float8 GROUP BY kind

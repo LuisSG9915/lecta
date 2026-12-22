@@ -1192,4 +1192,39 @@ describe("Shelf - Continuar escuchando", () => {
     expect(cta?.textContent).toContain("Herbario · Repasar 5 palabras (~2 min)");
     expect(cta?.textContent).not.toContain("38");
   });
+
+  it("sin vencidas ofrece las palabras por aprender", async () => {
+    const { loadShelfBootstrap } = await import("../lib/idb");
+    vi.mocked(loadShelfBootstrap).mockResolvedValueOnce({
+      positions: [
+        { bookHash: "h-learn-1", sectionIndex: 1, scrollTop: 0, ratio: 0.3, progress: 0.3, updatedAt: Date.now() },
+      ],
+      savedWords: [],
+      latestHash: "h-learn-1",
+      readingDays: [],
+      intervals: [],
+      rawGoal: undefined,
+    });
+    const onOpenPractice = vi.fn();
+    await act(async () => {
+      root.render(
+        h(Shelf, {
+          library: [
+            { hash: "h-learn-1", name: "libro.epub", title: "El libro de arena", author: "Borges", addedAt: Date.now() - 1000, sectionCount: 10, language: "es" },
+          ],
+          vocabCount: 26,
+          dueReviewsCount: 0,
+          learnPendingCount: 26,
+          onSelect: vi.fn(),
+          onRemove: vi.fn(),
+          onOpenPractice,
+        }),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+    const cta = host.querySelector<HTMLButtonElement>(".btn--quick-practice");
+    expect(cta?.textContent).toContain("Herbario · Aprender 5 palabras");
+    act(() => cta!.click());
+    expect(onOpenPractice).toHaveBeenCalledOnce();
+  });
 });

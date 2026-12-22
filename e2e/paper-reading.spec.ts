@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs";
-import { withTestSession } from "./helpers/session";
+import { TEST_DB_NAME, withTestSession } from "./helpers/session";
 
 // La cuenta es obligatoria: sin sesión la app muestra la bienvenida.
 test.beforeEach(async ({ context }) => {
@@ -144,6 +144,23 @@ test.describe("Lecta — Leo este libro en papel", () => {
     await expect(sheet).toContainText("guardada en tu Herbario", {
       timeout: 10_000,
     });
+
+    // Guardada con su significado: su primer repaso queda para mañana.
+    const saved = await page.evaluate(
+      (name) =>
+        new Promise<{ presentedAt?: number; savedAt: number; card?: { due: Date } }>((resolve) => {
+          const req = indexedDB.open(name);
+          req.onsuccess = () => {
+            req.result.transaction("savedWords").objectStore("savedWords").get("es:perenne").onsuccess = (e) => {
+              req.result.close();
+              resolve((e.target as IDBRequest).result);
+            };
+          };
+        }),
+      TEST_DB_NAME,
+    );
+    expect(saved.presentedAt).toBe(saved.savedAt);
+    expect(new Date(saved.card!.due).getTime()).toBe(saved.savedAt + 86_400_000);
 
     // «Terminé este capítulo»: confirma, marca leído y muestra el
     // panel posterior sin falsificar un repaso.

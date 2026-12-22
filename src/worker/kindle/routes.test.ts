@@ -1173,6 +1173,22 @@ describe("Kindle Routes (/k and /kindle)", () => {
       expect(location).toContain("q=perenne");
     });
 
+    it("programa el primer repaso para mañana solo si hay significado", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const save = async (meaning: string) => {
+        dbQueryMock.mockClear();
+        const formData = new FormData();
+        formData.append("form", "xyzzy");
+        if (meaning) formData.append("meaning", meaning);
+        await app.request("/k/vocab/add", { method: "POST", body: formData }, env);
+        return dbQueryMock.mock.calls.find((call) => String(call[0]).includes("INSERT INTO lecta_user_words"))![1];
+      };
+      const seen = await save("Una glosa.");
+      expect(new Date(JSON.parse(String(seen[10])).due).getTime()).toBe(Number(seen[9]) + 86_400_000);
+      const blank = await save("");
+      expect(blank.slice(9)).toEqual([null, null]);
+    });
+
     it("H1.3: guarda palabra con language='en' insertando 'en' en lecta_user_words y actualiza synced_at", async () => {
       getSessionMock.mockResolvedValue({
         user: { id: "user-1", email: "lector@example.com" },
@@ -1363,8 +1379,8 @@ describe("Kindle Routes (/k and /kindle)", () => {
       );
       expect(insertReviewCall).toBeDefined();
       expect(insertReviewCall![0]).toContain("synced_at");
-      // Acierto con opciones = «hard», como en el Cuaderno.
-      expect(insertReviewCall![1]).toContain("hard");
+      // Acierto a la primera = «good», como en el Cuaderno.
+      expect(insertReviewCall![1]).toContain("good");
 
       const insertActivityCall = dbQueryMock.mock.calls.find((call) =>
         typeof call[0] === "string" && call[0].includes("INSERT INTO lecta_user_activity"),
@@ -1404,6 +1420,31 @@ describe("Kindle Routes (/k and /kindle)", () => {
       );
       expect(select![0]).toContain("language = $3");
       expect(select![1]).toEqual(["user-1", "real", "en"]);
+    });
+
+    it("acertar gradúa a días una palabra nueva y una atrapada en aprendizaje", async () => {
+      getSessionMock.mockResolvedValue({ user: { id: "user-1", email: "lector@example.com" } });
+      const stuck = {
+        due: "2026-01-01T00:06:00.000Z", last_review: "2026-01-01T00:00:00.000Z", stability: 1.3,
+        difficulty: 5, elapsed_days: 0, scheduled_days: 0, learning_steps: 0, reps: 4, lapses: 0, state: 1,
+      };
+      for (const card of [null, stuck]) {
+        dbQueryMock.mockClear();
+        dbQueryMock.mockImplementation(async (sql: string) =>
+          typeof sql === "string" && sql.includes("SELECT card, language")
+            ? { rows: [{ card, language: "es" }] }
+            : { rows: [] },
+        );
+        const formData = new FormData();
+        formData.append("word", "perenne");
+        formData.append("language", "es");
+        formData.append("selectedOption", correctKeyFor("user-1", "perenne", 0));
+        await app.request("/k/practice/answer", { method: "POST", body: formData }, env);
+        const update = dbQueryMock.mock.calls.find((call) => String(call[0]).includes("UPDATE lecta_user_words"));
+        const next = JSON.parse(String(update![1][0]));
+        expect(next.state).toBe(2);
+        expect(new Date(next.due).getTime() - Date.now()).toBeGreaterThan(20 * 3_600_000);
+      }
     });
 
     it("con 1 vencida la sesión es de 1 y los distractores salen del Cuaderno", async () => {

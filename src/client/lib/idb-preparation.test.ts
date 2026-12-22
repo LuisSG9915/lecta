@@ -144,6 +144,14 @@ describe("mergePreparationWord", () => {
     });
   });
 
+  it("lápida nunca vista toma la programación nueva; una repasada conserva la suya", () => {
+    const fresh = { ...word, presentedAt: NOW, card: { reps: 0, due: new Date(NOW + 1) } as never };
+    const unseen = mergePreparationWord(saved({ deleted: true, card: undefined }), fresh, NOW);
+    expect(unseen).toMatchObject({ presentedAt: NOW, card: fresh.card });
+    const reviewed = { reps: 3, due: new Date(NOW + 9) } as never;
+    expect(mergePreparationWord(saved({ deleted: true, card: reviewed }), fresh, NOW)?.card).toBe(reviewed);
+  });
+
   it("lápida con campos vacíos rellena con la respuesta nueva", () => {
     const existing = saved({
       deleted: true,

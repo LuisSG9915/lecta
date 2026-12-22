@@ -58,7 +58,7 @@ export const buildUserDigest = async (
     );
     data.words = Number(r2.rows[0]?.n ?? 0);
     const r3 = await client.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM lecta_user_reviews WHERE user_id = $1 AND created_at >= $2`,
+      `SELECT COUNT(*)::text AS n FROM lecta_user_reviews WHERE user_id = $1 AND kind <> 'reencounter' AND created_at >= $2`,
       [userId, weekStart],
     );
     data.reviews = Number(r3.rows[0]?.n ?? 0);

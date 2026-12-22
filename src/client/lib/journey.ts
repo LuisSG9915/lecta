@@ -5,7 +5,7 @@
 import type { KnownWord, ReadingEvent, SavedReview, SavedWord } from "./idb";
 import { displayTitle } from "./cover";
 import { markLevel } from "./word-level";
-import { isRecallHit } from "../../shared/admin-insights";
+import { isRecallHit, isVerifiedReview } from "../../shared/admin-insights";
 import {
   DEFAULT_USER_LANGUAGE_PROFILE,
   getThetaForLanguage,
@@ -78,7 +78,7 @@ export function totalReadingMs(intervals: TimeInterval[]): number {
 }
 
 export interface RetentionSummary {
-  /** Total de repasos verificados (excluye autoinformes 'declared'). */
+  /** Total de repasos verificados (excluye 'declared' y 'reencounter'). */
   verifiedReviewsCount: number;
   /** Porcentaje de aciertos sobre repasos verificados, o null si aún no hay. */
   recallRatePct: number | null;
@@ -95,7 +95,7 @@ export function computeRetentionSummary(
   words: SavedWord[],
   reviews: SavedReview[],
 ): RetentionSummary {
-  const verified = reviews.filter((r) => r.kind !== "declared");
+  const verified = reviews.filter((r) => isVerifiedReview(r.kind));
   let hits = 0;
   for (const r of verified) {
     if (isRecallHit(r.rating)) hits += 1;
@@ -171,7 +171,7 @@ export function readingRecords(
   // 4. Día con más repasos
   const reviewsByDay = new Map<string, number>();
   for (const r of reviews) {
-    if (!r.createdAt) continue;
+    if (!r.createdAt || r.kind === "reencounter") continue;
     const key = dayKeyOf(r.createdAt, timeZone);
     reviewsByDay.set(key, (reviewsByDay.get(key) ?? 0) + 1);
   }

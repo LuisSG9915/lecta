@@ -719,6 +719,7 @@ export default function App() {
   }, []);
 
   const [dueReviewsCount, setDueReviewsCount] = useState(0);
+  const [learnPendingCount, setLearnPendingCount] = useState(0);
   // «Repasar N palabras» de la estantería: el Herbario abre ya en la sesión.
   const [reviewRequested, setReviewRequested] = useState(false);
   const [hasJourneyAlert, setHasJourneyAlert] = useState(false);
@@ -737,13 +738,11 @@ export default function App() {
     ]).then(async ([savedWords, rawLetters, rawCalibration, learn, knowledge]) => {
       const rawExposure = await loadSessionValue(learn.LEARN_EXPOSURE_KEY, scope).catch(() => null);
       if (cancelled) return;
+      const exposure = learn.parseLearnExposure(rawExposure);
       setDueReviewsCount(
-        learn.reviewQueue(
-          savedWords,
-          learn.knownKeysFor(knowledge),
-          learn.parseLearnExposure(rawExposure),
-        ).length,
+        learn.reviewQueue(savedWords, learn.knownKeysFor(knowledge), exposure).length,
       );
+      setLearnPendingCount(learn.learnQueue(savedWords, knowledge, exposure).length);
       const letters = parseCompanionLetters(rawLetters);
       setHasJourneyAlert(letters.some((l) => !l.read));
       setCalibrationDone(rawCalibration === "1");
@@ -2792,6 +2791,7 @@ export default function App() {
                     activeRead={lastReadBook}
                     vocabCount={library.length}
                     dueReviewsCount={dueReviewsCount}
+                    learnPendingCount={learnPendingCount}
                     hasCalibrated={calibrationDone || Boolean(calibrationWords)}
                     // Las demás aperturas descartan una intención de preparar que
                     // no llegó a montar el lector (sin archivo, papel, descarga fallida).
