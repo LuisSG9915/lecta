@@ -215,3 +215,38 @@ export function buildSentenceMap(
   }
   return { items, text };
 }
+
+/**
+ * Índice de la oración con que empieza la vista: la que cruza su borde
+ * superior o, si ninguna lo cruza, la primera que empieza dentro. -1 sin
+ * geometría. `view` va en coordenadas de ventana: en páginas, la caja del
+ * visor (las demás columnas quedan a los lados).
+ */
+export function firstVisibleSentence(
+  items: readonly SentenceLayoutItem[],
+  root: HTMLElement,
+  view: { top: number; bottom: number; left: number; right: number },
+): number {
+  const { pieces } = collectTextPieces(root);
+  // Las oraciones van en orden: el nodo se busca avanzando, sin recorrer todo
+  // en cada una (hay libros de una sola sección).
+  let p = 0;
+  const rectAt = (at: number): DOMRect | undefined => {
+    while (p < pieces.length && pieces[p].end <= at) p += 1;
+    const piece = pieces[p];
+    if (!piece || piece.start > at) return undefined;
+    const range = document.createRange();
+    range.setStart(piece.node, at - piece.start);
+    range.setEnd(piece.node, at - piece.start + 1);
+    return range.getClientRects?.()[0];
+  };
+  const isBefore = (r: DOMRect) =>
+    r.right <= view.left || (r.left < view.right && r.bottom <= view.top + 1);
+
+  for (const [index, item] of items.entries()) {
+    // Su última letra decide: si ya quedó atrás, la oración entera también.
+    const last = rectAt(item.start + item.text.length - 1);
+    if (last && !isBefore(last)) return index;
+  }
+  return -1;
+}

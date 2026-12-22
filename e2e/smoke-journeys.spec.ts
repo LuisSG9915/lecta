@@ -211,9 +211,9 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
     await expect(listenBtn).toBeVisible({ timeout: 5_000 });
     await listenBtn.click();
 
-    // 4. Si aparece el modal de consentimiento, seleccionar voz ligera del sistema
+    // 4. Si aparece el modal de consentimiento, elegir la voz del dispositivo
     const browserVoiceBtn = page.locator(
-      "button:has-text('Usar voz ligera del sistema')",
+      "button:has-text('Usar la voz de mi dispositivo')",
     );
     if (await browserVoiceBtn.isVisible({ timeout: 2_000 }).catch(() => false)) {
       await browserVoiceBtn.click();

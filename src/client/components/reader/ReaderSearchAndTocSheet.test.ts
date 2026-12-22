@@ -199,7 +199,7 @@ describe("ReaderSearchAndTocSheet", () => {
       hitButton?.click();
     });
 
-    expect(jumpTo).toHaveBeenCalledWith(1, { snippet: "hidalgo" });
+    expect(jumpTo).toHaveBeenCalledWith(1, { snippet: "hidalgo", match: "hidalgo" });
   });
 
   it("«Buscar» del teclado cierra el teclado para ver los resultados", () => {

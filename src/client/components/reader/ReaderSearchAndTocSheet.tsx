@@ -38,7 +38,7 @@ export interface ReaderSearchAndTocSheetProps {
   activeIntraContext?: IntraSectionContext;
   jumpTo: (
     index: number,
-    options?: { fragment?: string; snippet?: string; anchor?: string },
+    options?: { fragment?: string; snippet?: string; match?: string; anchor?: string },
     intent?: "initial" | "chapter" | "resume" | "lookup" | "return",
   ) => void;
   annotations: SavedAnnotation[];
@@ -242,7 +242,7 @@ export function ReaderSearchAndTocSheet({
                 <button
                   type="button"
                   className="search-hit"
-                  onClick={() => jumpTo(hit.sectionIndex, { snippet: hit.anchor })}
+                  onClick={() => jumpTo(hit.sectionIndex, { snippet: hit.anchor, match: hit.match })}
                 >
                   <span className="search-hit-label">{hit.label}</span>
                   <span className="search-hit-context">

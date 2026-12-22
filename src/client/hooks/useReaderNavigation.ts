@@ -51,6 +51,8 @@ export type ReaderNavRestore = {
   // Fracción del bloque ancla que quedó por encima de la ventana (0–1).
   anchorOffset?: number;
   snippet?: string;
+  // Búsqueda: la parte inicial de `snippet` que se marca y se deja a la vista.
+  match?: string;
   fragment?: string;
   at?: "end";
 };

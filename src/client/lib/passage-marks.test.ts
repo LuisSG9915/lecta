@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyPassageMarks,
+  clearSearchHit,
   findPassageRange,
+  markSearchHit,
   passageAtNode,
   passageFoldStats,
 } from "./passage-marks";
@@ -143,5 +145,60 @@ describe("plegado único por operación", () => {
     expect(findPassageRange(c, { text: "hello world again, nandu" })?.toString()).toBe(
       "Hello  WORLD\tagain, Ñandú",
     );
+  });
+});
+
+describe("markSearchHit", () => {
+  class FakeHighlight {
+    ranges: Range[];
+    constructor(...ranges: Range[]) {
+      this.ranges = ranges;
+    }
+  }
+  const registry = new Map<string, FakeHighlight>();
+  const marked = () => registry.get("lecta-search-hit")?.ranges[0]?.toString();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    registry.clear();
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("CSS", { highlights: registry });
+  });
+  afterEach(() => {
+    clearSearchHit();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const HTML = "<p>La casa vieja. Otra casa <em>nueva</em> al final.</p>";
+
+  it("marca solo la coincidencia, aunque sea la segunda del párrafo", () => {
+    const c = container(HTML);
+    const range = markSearchHit(c, "casa nueva al final.", "casa");
+    expect(range?.toString()).toBe("casa");
+    expect(range?.startOffset).toBe(20);
+    expect(marked()).toBe("casa");
+  });
+
+  it("no distingue acentos ni mayúsculas y cruza etiquetas", () => {
+    const c = container("<p>El <em>ár</em>bol cayó.</p>");
+    expect(markSearchHit(c, "Arbol cayó.", "arbol")?.toString()).toBe("árbol");
+  });
+
+  it("sobrevive a repintar las marcas y se apaga sola", () => {
+    const c = container(HTML);
+    markSearchHit(c, "casa nueva al final.", "casa");
+    registry.clear();
+    applyPassageMarks(c, []);
+    expect(marked()).toBe("casa");
+    vi.advanceTimersByTime(10_000);
+    expect(marked()).toBeUndefined();
+    applyPassageMarks(c, []);
+    expect(marked()).toBeUndefined();
+  });
+
+  it("sin coincidencia devuelve null y no marca", () => {
+    expect(markSearchHit(container(HTML), "nada parecido", "nada")).toBeNull();
+    expect(marked()).toBeUndefined();
   });
 });

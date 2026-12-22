@@ -7,6 +7,9 @@ import * as kittenEngine from "../lib/kittenTtsEngine";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// Regla del producto: nada de nombres de motores ni datos técnicos.
+const JARGON = /Piper|Kitten|VITS|neur(al|onal)|modelo|kHz|es_MX|claude/i;
+
 describe("TtsConsentDialog", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -31,18 +34,18 @@ describe("TtsConsentDialog", () => {
     });
   };
 
-  it("muestra la explicación de KittenTTS Neural (~24 MB) y opciones de activación", () => {
+  it("explica las dos voces sin jerga y con el tamaño de la descarga", () => {
     render({
       onAccept: vi.fn(),
       onDismiss: vi.fn(),
     });
 
-    expect(container.textContent).toContain("KittenTTS Neural (~24 MB)");
-    expect(container.textContent).toContain("Descargar KittenTTS Neural (~24 MB)");
-    expect(container.textContent).toContain("Usar voz ligera del sistema (0 MB)");
+    expect(container.textContent).toContain("Descargar voz natural (~24 MB)");
+    expect(container.textContent).toContain("Usar la voz de mi dispositivo");
+    expect(container.textContent).not.toMatch(JARGON);
   });
 
-  it("permite elegir 'Usar voz ligera del sistema (0 MB)' sin descargar", () => {
+  it("permite elegir la voz del dispositivo sin descargar", () => {
     const onAccept = vi.fn();
     render({
       onAccept,
@@ -50,7 +53,7 @@ describe("TtsConsentDialog", () => {
     });
 
     const browserBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Usar voz ligera del sistema"),
+      btn.textContent?.includes("Usar la voz de mi dispositivo"),
     );
     expect(browserBtn).not.toBeUndefined();
     act(() => browserBtn?.click());
@@ -74,7 +77,7 @@ describe("TtsConsentDialog", () => {
     });
 
     const downloadBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Descargar KittenTTS Neural"),
+      btn.textContent?.includes("Descargar voz natural"),
     );
     expect(downloadBtn).not.toBeUndefined();
 
@@ -86,7 +89,7 @@ describe("TtsConsentDialog", () => {
     expect(onAccept).toHaveBeenCalledWith("kitten-neural");
   });
 
-  it("con bookLanguage='es' ofrece la voz neural Piper VITS (~63 MB)", async () => {
+  it("con bookLanguage='es' ofrece la voz natural en español (~63 MB)", async () => {
     const onAccept = vi.fn();
     const downloadSpy = vi
       .spyOn(kittenEngine.kittenTtsEngine, "downloadEngineModel")
@@ -101,11 +104,11 @@ describe("TtsConsentDialog", () => {
       bookLanguage: "es",
     });
 
-    expect(container.textContent).toContain("Piper VITS es_MX (~63 MB)");
-    expect(container.textContent).toContain("Descargar Piper VITS es_MX (~63 MB)");
+    expect(container.textContent).toContain("Descargar voz natural (~63 MB)");
+    expect(container.textContent).not.toMatch(JARGON);
 
     const downloadBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Descargar Piper VITS"),
+      btn.textContent?.includes("Descargar voz natural"),
     );
     await act(async () => {
       downloadBtn?.click();
@@ -145,7 +148,7 @@ describe("TtsConsentDialog", () => {
     const progress = container.querySelector('[role="progressbar"]');
     expect(progress).toBeTruthy();
     expect(progress?.getAttribute("aria-valuenow")).toBe("45");
-    expect(container.textContent).toContain("Descargando Voz Neural HD (Offline)... 45%");
+    expect(container.textContent).toContain("Descargando la voz… 45%");
   });
 
   it("renderiza y dispara onDeleteModel cuando isModelDownloaded={true}", () => {
@@ -158,10 +161,10 @@ describe("TtsConsentDialog", () => {
     });
 
     const deleteBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Borrar datos de voz offline"),
+      btn.textContent?.includes("Borrar la voz descargada"),
     );
     expect(deleteBtn).toBeTruthy();
-    expect(deleteBtn?.textContent).toContain("Borrar datos de voz offline (~24 MB)");
+    expect(deleteBtn?.textContent).toContain("Borrar la voz descargada (~24 MB)");
     expect(deleteBtn?.querySelector(".icon--trash")).toBeTruthy();
 
     act(() => {
@@ -190,10 +193,10 @@ describe("TtsConsentDialog", () => {
       bookLanguage: "fr",
     });
 
-    expect(container.textContent).not.toContain("KittenTTS");
-    expect(container.textContent).not.toContain("Piper");
+    expect(container.textContent).not.toContain("Descargar");
+    expect(container.textContent).not.toMatch(JARGON);
     const systemBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Usar voz del sistema (0 MB)"),
+      btn.textContent?.includes("Usar la voz de mi dispositivo"),
     );
     expect(systemBtn).toBeTruthy();
     act(() => systemBtn?.click());

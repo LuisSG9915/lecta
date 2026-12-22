@@ -82,6 +82,8 @@ test.describe("Lecta — «atrás» con texto seleccionado", () => {
 
   test("quita la selección y el siguiente sale del libro", async ({ page }) => {
     await page.goto("/");
+    await expect(page.locator(".shelf-main")).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
     await page.locator('input[type="file"][accept*="epub"]').setInputFiles(EPUB);
     await expect(page.locator(".book-content")).toContainText("P01 ·", { timeout: 30_000 });
     await page.waitForTimeout(800);
@@ -102,3 +104,38 @@ test.describe("Lecta — «atrás» con texto seleccionado", () => {
     await expect(page.locator(".shelf-main")).toBeVisible({ timeout: 10_000 });
   });
 });
+
+for (const layout of ["scroll", "pages"] as const) {
+  test(`buscar deja la coincidencia marcada y a la vista (${layout})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 777 });
+    if (layout === "pages") await openInPages(page);
+    else {
+      await page.goto("/");
+      await expect(page.locator(".shelf-main")).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(300);
+      await page.locator('input[type="file"][accept*="epub"]').setInputFiles(EPUB);
+      await expect(page.locator(".book-content")).toContainText("P01 ·", { timeout: 30_000 });
+      await page.waitForTimeout(800);
+    }
+    // La última palabra de un párrafo: antes el salto caía al inicio de la sección.
+    const query = await page.evaluate(() => {
+      const last = [...document.querySelectorAll(".book-content p")].at(-3)!;
+      return last.textContent!.trim().split(/\s+/).slice(-2).join(" ");
+    });
+    await page
+      .getByRole("button", { name: "Herramientas del libro" })
+      .evaluate((el) => (el as HTMLElement).click());
+    await page.getByText("Buscar en el libro", { exact: true }).first().click();
+    await page.locator("input.search-input").fill(query);
+    await page.locator(".search-hit").last().click();
+    await page.waitForTimeout(1_200);
+    const hit = await page.evaluate(() => {
+      const highlight = CSS.highlights.get("lecta-search-hit");
+      const range = highlight ? ([...highlight][0] as Range) : null;
+      if (!range) return null;
+      const r = range.getBoundingClientRect();
+      return { text: range.toString(), seen: r.top > 0 && r.bottom < innerHeight - 90 && r.left >= 0 && r.right <= innerWidth };
+    });
+    expect(hit).toEqual({ text: query, seen: true });
+  });
+}

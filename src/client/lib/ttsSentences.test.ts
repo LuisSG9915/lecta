@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { sentenceIndexAtBlockOffset, sentenceIndexForLanding } from "./ttsSentences";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { buildSentenceMap, firstVisibleSentence, sentenceIndexAtBlockOffset, sentenceIndexForLanding } from "./ttsSentences";
 import type { SentenceLayoutItem } from "./ttsTypes";
 
 const items = (...texts: string[]) => texts.map((text) => ({ text })) as SentenceLayoutItem[];
@@ -32,5 +33,60 @@ describe("sentenceIndexAtBlockOffset", () => {
 
   it("sin oraciones del bloque devuelve -1", () => {
     expect(sentenceIndexAtBlockOffset(list, "Un párrafo que no se lee.", 3)).toBe(-1);
+  });
+});
+
+describe("firstVisibleSentence", () => {
+  const original = Range.prototype.getClientRects;
+  afterEach(() => {
+    Range.prototype.getClientRects = original;
+  });
+  // Un renglón de 20 px por cada 10 caracteres, desplazado `scrolled` px.
+  const layout = (root: HTMLElement, place: (at: number) => { top: number; left: number }) => {
+    Range.prototype.getClientRects = function (this: Range) {
+      const before = document.createRange();
+      before.setStart(root, 0);
+      before.setEnd(this.startContainer, this.startOffset);
+      const { top, left } = place(before.toString().length);
+      return [new DOMRect(left, top, 5, 20)] as unknown as DOMRectList;
+    };
+  };
+  const make = () => {
+    const root = document.createElement("div");
+    root.innerHTML = "<p>Una frase corta. Otra frase igual. Tercera frase aquí. Cuarta y última.</p>";
+    return { root, items: buildSentenceMap(root, 0, "es").items };
+  };
+
+  it("en desplazamiento salta las frases que ya quedaron por encima", () => {
+    const { root, items } = make();
+    layout(root, (at) => ({ top: at < 35 ? -40 : 10, left: 0 }));
+    const at = firstVisibleSentence(items, root, { top: 0, bottom: 500, left: 0, right: 360 });
+    expect(items[at].text).toContain("Tercera");
+  });
+
+  it("empieza por la frase cortada por el borde superior, no por la siguiente", () => {
+    const { root, items } = make();
+    layout(root, (at) => ({ top: at < 25 ? -40 : 10, left: 0 }));
+    const at = firstVisibleSentence(items, root, { top: 0, bottom: 500, left: 0, right: 360 });
+    expect(items[at].text).toContain("Otra");
+  });
+
+  it("en páginas toma la primera de la columna visible", () => {
+    const { root, items } = make();
+    layout(root, (at) => ({ top: 60, left: at < 35 ? -340 : 16 }));
+    const at = firstVisibleSentence(items, root, { top: 60, bottom: 660, left: 16, right: 344 });
+    expect(items[at].text).toContain("Tercera");
+  });
+
+  it("si una sola frase llena la vista, empieza por ella", () => {
+    const { root, items } = make();
+    layout(root, (at) => ({ top: at < 10 ? -100 : 900, left: 0 }));
+    expect(firstVisibleSentence(items, root, { top: 0, bottom: 500, left: 0, right: 360 })).toBe(0);
+  });
+
+  it("sin geometría devuelve -1", () => {
+    const { root, items } = make();
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    expect(firstVisibleSentence(items, root, { top: 0, bottom: 500, left: 0, right: 360 })).toBe(-1);
   });
 });
