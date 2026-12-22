@@ -143,7 +143,10 @@ export function sanitizeSectionDocument(source: Document) {
     ALLOW_DATA_ATTR: true,
     RETURN_DOM_FRAGMENT: true,
   });
-  const result = document.createElement("div");
+  // En el documento inerte de DOMPurify, no en la página: al adoptar un
+  // <img src> el navegador lo pide al servidor aunque no se monte, y los
+  // análisis recorren el libro entero.
+  const result = fragment.ownerDocument.createElement("div");
   result.append(fragment);
 
   for (const el of result.querySelectorAll("[id], [name]")) {

@@ -140,3 +140,13 @@ describe("sanitizeSectionDocument", () => {
   });
 });
 
+
+describe("sanitizeSectionDocument: imágenes", () => {
+  it("el resultado no pertenece a la página: ahí cada <img src> se pediría al servidor", () => {
+    const doc = new DOMParser().parseFromString('<p><img src="../Images/mapa.jpg"/></p>', "text/html");
+    const clean = sanitizeSectionDocument(doc);
+    expect(clean.querySelector("img")?.getAttribute("src")).toBe("../Images/mapa.jpg");
+    expect(clean.ownerDocument).not.toBe(document);
+    expect(clean.ownerDocument.defaultView).toBeNull();
+  });
+});
