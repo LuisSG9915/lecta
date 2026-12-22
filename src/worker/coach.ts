@@ -192,7 +192,7 @@ export async function collectCoachInput(
       async () =>
         (
           await q.query(
-            `SELECT COUNT(*)::INT8 AS n FROM lecta_user_reviews WHERE user_id = $1 AND created_at >= $2${upTo("created_at")}`,
+            `SELECT COUNT(*)::INT8 AS n FROM lecta_user_reviews WHERE user_id = $1 AND kind <> 'reencounter' AND created_at >= $2${upTo("created_at")}`,
             [userId, weekStart],
           )
         ).rows,

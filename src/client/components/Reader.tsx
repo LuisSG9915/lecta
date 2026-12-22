@@ -44,7 +44,7 @@ import {
 } from "../lib/idb";
 import { lookupWord } from "../lib/lexicon";
 import { consolidateEpisodicWord, scheduleCapturedReview } from "../lib/reviews";
-import { cardDueTomorrow } from "./WordPanel";
+import { cardDueTomorrow } from "../../shared/first-review";
 import {
   DEFAULT_THRESHOLD_LEARNER,
   DEFAULT_THRESHOLD_NATIVE,

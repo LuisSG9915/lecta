@@ -16,6 +16,7 @@ import { createScopedAuth, closePoolSafe } from "../auth";
 import { checkAuthRateLimit, isCrossSiteForm } from "../auth-rate-limit";
 import { findEntries, findEntriesForForms } from "../lexicon";
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card } from "ts-fsrs";
+import { cardDueTomorrow, FSRS_STEPS } from "../../shared/first-review";
 
 // Retención del ritmo «Equilibrado» (RETENTION_BY_HORIZON.standard del cliente).
 const KINDLE_REQUEST_RETENTION = 0.9;
@@ -151,6 +152,13 @@ export const KINDLE_DUE_SQL =
   "deleted = false AND " +
   "(COALESCE(card->>'reps','0') <> '0' OR COALESCE(presented_at,0) > 0) AND " +
   "(card IS NULL OR card->>'due' <= $2)";
+
+// Al volver a guardar, la tarjeta «vence mañana» solo entra si la palabra
+// nunca se vio; una ya presentada o repasada conserva la suya.
+const KINDLE_FIRST_CARD_SQL =
+  "CASE WHEN excluded.card IS NOT NULL AND lecta_user_words.presented_at IS NULL " +
+  "AND COALESCE(lecta_user_words.card->>'reps','0') = '0' " +
+  "THEN excluded.card ELSE lecta_user_words.card END";
 
 // ── Preferencias de lectura por cuenta (K2) ───────────────────────────────
 
@@ -1018,8 +1026,8 @@ export async function handleKindlePrimingAction(c: Context<{ Bindings: WorkerEnv
           ).catch(() => {});
           await client.query(
             `INSERT INTO lecta_user_words
-               (user_id, language, form, lemma, pos, meaning, context, book_hash, saved_at, updated_at, presented_at, deleted, synced_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $9, false, $9)
+               (user_id, language, form, lemma, pos, meaning, context, book_hash, saved_at, updated_at, presented_at, card, deleted, synced_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $9, $10::JSONB, false, $9)
              ON CONFLICT (user_id, language, form) DO UPDATE SET
                lemma = COALESCE(excluded.lemma, lecta_user_words.lemma),
                pos = COALESCE(excluded.pos, lecta_user_words.pos),
@@ -1027,10 +1035,11 @@ export async function handleKindlePrimingAction(c: Context<{ Bindings: WorkerEnv
                context = COALESCE(excluded.context, lecta_user_words.context),
                book_hash = COALESCE(excluded.book_hash, lecta_user_words.book_hash),
                presented_at = COALESCE(lecta_user_words.presented_at, excluded.presented_at),
+               card = ${KINDLE_FIRST_CARD_SQL},
                updated_at = excluded.updated_at,
                synced_at = excluded.synced_at,
                deleted = false`,
-            [userId, lang, surfaceForm, lemma, pos, meaning, context, bookId || null, now],
+            [userId, lang, surfaceForm, lemma, pos, meaning, context, bookId || null, now, JSON.stringify(cardDueTomorrow(now))],
           ).catch(() => {});
         }).catch(() => {});
       }
@@ -2731,18 +2740,25 @@ kindleRoutes.post("/vocab/add", async (c) => {
   await withClient(c.env, async (client) => {
     await client.query(
       `INSERT INTO lecta_user_words
-         (user_id, language, form, lemma, pos, meaning, context, book_hash, saved_at, updated_at, deleted, synced_at)
-       VALUES ($1, $9, $2, $3, $4, $5, $6, $7, $8, $8, false, $8)
+         (user_id, language, form, lemma, pos, meaning, context, book_hash, saved_at, updated_at, presented_at, card, deleted, synced_at)
+       VALUES ($1, $9, $2, $3, $4, $5, $6, $7, $8, $8, $10::INT8, $11::JSONB, false, $8)
        ON CONFLICT (user_id, language, form) DO UPDATE SET
          lemma = excluded.lemma,
          pos = excluded.pos,
          meaning = excluded.meaning,
          context = COALESCE(excluded.context, lecta_user_words.context),
          book_hash = COALESCE(excluded.book_hash, lecta_user_words.book_hash),
+         presented_at = COALESCE(lecta_user_words.presented_at, excluded.presented_at),
+         card = ${KINDLE_FIRST_CARD_SQL},
          updated_at = excluded.updated_at,
          synced_at = excluded.synced_at,
          deleted = false`,
-      [session.user.id, form, lemma, pos, meaning, context, bookHash, now, language],
+      [
+        session.user.id, form, lemma, pos, meaning, context, bookHash, now, language,
+        // Con significado a la vista ya hubo primera exposición (igual que en la app).
+        meaning ? now : null,
+        meaning ? JSON.stringify(cardDueTomorrow(now)) : null,
+      ],
     );
   }).catch(() => null);
 
@@ -3013,8 +3029,8 @@ kindleRoutes.post("/practice/answer", async (c) => {
 
   const now = Date.now();
   // Misma regla que el Cuaderno (EXERCISE_RATING en practice.ts): acertar
-  // eligiendo entre opciones vale «hard»; fallar, «again».
-  const rating = isCorrect ? "hard" : "again";
+  // a la primera vale «good» y gradúa a días; fallar, «again».
+  const rating = isCorrect ? "good" : "again";
   const reviewId = `kr_${now}_${Math.random().toString(36).slice(2, 8)}`;
   const actId = `ka_${now}_${Math.random().toString(36).slice(2, 8)}`;
   const eventId = `ke_${now}_${Math.random().toString(36).slice(2, 8)}`;
@@ -3044,11 +3060,16 @@ kindleRoutes.post("/practice/answer", async (c) => {
     const existing = existingRow?.card ?? null;
     const wordLang = normalizeKindleLanguage(existingRow?.language ?? requestedLang);
 
-    // Mismo programador que el cliente (fsrs.ts): fuzz y retención del ritmo
+    // Mismo programador que el cliente (fsrs.ts): fuzz, pasos y retención del ritmo
     // «Equilibrado». El ritmo elegido vive solo en el dispositivo y no llega
     // al servidor, así que aquí se usa el de por defecto.
     const scheduler = fsrs(
-      generatorParameters({ enable_fuzz: true, request_retention: KINDLE_REQUEST_RETENTION }),
+      generatorParameters({
+        enable_fuzz: true,
+        request_retention: KINDLE_REQUEST_RETENTION,
+        learning_steps: [...FSRS_STEPS.learning_steps],
+        relearning_steps: [...FSRS_STEPS.relearning_steps],
+      }),
     );
     let cardObj: Card;
     try {
@@ -3065,7 +3086,7 @@ kindleRoutes.post("/practice/answer", async (c) => {
     const scheduled = scheduler.next(
       cardObj,
       new Date(now),
-      isCorrect ? Rating.Hard : Rating.Again,
+      isCorrect ? Rating.Good : Rating.Again,
     );
     const updatedCard = scheduled.card;
 

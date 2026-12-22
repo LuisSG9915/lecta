@@ -80,6 +80,15 @@ describe("wordStages", () => {
 });
 
 describe("computeRetentionSummary", () => {
+  it("los reencuentros pasivos no cuentan como repaso ni como fallo", () => {
+    const row = (id: string, kind: SavedReview["kind"], rating: SavedReview["rating"]): SavedReview => ({
+      id, language: "es", form: id, kind, rating, hints: 0, createdAt: 1_700_000_000_000,
+    });
+    const reviews = [row("a", "choose", "good"), row("b", "reencounter", "known"), row("c", "reencounter", "known")];
+    expect(computeRetentionSummary([], reviews)).toMatchObject({ verifiedReviewsCount: 1, recallRatePct: 100 });
+    expect(readingRecords([], [], reviews, "UTC").bestReviewsDay?.count).toBe(1);
+  });
+
   it("mide aciertos reales e ignora los autoinformes 'declared'", () => {
     const reviews: SavedReview[] = [
       { id: "1", language: "es", form: "a", kind: "cloze", rating: "good", hints: 0, createdAt: 1 },

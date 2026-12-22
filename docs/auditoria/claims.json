@@ -281,7 +281,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/WordPanel.tsx",
-          "line": 1059,
+          "line": 1046,
           "window": 15,
           "expect": "award: false",
           "why": "el autoinforme no paga XP de repaso"
@@ -342,7 +342,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/idb.ts",
-          "line": 2168,
+          "line": 2182,
           "window": 1,
           "expect": "if \\(!existing \\|\\| existing\\.deleted\\) return null",
           "why": "una inferencia pasiva no revive lo borrado ni crea filas"

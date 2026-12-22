@@ -152,6 +152,8 @@ export type ShelfProps = {
   activeRead?: ActiveRead | null;
   vocabCount?: number;
   dueReviewsCount?: number;
+  /** Guardadas que aún no pasan por «Aprender»: se ofrecen si no hay vencidas. */
+  learnPendingCount?: number;
   hasCalibrated?: boolean;
   onSelect?: (book: BookLike, initialWord?: string) => void;
   // «Leo este libro en papel»: índice de capítulos con palabras para
@@ -300,6 +302,7 @@ export default function Shelf({
   books,
   checking = false,
   dueReviewsCount: propDueReviewsCount,
+  learnPendingCount = 0,
   hasCalibrated,
   onSelect,
   onPaperBook,
@@ -1522,7 +1525,7 @@ export default function Shelf({
                     </div>
                   ) : null}
 
-                  {effectiveDueWordsCount > 0 ? (
+                  {effectiveDueWordsCount > 0 || learnPendingCount > 0 ? (
                     <button
                       type="button"
                       className="btn btn--quick-practice"
@@ -1534,7 +1537,11 @@ export default function Shelf({
                     >
                       <Icon name="notebook" size={15} />
                       <span>
-                        {effectiveDueWordsCount > 5
+                        {effectiveDueWordsCount === 0
+                          ? learnPendingCount === 1
+                            ? "Herbario · Aprender 1 palabra"
+                            : `Herbario · Aprender ${Math.min(5, learnPendingCount)} palabras`
+                          : effectiveDueWordsCount > 5
                           ? "Herbario · Repasar 5 palabras (~2 min)"
                           : effectiveDueWordsCount === 1
                             ? "Herbario · Repasar 1 palabra"

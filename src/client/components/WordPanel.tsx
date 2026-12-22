@@ -33,7 +33,7 @@ import { pushKnowledgeToServer, scheduleReadingSyncPush } from "../lib/reading-s
 import { pushWordsToServer } from "../lib/vocab";
 import { incrementCollectionPendingCount } from "../lib/sync-state";
 import { recordLookupLapse, recordReview } from "../lib/reviews";
-import type { Card } from "../lib/fsrs-light";
+import { cardDueTomorrow } from "../../shared/first-review";
 import { loadAiConsent } from "../lib/ai-pref";
 import { loadNativeLanguage } from "../lib/settings";
 import { setFreeAiRemaining } from "../lib/account-plan";
@@ -116,22 +116,7 @@ const senseDetailsOf = (
 
 const NATIVE_LABELS: Record<string, string> = { es: "al español", en: "al inglés" };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const LOOKUP_LAPSE_DWELL_MS = 1500;
-
-export function cardDueTomorrow(nowMs: number): Card {
-  return {
-    due: new Date(nowMs + DAY_MS),
-    stability: 0,
-    difficulty: 0,
-    elapsed_days: 0,
-    scheduled_days: 0,
-    learning_steps: 0,
-    reps: 0,
-    lapses: 0,
-    state: 0,
-  };
-}
 
 const normalizeForCompare = (s: string) =>
   s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -716,6 +701,8 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             meaning: readyMeaningText,
             lemma: localEntry?.lemma ?? cleanWord.toLowerCase(),
             pos: localEntry?.partOfSpeech ?? undefined,
+            presentedAt: Date.now(),
+            card: cardDueTomorrow(Date.now()),
           },
           captureDbScope(),
         );

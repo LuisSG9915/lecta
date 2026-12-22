@@ -720,6 +720,24 @@ describe("palabras guardadas y tarjetas FSRS", () => {
     ).toEqual(restored);
   });
 
+  it("guardar con significado programa el primer repaso para mañana; sin él queda pendiente", async () => {
+    const idb = await freshIdb();
+    dbFor("lecta");
+    const { word: seen } = await idb.saveWordWithKnowledge({
+      word: { form: "atisbo", language: "es", meaning: "vislumbre" },
+      knowledge,
+    });
+    expect(seen.presentedAt).toBe(seen.savedAt);
+    expect(new Date(seen.card!.due).getTime()).toBe(seen.savedAt + 86_400_000);
+    expect(seen.card!.reps).toBe(0);
+    const { word: blank } = await idb.saveWordWithKnowledge({
+      word: { form: "sesgo", language: "es", meaning: " " },
+      knowledge,
+    });
+    expect(blank.presentedAt).toBeUndefined();
+    expect(blank.card).toBeUndefined();
+  });
+
   it("guardar una palabra activa no reinicia su tarjeta ni su fecha", async () => {
     const idb = await freshIdb();
     const seed = dbFor("lecta");
