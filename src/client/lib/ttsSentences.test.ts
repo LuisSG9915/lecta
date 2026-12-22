@@ -90,3 +90,55 @@ describe("firstVisibleSentence", () => {
     expect(firstVisibleSentence(items, root, { top: 0, bottom: 500, left: 0, right: 360 })).toBe(-1);
   });
 });
+
+describe("buildSentenceMap: renglones y frases largas", () => {
+  const map = (html: string) => {
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    const { items, text } = buildSentenceMap(root, 0, "es");
+    // Los offsets siguen señalando el texto real del nodo.
+    for (const item of items) expect(text.slice(item.start, item.end).trim()).toBe(item.text);
+    return items.map((item) => item.text);
+  };
+
+  it("un salto de línea dentro del párrafo no corta la frase (Gutenberg)", () => {
+    expect(map("<p>Era uno de esos jóvenes\nacomodados que <em>viajan\nen</em> verano.\nOtra frase.</p>")).toEqual([
+      "Era uno de esos jóvenes acomodados que viajan en verano.",
+      "Otra frase.",
+    ]);
+  });
+
+  it("\\r\\n conserva la cuenta de caracteres", () => {
+    const [first] = map("<p>Primera\r\nparte. Segunda.</p>");
+    expect(first.replace(/\s+/g, " ")).toBe("Primera parte.");
+  });
+
+  it("los versos separados con <br> siguen siendo unidades", () => {
+    expect(map("<p>Verde que te quiero verde<br>\nverde viento<br>\nverdes ramas</p>")).toEqual([
+      "Verde que te quiero verde",
+      "verde viento",
+      "verdes ramas",
+    ]);
+  });
+
+  it("dos párrafos no se unen", () => {
+    expect(map("<p>Sin punto final</p>\n<p>Otro párrafo</p>")).toEqual(["Sin punto final", "Otro párrafo"]);
+  });
+
+  it("una frase muy larga se parte en su puntuación, sin perder texto", () => {
+    const long = Array.from({ length: 12 }, (_, i) => `una parte número ${i} de la frase larga`).join(", ") + ".";
+    const parts = map(`<p>${long}</p>`);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(240);
+    for (const part of parts.slice(0, -1)) expect(part).toMatch(/,$/);
+    expect(parts.join(" ")).toBe(long);
+  });
+
+  it("sin puntuación parte entre palabras; una frase normal queda entera", () => {
+    const words = Array.from({ length: 60 }, () => "palabra").join(" ");
+    expect(map(`<p>${words}</p>`).join(" ")).toBe(words);
+    expect(map(`<p>${words}</p>`).every((p) => p.length <= 240 && !/\S-$/.test(p))).toBe(true);
+    const normal = "Una frase, con sus comas, que cabe de sobra en el límite.";
+    expect(map(`<p>${normal}</p>`)).toEqual([normal]);
+  });
+});
