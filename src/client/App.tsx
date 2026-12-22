@@ -2348,6 +2348,9 @@ export default function App() {
     const { shareBook } = await import("./lib/books");
     const ok = await shareBook(item.hash, shared, scope, guide, genre);
     if (ok) {
+      if (shared) {
+        setMessage("Guía enviada. Aparecerá en Comunidad cuando comprobemos que la obra es de dominio público.");
+      }
       await refreshLibrary();
     } else {
       setError("No se pudo actualizar el estado compartido. Revisa tu conexión.");

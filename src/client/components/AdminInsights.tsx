@@ -1,5 +1,6 @@
 import "../styles/admin-insights.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import CommunityReview from "./CommunityReview";
 import Dialog from "./Dialog";
 import {
   BarChart,
@@ -779,6 +780,8 @@ function OverviewSections({
           </section>
         </div>
       </section>
+
+      <CommunityReview />
 
       <section className="adm-section" aria-label="Cuentas">
         <div className="adm-accounts-head">

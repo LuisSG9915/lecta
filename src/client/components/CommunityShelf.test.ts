@@ -417,7 +417,7 @@ describe("CommunityShelf", () => {
       await flush(10);
     });
 
-    const confirm = buttonByText(sheet, "Compartir guía")!;
+    const confirm = buttonByText(sheet, "Enviar a revisión")!;
     await act(async () => {
       confirm.click();
       await flush(10);

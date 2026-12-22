@@ -286,7 +286,10 @@ describe("AdminInsights", () => {
       select!.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await flush();
-    const last = String(fetchMock.mock.calls.at(-1)?.[0]);
+    const last = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith("/api/admin/insights"))
+      .at(-1);
     expect(last).toContain("days=7");
   });
 

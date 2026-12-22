@@ -872,7 +872,8 @@ export default function CommunityShelf({
               </h3>
               <p className="meta">
                 Solo viaja el índice de palabras por capítulo — nunca el EPUB
-                ni frases del texto.
+                ni frases del texto. Solo aceptamos obras de dominio público y
+                revisamos cada guía antes de publicarla.
               </p>
               <div
                 className="discover-preview-books"
@@ -916,7 +917,7 @@ export default function CommunityShelf({
                 disabled={!shareBookSel || sharing}
                 onClick={() => void confirmShare()}
               >
-                {sharing ? "Compartiendo…" : "Compartir guía"}
+                {sharing ? "Enviando…" : "Enviar a revisión"}
               </button>
             </div>
           </div>

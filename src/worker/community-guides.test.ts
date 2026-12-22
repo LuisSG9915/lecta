@@ -22,9 +22,9 @@ describe("publishedGuideHashes", () => {
     const hashA = "a".repeat(64);
     const hashB = "b".repeat(64);
     const bucket = bucketWith([
-      `guides/${hashA}.json`,
-      `guides/${hashB}.txt`,
-      "guides/no-es-hash.json",
+      `guides-approved/${hashA}.json`,
+      `guides-approved/${hashB}.txt`,
+      "guides-approved/no-es-hash.json",
     ]);
 
     const first = await publishedGuideHashes(bucket);
@@ -53,7 +53,7 @@ describe("publishedGuideHashes", () => {
     expect(await publishedGuideHashes(failing)).toBeNull();
     expect(failing.list).toHaveBeenCalledTimes(2);
 
-    const bucket = bucketWith([`guides/${"c".repeat(64)}.json`]);
+    const bucket = bucketWith([`guides-approved/${"c".repeat(64)}.json`]);
     expect(await publishedGuideHashes(bucket)).not.toBeNull();
   });
 });

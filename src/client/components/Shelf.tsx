@@ -2040,8 +2040,8 @@ export default function Shelf({
                     </button>
                     {!optionsBook.shared ? (
                       <p className="meta shelf-options-hint">
-                        Otros lectores podrán usarlo solo como ayuda en papel —
-                        asegúrate de que es de dominio público o que puedes compartirlo.
+                        Solo obras de dominio público. Revisamos cada guía antes de
+                        publicarla como ayuda para leer en papel.
                       </p>
                     ) : null}
                   </div>

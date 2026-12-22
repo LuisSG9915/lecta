@@ -247,9 +247,9 @@ describe("Biblioteca comunitaria (/api/books/community + /share)", () => {
     const anon = await app.request("/api/books/community", { method: "GET" }, {});
     expect(anon.status).toBe(401);
 
-    // La entrada solo aparece si la guía está publicada en guides/.
+    // La entrada solo aparece si la guía está aprobada (guides-approved/).
     mockBucket.list = vi.fn(async () => ({
-      objects: [{ key: `guides/${minimalHash}.json` }],
+      objects: [{ key: `guides-approved/${minimalHash}.json` }],
       truncated: false,
     }));
     getSessionMock.mockResolvedValue({ user: { id: "user-lector" } });
@@ -321,7 +321,7 @@ describe("Biblioteca comunitaria (/api/books/community + /share)", () => {
   it("GET /community devuelve el género y tolera la columna ausente (pre-025)", async () => {
     // La guía publicada permite que la entrada sea adjuntable.
     mockBucket.list = vi.fn(async () => ({
-      objects: [{ key: `guides/${minimalHash}.json` }],
+      objects: [{ key: `guides-approved/${minimalHash}.json` }],
       truncated: false,
     }));
     getSessionMock.mockResolvedValue({ user: { id: "user-lector" } });
@@ -455,7 +455,7 @@ describe("Biblioteca comunitaria (/api/books/community + /share)", () => {
       customMetadata: { title: "El Quijote" },
       uploaded: new Date(),
     });
-    r2Objects.set(`guides/${minimalHash}.json`, {
+    r2Objects.set(`guides-approved/${minimalHash}.json`, {
       body: new TextEncoder().encode(JSON.stringify(sampleGuide(minimalHash)))
         .buffer as ArrayBuffer,
       uploaded: new Date(),
@@ -492,7 +492,7 @@ describe("Biblioteca comunitaria (/api/books/community + /share)", () => {
       expect(key.startsWith(`books/user-nuevo/`)).toBe(false);
     }
     const getCalls = mockBucket.get.mock.calls.map(([key]) => String(key));
-    expect(getCalls).toEqual([`guides/${minimalHash}.json`]);
+    expect(getCalls).toEqual([`guides-approved/${minimalHash}.json`]);
     expect(getCalls.some((k) => k.endsWith(".epub"))).toBe(false);
 
     // La fila nace paper_only con la guía como r2_key y sin bytes.
@@ -579,6 +579,54 @@ describe("Biblioteca comunitaria (/api/books/community + /share)", () => {
     expect(res.status).toBe(200);
     const guide = (await res.json()) as PaperBookGuide;
     expect(guide.bookHash).toBe(minimalHash);
+  });
+
+  it("la guía pendiente no se lista, no se adjunta ni la lee otra cuenta", async () => {
+    getSessionMock.mockResolvedValue({ user: { id: "user-lector" } });
+    r2Objects.set(`guides/${minimalHash}.json`, {
+      body: new TextEncoder().encode(JSON.stringify(sampleGuide(minimalHash)))
+        .buffer as ArrayBuffer,
+    });
+    stubDb(async (sql: string) => {
+      if (sql.includes("reset_at")) return { rows: [{ reset_at: 0 }] };
+      if (sql.includes("GROUP BY book_id"))
+        return { rows: [{ book_id: minimalHash, title: "El Quijote", sharers: 1 }] };
+      if (sql.includes("shared = true")) return { rows: [donorRow()] };
+      return { rows: [] };
+    });
+    const env = { BOOKS: mockBucket as unknown as WorkerEnv["BOOKS"], DATABASE_URL: "postgres://mock" };
+    // Con R2 sin listar tampoco se muestra nada.
+    mockBucket.list = vi.fn(async () => {
+      throw new Error("r2 down");
+    });
+    const list = await app.request("/api/books/community", {}, env);
+    expect(await list.json()).toEqual({ books: [] });
+    const attach = await app.request(
+      `/api/books/community/${minimalHash}/attach`,
+      { method: "POST" },
+      env,
+    );
+    expect(attach.status).toBe(404);
+    const guide = await app.request(`/api/books/${minimalHash}/guide`, {}, env);
+    expect(guide.status).toBe(404);
+  });
+
+  it("PUT /share de un libro ajeno no pisa su guía", async () => {
+    getSessionMock.mockResolvedValue({ user: { id: "user-ajeno" } });
+    stubDb(async (sql: string) =>
+      sql.includes("reset_at") ? { rows: [{ reset_at: 0 }] } : { rows: [], rowCount: 0 },
+    );
+    const res = await app.request(
+      `/api/books/${minimalHash}/share`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ guide: sampleGuide(minimalHash) }),
+      },
+      { BOOKS: mockBucket as unknown as WorkerEnv["BOOKS"], DATABASE_URL: "postgres://mock" },
+    );
+    expect(res.status).toBe(404);
+    expect(mockBucket.put).not.toHaveBeenCalled();
   });
 
   it("GET /api/books/:hash/guide sin fila ni libro compartido responde 404", async () => {

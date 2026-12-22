@@ -97,9 +97,15 @@
   font-weight: 600;
 }
 
-.adm-stat-delta.is-up { color: var(--accent-success); }
-.adm-stat-delta.is-down { color: var(--vermilion); }
-.adm-stat-delta.is-flat { color: var(--ink-soft); }
+.adm-stat-delta.is-up {
+  color: var(--accent-success);
+}
+.adm-stat-delta.is-down {
+  color: var(--vermilion);
+}
+.adm-stat-delta.is-flat {
+  color: var(--ink-soft);
+}
 
 .adm-stat-hint {
   font-size: var(--fs-xs);
@@ -239,10 +245,21 @@
   vector-effect: non-scaling-stroke;
 }
 
-.chart-line-tone-0 { stroke: var(--vermilion); }
-.chart-line-tone-1 { stroke: var(--chroma-blue); stroke-dasharray: 6 3; }
-.chart-line-tone-2 { stroke: var(--accent-success); stroke-dasharray: 2 3; }
-.chart-line-tone-3 { stroke: var(--amber); stroke-dasharray: 10 3 2 3; }
+.chart-line-tone-0 {
+  stroke: var(--vermilion);
+}
+.chart-line-tone-1 {
+  stroke: var(--chroma-blue);
+  stroke-dasharray: 6 3;
+}
+.chart-line-tone-2 {
+  stroke: var(--accent-success);
+  stroke-dasharray: 2 3;
+}
+.chart-line-tone-3 {
+  stroke: var(--amber);
+  stroke-dasharray: 10 3 2 3;
+}
 
 .chart-legend {
   list-style: none;
@@ -268,10 +285,18 @@
   background: currentColor;
 }
 
-.chart-legend-item.chart-line-tone-0 .chart-legend-swatch { background: var(--vermilion); }
-.chart-legend-item.chart-line-tone-1 .chart-legend-swatch { background: var(--chroma-blue); }
-.chart-legend-item.chart-line-tone-2 .chart-legend-swatch { background: var(--accent-success); }
-.chart-legend-item.chart-line-tone-3 .chart-legend-swatch { background: var(--amber); }
+.chart-legend-item.chart-line-tone-0 .chart-legend-swatch {
+  background: var(--vermilion);
+}
+.chart-legend-item.chart-line-tone-1 .chart-legend-swatch {
+  background: var(--chroma-blue);
+}
+.chart-legend-item.chart-line-tone-2 .chart-legend-swatch {
+  background: var(--accent-success);
+}
+.chart-legend-item.chart-line-tone-3 .chart-legend-swatch {
+  background: var(--amber);
+}
 
 /* ---------- Mapa de calor ---------- */
 
@@ -288,7 +313,9 @@
   align-items: center;
 }
 
-.chart-heat-corner { grid-column: 1; }
+.chart-heat-corner {
+  grid-column: 1;
+}
 
 .chart-heat-collabel {
   font-size: 9px;
@@ -401,11 +428,7 @@
 }
 
 .chart-cohort-cell {
-  background: color-mix(
-    in srgb,
-    var(--vermilion) calc(var(--i, 0) * 60%),
-    var(--paper-sunken)
-  );
+  background: color-mix(in srgb, var(--vermilion) calc(var(--i, 0) * 60%), var(--paper-sunken));
 }
 
 .chart-cohort-cell .chart-cohort-n {
@@ -431,12 +454,24 @@
   display: block;
 }
 
-.chart-seg-tone-0 { background: var(--vermilion); }
-.chart-seg-tone-1 { background: var(--chroma-blue); }
-.chart-seg-tone-2 { background: var(--accent-success); }
-.chart-seg-tone-3 { background: var(--amber); }
-.chart-seg-tone-4 { background: var(--chroma-crimson); }
-.chart-seg-tone-5 { background: var(--ink-faint); }
+.chart-seg-tone-0 {
+  background: var(--vermilion);
+}
+.chart-seg-tone-1 {
+  background: var(--chroma-blue);
+}
+.chart-seg-tone-2 {
+  background: var(--accent-success);
+}
+.chart-seg-tone-3 {
+  background: var(--amber);
+}
+.chart-seg-tone-4 {
+  background: var(--chroma-crimson);
+}
+.chart-seg-tone-5 {
+  background: var(--ink-faint);
+}
 
 .chart-seg-legend .chart-legend-swatch {
   height: 0.7rem;
@@ -444,12 +479,24 @@
   border-radius: 2px;
 }
 
-.chart-seg-legend .chart-seg-tone-0 { background: var(--vermilion); }
-.chart-seg-legend .chart-seg-tone-1 { background: var(--chroma-blue); }
-.chart-seg-legend .chart-seg-tone-2 { background: var(--accent-success); }
-.chart-seg-legend .chart-seg-tone-3 { background: var(--amber); }
-.chart-seg-legend .chart-seg-tone-4 { background: var(--chroma-crimson); }
-.chart-seg-legend .chart-seg-tone-5 { background: var(--ink-faint); }
+.chart-seg-legend .chart-seg-tone-0 {
+  background: var(--vermilion);
+}
+.chart-seg-legend .chart-seg-tone-1 {
+  background: var(--chroma-blue);
+}
+.chart-seg-legend .chart-seg-tone-2 {
+  background: var(--accent-success);
+}
+.chart-seg-legend .chart-seg-tone-3 {
+  background: var(--amber);
+}
+.chart-seg-legend .chart-seg-tone-4 {
+  background: var(--chroma-crimson);
+}
+.chart-seg-legend .chart-seg-tone-5 {
+  background: var(--ink-faint);
+}
 
 /* ---------- Tabla de datos ---------- */
 
@@ -539,4 +586,16 @@
 
 .adm-userhead p {
   margin: 0.2rem 0 0;
+}
+
+.adm-review {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.adm-review p {
+  margin: 0;
 }

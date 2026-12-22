@@ -9,7 +9,7 @@ import { checkEpubHeader, EPUB_MAX_BYTES } from "../shared/epub-check";
 import { extractEpubMeta, extractEpubCover, isHashLikeIdentifier } from "../shared/epub-meta";
 import { genreFromSubjects, isBookGenre } from "../shared/book-genres";
 import { sanitizePaperBookGuide } from "../shared/paper-guide";
-import { invalidateCommunityGuides, publishedGuideHashes } from "./community-guides";
+import { approvedGuideKey, guideKey, publishedGuideHashes } from "./community-guides";
 import { getSession } from "./session";
 import { purgeKindleBookCache } from "./kindle/cache";
 import { HASH_PATTERN, checkUserBooksQuota, deleteUserBookRecord, listUserBookFlags, recordUserBook, setUserBookCover, type BookFlags } from "./book-store";
@@ -22,7 +22,6 @@ const bookCoverKey = (userId: string, hash: string) => `covers/${userId}/${hash}
 // Guías de papel comunitarias (modelo A1): un solo objeto por sha256,
 // fuera del espacio `books/` de cualquier usuario — jamás contiene el
 // EPUB, solo el índice de capítulos y sus listas de palabras.
-const guideKey = (hash: string) => `guides/${hash}.json`;
 
 books.get("/api/books", async (context) => {
   const booksBucket = context.env.BOOKS;
@@ -398,8 +397,17 @@ books.get("/api/books/community", async (context) => {
   const finish = async (rows: Array<Record<string, unknown>>) => {
     const books = collect(rows);
     const guides = await publishedGuideHashes(context.env.BOOKS);
-    if (!guides) return books;
-    return books.filter((book) => guides.has(book.hash));
+    // Sin poder comprobar la aprobación no se muestra nada.
+    if (!guides) return [];
+    // El título y el autor son los que se revisaron, no los de la fila de
+    // quien la compartió después.
+    return books.flatMap((book) => {
+      const reviewed = guides.get(book.hash);
+      if (!reviewed) return [];
+      return [
+        { ...book, title: reviewed.title || book.title, author: reviewed.author || book.author },
+      ];
+    });
   };
 
   if (getConnectionString(context.env)) {
@@ -492,12 +500,16 @@ books.get("/api/books/:hash/guide", async (context) => {
   if (!flags.has(hash) && (!donor || donor === "unavailable"))
     return context.json({ error: "Guía no encontrada." }, 404);
 
-  const object = await booksBucket.get(guideKey(hash));
+  // La pendiente solo la recupera quien ya tiene la fila (su autor o quien
+  // la adjuntó antes de que hubiera revisión).
+  const object =
+    (await booksBucket.get(approvedGuideKey(hash))) ??
+    (flags.has(hash) ? await booksBucket.get(guideKey(hash)) : null);
   if (!object) return context.json({ error: "Guía no encontrada." }, 404);
   return new Response(object.body, {
     headers: {
       "content-type": "application/json",
-      "cache-control": "private, max-age=86400, immutable",
+      "cache-control": "private, max-age=3600",
     },
   });
 });
@@ -633,8 +645,9 @@ books.get("/api/books/:hash/cover", async (context) => {
 // El lector marca su EPUB como compartido (`shared`) y sube la GUÍA
 // de papel generada en su dispositivo: `guides/{hash}.json` guarda el
 // índice de capítulos y la lista alfabética de formas — cero texto del
-// autor, cero portada. Otras cuentas la ven en «Comunidad» y la
-// adjuntan como entrada propia `paper_only` (size_bytes=0, sin cuota):
+// autor, cero portada. Queda pendiente hasta que el dueño la aprueba
+// (community-review.ts); solo entonces otras cuentas la ven en «Comunidad»
+// y la adjuntan como entrada propia `paper_only` (size_bytes=0, sin cuota):
 // abre el índice del modo papel y jamás el lector, porque el EPUB
 // nunca sale del espacio privado del donante. El catálogo deduplica
 // por `book_id` (= sha256 del archivo origen).
@@ -809,19 +822,14 @@ books.put("/api/books/:hash/share", async (context) => {
     guide?: unknown;
     genre?: unknown;
   } | null;
+  const booksBucket = context.env.BOOKS;
+  let guide: ReturnType<typeof sanitizePaperBookGuide> = null;
   if (body?.guide !== undefined) {
-    const booksBucket = context.env.BOOKS;
     if (!booksBucket)
       return context.json({ error: "El almacenamiento no está configurado." }, 503);
-    const guide = sanitizePaperBookGuide(body.guide, hash);
+    guide = sanitizePaperBookGuide(body.guide, hash);
     if (!guide)
       return context.json({ error: "La guía del libro no es válida." }, 400);
-    await booksBucket.put(guideKey(hash), JSON.stringify(guide), {
-      httpMetadata: { contentType: "application/json" },
-    });
-    // La guía ya es visible para el listado comunitario: la caché del
-    // isolate debe olvidarla en la siguiente petición.
-    invalidateCommunityGuides();
   }
   // Género declarado al compartir: solo valores de BOOK_GENRES; un
   // string ajeno se normaliza a "" (la columna queda sin clasificar,
@@ -832,7 +840,15 @@ books.put("/api/books/:hash/share", async (context) => {
         ? body.genre
         : ""
       : undefined;
-  return setBookShared(context.env, context, session.user.id, hash, true, genre);
+  // Primero la fila: responde 404 si el libro no es suyo, y así nadie pisa la
+  // guía de un libro ajeno.
+  const response = await setBookShared(context.env, context, session.user.id, hash, true, genre);
+  if (response.ok && guide && booksBucket) {
+    await booksBucket.put(guideKey(hash), JSON.stringify(guide), {
+      httpMetadata: { contentType: "application/json" },
+    });
+  }
+  return response;
 });
 
 books.delete("/api/books/:hash/share", async (context) => {
@@ -857,7 +873,7 @@ books.get("/api/books/community/:hash/cover", async (context) => {
 });
 
 // Adjuntar (modelo A1): NO se copia el EPUB ni la portada del donante.
-// Se lee la guía `guides/{hash}.json`, se inserta la fila paper_only
+// Se lee la guía aprobada, se inserta la fila paper_only
 // del usuario (size_bytes=0, sin cuota) y se devuelve la guía en la
 // respuesta para que el cliente la guarde en IndexedDB — ~40 kB y el
 // modo papel queda disponible offline desde el primer toque.
@@ -882,7 +898,7 @@ books.post("/api/books/community/:hash/attach", async (context) => {
   if (donor.user_id === session.user.id)
     return context.json({ error: "Ese libro ya es tuyo." }, 409);
 
-  const guideObject = await booksBucket.get(guideKey(hash));
+  const guideObject = await booksBucket.get(approvedGuideKey(hash));
   if (!guideObject)
     return context.json({ error: "La guía de este libro ya no está disponible." }, 404);
   const guide = sanitizePaperBookGuide(
