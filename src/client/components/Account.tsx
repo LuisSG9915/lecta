@@ -13,7 +13,7 @@ import {
   saveSessionValue,
   type DbScope,
 } from "../lib/idb";
-import { loadUseAi, saveUseAi } from "../lib/ai-pref";
+import { loadAiConsent, saveUseAi } from "../lib/ai-pref";
 import { clearLastUserId } from "../lib/last-user";
 import { loadHistoryEnabled, saveHistoryEnabled } from "../lib/reading-events";
 import {
@@ -221,7 +221,7 @@ export default function Account({
   const [online, setOnline] = useState(() => navigator.onLine);
   // Preferencia «Usar IA»: se lee una vez al abrir el panel y el
   // interruptor la persiste; los demás componentes la releen al montar.
-  const [useAi, setUseAi] = useState(true);
+  const [useAi, setUseAi] = useState(false);
   // Preferencia «historial de lectura» (trayecto local): misma mecánica.
   const [historyOn, setHistoryOn] = useState(true);
   // Preferencia «compañero y logros» (el gato del Cuaderno): igual.
@@ -338,8 +338,8 @@ export default function Account({
   useEffect(() => {
     let cancelled = false;
     const scope = captureDbScope();
-    void loadUseAi(scope).then((on) => {
-      if (!cancelled) setUseAi(on);
+    void loadAiConsent(scope).then((consent) => {
+      if (!cancelled) setUseAi(consent === "yes");
     });
     void loadHistoryEnabled(scope).then((on) => {
       if (!cancelled) setHistoryOn(on);
@@ -1252,8 +1252,8 @@ export default function Account({
                   <span className="setting-label">Usar IA para definir y corregir</span>
                   <p className="setting-hint">
                     {useAi
-                      ? "Activo: explicaciones contextuales de pasajes y ayuda adaptativa. Solo viaja la palabra y su oración (máx. 500 caracteres): nunca el libro, tu cuenta ni tu actividad."
-                      : "Desactivado: solo definiciones del catálogo local y Wikcionario."}
+                      ? "Activo: definiciones, explicaciones, traducciones y nota semanal. Se envía solo el texto necesario y, para la nota, cifras de tu semana: nunca el libro completo, tu nombre ni tu correo."
+                      : "Apagado: no se envía nada a la IA. Solo definiciones del catálogo local y Wikcionario."}
                   </p>
                 </div>
                 <Toggle

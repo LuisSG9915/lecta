@@ -34,7 +34,7 @@ import { pushWordsToServer } from "../lib/vocab";
 import { incrementCollectionPendingCount } from "../lib/sync-state";
 import { recordLookupLapse, recordReview } from "../lib/reviews";
 import type { Card } from "../lib/fsrs-light";
-import { loadUseAi } from "../lib/ai-pref";
+import { loadAiConsent } from "../lib/ai-pref";
 import { loadNativeLanguage } from "../lib/settings";
 import { setFreeAiRemaining } from "../lib/account-plan";
 import { triggerHaptic } from "../lib/haptics";
@@ -597,13 +597,13 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     void dictPromise.then(async (entry) => {
       if (abortCtrl.signal.aborted) return;
       if (entry) setLocalEntry(entry);
-      const aiOn = await loadUseAi(scope).catch(() => true);
+      const consent = await loadAiConsent(scope);
       if (abortCtrl.signal.aborted) return;
-      setUseAi(aiOn);
+      setUseAi(consent !== "no");
       if (entry?.shortDefinition?.trim()) {
         setMeaning({ text: entry.shortDefinition, source: "dictionary" });
         setMeaningStatus("ready");
-      } else if (canExplain && aiOn) {
+      } else if (canExplain && consent === "yes") {
         requestAiMeaning();
       } else {
         setMeaningStatus("unavailable");

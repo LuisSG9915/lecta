@@ -34,6 +34,7 @@ import { Companion } from "./components/Companion";
 import { triggerHaptic } from "./lib/haptics";
 import Shelf, { type ShelfItem, type ShelfListenRequest, type BookLike } from "./components/Shelf";
 import BookCover from "./components/BookCover";
+import AiConsentPrompt from "./components/AiConsentPrompt";
 import Dialog from "./components/Dialog";
 import AppNav, { type NavDestination } from "./components/AppNav";
 import Notice from "./components/Notice";
@@ -3120,6 +3121,8 @@ export default function App() {
           </div>
         </Dialog>
       ) : null}
+
+      <AiConsentPrompt />
 
       {showDiagnostics ? (
         <Suspense fallback={null}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accountFetch } from "./account-fetch";
+import { aiFetch } from "./ai-consent";
 import { loadSessionValue, saveSessionValue, StaleScopeError } from "./idb";
 import type { DbScope } from "./idb";
 import { isLikelyProperNoun } from "./character-helper";
@@ -179,7 +179,7 @@ export async function requestPageRecap(
     if (cached) return cached;
   }
   try {
-    const res = await accountFetch(
+    const res = await aiFetch(
       "/api/ai/page-recap",
       {
         method: "POST",

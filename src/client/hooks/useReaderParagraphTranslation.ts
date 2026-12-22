@@ -135,7 +135,7 @@ export function useReaderParagraphTranslation(deps: Deps): (paragraph: HTMLEleme
         latest.current.setToastMessage("Inicia sesión para traducir el párrafo completo.");
         return;
       }
-      const aiOn = await loadUseAi(scope).catch(() => true);
+      const aiOn = await loadUseAi(scope);
       if (!aiOn) {
         latest.current.setToastMessage("Activa «Usar IA» para traducir el párrafo completo.");
         return;

@@ -1,4 +1,5 @@
 import { accountFetch } from "./account-fetch";
+import { aiFetch } from "./ai-consent";
 import {
   getCachedLexicon,
   getCachedLexiconBatch,
@@ -475,7 +476,7 @@ export async function enrichBatch(
 ): Promise<EnrichBatchResult> {
   forgetBatchForms(forms, language);
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/lexicon/enrich-batch",
       {
         method: "POST",
@@ -483,6 +484,8 @@ export async function enrichBatch(
         body: JSON.stringify({ forms, language }),
       },
       scope,
+      // Lo dispara el lector solo, sin toque: nunca interrumpe preguntando.
+      { ask: false },
     );
     const data = (await response.json()) as {
       instanceId?: string;
@@ -507,7 +510,7 @@ export async function enrichWord(
 ): Promise<LookupResult> {
   forgetBatchForms([form], language);
   try {
-    let response = await accountFetch(
+    let response = await aiFetch(
       "/api/ai/enrich",
       {
         method: "POST",
@@ -517,7 +520,7 @@ export async function enrichWord(
       scope,
     );
     if (response.status === 404) {
-      response = await accountFetch(
+      response = await aiFetch(
         "/api/lexicon/enrich",
         {
           method: "POST",
@@ -573,7 +576,7 @@ export async function explainInContext(
   nativeLanguage?: string,
 ): Promise<ExplainResult> {
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/lexicon/explain",
       {
         method: "POST",
@@ -649,7 +652,7 @@ export async function explainInPassage(
     passage: sentence,
   };
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/ai/explain-in-passage",
       {
         method: "POST",
@@ -704,7 +707,7 @@ export async function requestCharacterRecap(
   scope?: DbScope,
 ): Promise<CharacterRecapResult> {
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/ai/character-recap",
       {
         method: "POST",
@@ -863,7 +866,7 @@ export async function fetchItems(
   scope?: DbScope,
 ): Promise<ItemsResult> {
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/lexicon/items",
       {
         method: "POST",
@@ -925,7 +928,7 @@ export async function verifySentence(
   nativeLanguage = "es",
 ): Promise<VerifyResult> {
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/lexicon/verify-sentence",
       {
         method: "POST",

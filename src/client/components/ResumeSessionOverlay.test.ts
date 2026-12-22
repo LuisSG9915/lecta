@@ -233,6 +233,7 @@ describe("ResumeSessionOverlay «¿Quién era…?»", () => {
           "Dante miró a Virgilio.",
         ],
       }),
+      expect.anything(),
     );
   });
 });

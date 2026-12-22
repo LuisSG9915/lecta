@@ -116,7 +116,14 @@ test.describe("Lecta — traducción por párrafo", () => {
     await expect(firstButton).toBeVisible({ timeout: 10_000 });
     const p1 = page.locator(".book-content p", { hasText: "E01 ·" });
     const before = await p1.evaluate((el) => el.textContent);
+    // La primera vez pregunta antes de enviar nada a la IA; la respuesta se recuerda.
     await firstButton.click();
+    const consent = page.getByRole("dialog", { name: "Usar inteligencia artificial" });
+    await expect(consent).toBeVisible();
+    expect(translateCalls).toBe(0);
+    if (process.env.SHOT) await page.waitForTimeout(500).then(() => page.screenshot({ path: process.env.SHOT }));
+    await consent.getByRole("button", { name: "Usar IA", exact: true }).click();
+    await expect(consent).toHaveCount(0);
     const slot = page.locator(".book-content .paragraph-translation").first();
     await expect(slot).toHaveText("E01 · La vieja casa seguía al final del camino.");
     expect(await p1.evaluate((el) => el.textContent)).toBe(before);

@@ -4,6 +4,7 @@ import {
   useRecapSpeech,
   type SceneReturnRecap,
 } from "../lib/page-recap";
+import { captureDbScope } from "../lib/idb";
 import { requestCharacterRecap } from "../lib/lexicon";
 import { trackPlanEvent } from "../lib/plan-events";
 import Icon from "./Icon";
@@ -100,7 +101,7 @@ export default function ResumeSessionOverlay({
       entityName: name,
       bookTitle,
       excerptsSoFar,
-    });
+    }, captureDbScope());
     inflightRef.current.delete(name);
     const clear = () =>
       setPending((prev) => {

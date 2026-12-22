@@ -87,9 +87,18 @@ export default function LegalNotice({
             </p>
             <h4 style={{ margin: "var(--s-3) 0 var(--s-1)" }}>Consultas de Inteligencia Artificial</h4>
             <p>
-              Si activas la ayuda de inteligencia artificial para definiciones o explicaciones en contexto,
-              únicamente se envía al modelo la palabra consultada y su oración inmediata (hasta 500 caracteres).
-              El contenido completo del libro, tus credenciales y tu identidad nunca se transmiten al proveedor del modelo.
+              La inteligencia artificial viene apagada. Lecta te pregunta la primera vez que haga falta y no
+              envía nada hasta que aceptes. Puedes apagarla cuando quieras en Tú.
+            </p>
+            <p>
+              Con ella encendida se envía solo el texto necesario: palabras y su frase, el fragmento o párrafo
+              que pides explicar, resumir o traducir, las oraciones que escribes para practicar y, para tu nota
+              semanal, cifras de lectura y el título del libro. Nunca se envían el libro completo, tu nombre, tu
+              correo ni tus credenciales.
+            </p>
+            <p>
+              Lo procesa Cloudflare (Workers AI) con un modelo de DeepSeek. Si ese servicio falla, la petición va
+              a DeepSeek, empresa con sede en China, que aplica su propia política de datos.
             </p>
             <h4 style={{ margin: "var(--s-3) 0 var(--s-1)" }}>Sin rastreadores ni anuncios</h4>
             <p>

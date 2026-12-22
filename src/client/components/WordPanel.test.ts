@@ -78,7 +78,7 @@ vi.mock("../lib/reviews", () => ({
 }));
 
 vi.mock("../lib/ai-pref", () => ({
-  loadUseAi: vi.fn(async () => true),
+  loadAiConsent: vi.fn(async () => "yes"),
 }));
 
 vi.mock("../lib/game", () => ({

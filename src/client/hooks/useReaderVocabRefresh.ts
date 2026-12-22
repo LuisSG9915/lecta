@@ -57,7 +57,7 @@ export function useReaderVocabRefresh({
       // más que perseguir candidatas del análisis.
       if (!savedEnrichSentRef.current) {
         savedEnrichSentRef.current = true;
-        const aiOn = await loadUseAi(scope).catch(() => true);
+        const aiOn = await loadUseAi(scope);
         if (aiOn && scope.userId) {
           const forms = selectSavedForEnrichment(storedWords, new Set(), SAVED_ENRICH_CAP);
           if (forms.length) void enrichBatch(forms, language, scope);

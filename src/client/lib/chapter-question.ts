@@ -3,7 +3,7 @@
 // puntúa ni corrige. Con IA: `/api/ai/chapter-question`, guardada por usuario
 // en IndexedDB por (libro, sección, huella del tramo). Sin IA, sin red o sin
 // cuota: una reflexión serena armada en el dispositivo con el propio texto.
-import { accountFetch } from "./account-fetch";
+import { aiFetch } from "./ai-consent";
 import { loadUseAi } from "./ai-pref";
 import { loadSessionValue, saveSessionValue, StaleScopeError } from "./idb";
 import type { DbScope } from "./idb";
@@ -192,7 +192,7 @@ export async function requestChapterQuestion(
 
   try {
     const catalogId = await resolveCatalogId(request.bookHash, scope);
-    const res = await accountFetch(
+    const res = await aiFetch(
       "/api/ai/chapter-question",
       {
         method: "POST",

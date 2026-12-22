@@ -1,4 +1,4 @@
-import { accountFetch } from "./account-fetch";
+import { aiFetch } from "./ai-consent";
 import type { DbScope } from "./idb";
 import type {
   BilingualScaffoldingProfile,
@@ -49,7 +49,7 @@ export async function translateParagraph(
   if (!trimmed) return "";
 
   try {
-    const res = await accountFetch(
+    const res = await aiFetch(
       "/api/ai/translate",
       {
         method: "POST",
@@ -86,7 +86,7 @@ export async function translateParagraphResult(
   const trimmed = text.trim();
   if (!trimmed) return { ok: false, reason: "error" };
   try {
-    const res = await accountFetch(
+    const res = await aiFetch(
       "/api/ai/translate",
       {
         method: "POST",

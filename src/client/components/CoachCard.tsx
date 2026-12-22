@@ -3,7 +3,8 @@
 // free (402) muestra el titular y la nota de Lecta+; sin sesión u otro
 // fallo, nada.
 import { useEffect, useState } from "react";
-import { accountFetch } from "../lib/account-fetch";
+import { aiFetch } from "../lib/ai-consent";
+import { captureDbScope } from "../lib/idb";
 
 type State = { kind: "loading" } | { kind: "coach"; text: string } | { kind: "none" };
 
@@ -12,7 +13,7 @@ export default function CoachCard() {
 
   useEffect(() => {
     let alive = true;
-    accountFetch("/api/coach/weekly")
+    aiFetch("/api/coach/weekly", undefined, captureDbScope(), { ask: false })
       .then(async (res) => {
         if (!alive) return;
         if (!res.ok) return setState({ kind: "none" });

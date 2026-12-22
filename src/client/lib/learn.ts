@@ -1,4 +1,4 @@
-import { accountFetch } from "./account-fetch";
+import { aiFetch } from "./ai-consent";
 import { loadUseAi } from "./ai-pref";
 import { isDue } from "./fsrs-light";
 import { knowledgeKey, type DbScope, type KnownWord, type SavedWord } from "./idb";
@@ -329,7 +329,7 @@ export async function evaluateSentenceWithAi(
   }
 
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/ai/evaluate-sentence",
       {
         method: "POST",
@@ -571,7 +571,7 @@ export async function generateMicroStoryWithAi(
     input.words.find((w) => w.bookTitle?.trim())?.bookTitle?.trim();
 
   try {
-    const response = await accountFetch(
+    const response = await aiFetch(
       "/api/ai/micro-story",
       {
         method: "POST",
