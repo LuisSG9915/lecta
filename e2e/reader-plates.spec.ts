@@ -52,6 +52,19 @@ const openInPages = async (page: Page) => {
 test.describe("Lecta — láminas al final del spine", () => {
   test.use({ viewport: { width: 360, height: 777 } });
 
+  test("las imágenes del libro nunca se piden al servidor", async ({ page }) => {
+    const leaked: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (request.resourceType() !== "image" || !url.protocol.startsWith("http")) return;
+      if (!/^\/(icons|assets|fonts|favicon)/.test(url.pathname)) leaked.push(url.pathname);
+    });
+    await openInPages(page);
+    // El análisis del libro entero recorre también las láminas.
+    await page.waitForTimeout(3_000);
+    expect(leaked).toEqual([]);
+  });
+
   test("en páginas, la última página no entra en láminas y ofrece el colofón", async ({ page }) => {
     test.setTimeout(120_000);
     await openInPages(page);

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ChapterCatalog } from "../lib/chapters";
 import { targetAt } from "../lib/chapters";
+import { bindDialogueDashes } from "../lib/dialogue-dash";
 import type { EpubBook } from "../lib/epub";
 import {
   getBookLanguage,
@@ -191,6 +192,7 @@ export function useReaderSectionLoader(options: UseReaderSectionLoaderOptions) {
         // Guiones blandos fuera antes de marcar, medir o anclar: el
         // texto que queda es el mismo con guionado activo o no.
         stripSoftHyphens(sanitized);
+        bindDialogueDashes(sanitized);
         const lang = language || getBookLanguage(book);
         // Si la sección ya estaba analizada, sus marcas (guardadas +
         // predichas) entran desde el primer pintado; si no, llegan al
