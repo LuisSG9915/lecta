@@ -17,6 +17,7 @@ import {
 import { recordPassiveReencounter } from "./reviews";
 import {
   batchLookup,
+  type LexiconEntry,
 } from "./lexicon";
 import {
   cliticBasesFor,
@@ -27,6 +28,7 @@ import {
   type KnowledgeEvidence,
   type VocabProfile,
 } from "./knowledge";
+import { formDict } from "./form-dict";
 import type { MarkLevel } from "./word-level";
 
 /** Un ref de React visto desde aquí: `lib/` no depende de React. */
@@ -121,7 +123,7 @@ export async function refreshProfile(
         bound,
       )
     : null;
-  const entries = result?.ok ? result.entries : {};
+  const entries = result?.ok ? result.entries : formDict<LexiconEntry[]>();
   // Segunda ronda solo para formas sin ficha cuya base clítica se
   // verifica en el catálogo («abrirlo» declara sobre «abrir»). Sin
   // base verificable la forma queda sin medición, como antes.

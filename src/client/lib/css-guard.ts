@@ -13,12 +13,41 @@ export interface AssetRecoveryOptions {
 const RECOVERY_DEBOUNCE_MS = 15_000;
 const RECOVERY_STORAGE_KEY = "lecta_css_recovery_ts";
 
+// Mensajes con que cada navegador (y Vite, para el CSS) anuncia que un chunk
+// no se pudo cargar. `vite:preloadError` también salta si falla la función
+// encadenada al import(): eso es un error de la app y no se cura recargando.
+const CHUNK_LOAD_ERROR =
+  /dynamically imported module|importing a module script failed|unable to preload css|valid javascript mime type/i;
+
+const isChunkLoadError = (payload: unknown): boolean =>
+  CHUNK_LOAD_ERROR.test(payload instanceof Error ? payload.message : String(payload ?? ""));
+
+const PROBE_TIMEOUT_MS = 4_000;
+
+// Sin servidor, borrar las cachés deja la app en la página de error del
+// navegador. `/sw-manifest.json` va siempre a la red (public/sw.js).
+async function serverReachable(): Promise<boolean> {
+  if (navigator.onLine === false) return false;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const response = await fetch("/sw-manifest.json", { cache: "no-store", signal: abort.signal });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function triggerSafeAssetRecovery(options: AssetRecoveryOptions = {}): Promise<boolean> {
   if (typeof window === "undefined") return false;
 
   const storage = options.storage ?? window.sessionStorage;
   const debounceMs = options.debounceMs ?? RECOVERY_DEBOUNCE_MS;
   const reload = options.onReload ?? (() => window.location.reload());
+
+  if (!(await serverReachable())) return false;
 
   // 1. Prevención estricta contra bucles infinitos de recarga
   try {
@@ -68,7 +97,7 @@ export function initCssGuard(options: AssetRecoveryOptions = {}): () => void {
 
   // Guardia 1: Errores de precarga de Vite (hashes dinámicos desactualizados)
   const onPreloadError = (event: Event) => {
-    event.preventDefault();
+    if (!isChunkLoadError((event as Event & { payload?: unknown }).payload)) return;
     void triggerSafeAssetRecovery(options);
   };
   window.addEventListener("vite:preloadError", onPreloadError);

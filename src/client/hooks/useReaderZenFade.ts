@@ -12,6 +12,9 @@ type Deps = {
   zenFadeTimerRef: Ref<ReturnType<typeof setTimeout> | null>;
 };
 
+// Alto de la barra superior con margen: donde el dedo busca un botón.
+const BAR_TOUCH_ZONE_PX = 72;
+
 export function useReaderZenFade(deps: Deps): void {
   const { isZenFaded, resetZenFadeTimer, lastActivityAtRef, lastPointerCheckRef, zenFadeTimerRef } = deps;
 
@@ -28,7 +31,10 @@ export function useReaderZenFade(deps: Deps): void {
         clientY = (e as TouchEvent).touches[0].clientY;
       }
       if (isZenFaded) {
-        if ("clientY" in e || clientY < window.innerHeight / 3) {
+        // Un dedo fuera de la barra no la despierta aquí: el click que sigue
+        // la devuelve (useReaderChrome) y, ya despierta, la ocultaría.
+        const isMouse = "clientY" in e && (e as PointerEvent).pointerType !== "touch";
+        if (isMouse || (e.type === "touchstart" && clientY < BAR_TOUCH_ZONE_PX)) {
           resetZenFadeTimer();
         }
       } else {

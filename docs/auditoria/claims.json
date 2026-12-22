@@ -83,7 +83,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/catalog.ts",
-          "line": 455,
+          "line": 475,
           "window": 3,
           "expect": "COVERAGE_FLUID_MIN",
           "why": "la insignia del catálogo usa el mismo umbral"
@@ -334,7 +334,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/reader-evidence.ts",
-          "line": 279,
+          "line": 282,
           "window": 1,
           "expect": "uniqueLemmas\\.size >= 8",
           "why": "el paso registra como máximo 8 lemas"

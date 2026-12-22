@@ -2,6 +2,7 @@ import type { DbScope } from "./idb";
 import { lookupWord, primeLexiconMemoryCache, type LexiconEntry } from "./lexicon";
 import { normalizeGlossaryWord, isWordConsultedInBook } from "./book-glossary";
 import { markWords } from "./marks";
+import { formDict } from "./form-dict";
 import type { MarkLevel } from "./word-level";
 
 export const MAX_ATTENTION_BUDGET = 3;
@@ -140,7 +141,7 @@ export function computeAttentionBudget(
     return { activeHighlights: new Set(), resolvedWords: new Set() };
   }
 
-  const occurrences: Record<string, number> = {};
+  const occurrences = formDict<number>();
   const lowerText = textContext.toLowerCase();
   for (const form of candidateForms) {
     const f = form.toLowerCase();

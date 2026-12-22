@@ -18,6 +18,7 @@ import {
   DEFAULT_THRESHOLD_LEARNER,
   type KnowledgeEvidence,
 } from "./knowledge";
+import { formDict } from "./form-dict";
 import { batchLookup, type LexiconEntry } from "./lexicon";
 import { loadNativeLanguage, readerProfileFor } from "./settings";
 import {
@@ -103,7 +104,7 @@ export async function inputsForCoverage(
       ).catch(() => null),
       loadCalibrationBank().catch(() => undefined),
     ]);
-    const entries = result?.ok ? result.entries : {};
+    const entries = result?.ok ? result.entries : formDict<LexiconEntry[]>();
     // Formas sin ficha cuya base clítica existe: declaran sobre el lema
     // base («abrirlo» → «abrir»), igual que en el lector.
     const bases = cliticBasesFor(credible, entries);

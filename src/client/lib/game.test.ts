@@ -129,6 +129,22 @@ beforeEach(() => {
   disk.clear();
 });
 
+describe("libros terminados por posición", () => {
+  it("el final de un capítulo no termina el libro; el 99 % del libro sí", async () => {
+    let { idb, game } = await freshModules();
+    let scope = idb.captureDbScope();
+    const base = { bookHash: "h1", sectionIndex: 2, scrollTop: 0, updatedAt: T0 };
+    await idb.saveBookPosition({ ...base, ratio: 1, progress: 0.03 }, scope);
+    expect((await game.loadGame(scope)).finishedBooks).toEqual([]);
+
+    // Módulos nuevos: `loadGame` memoriza el estado; el disco se conserva.
+    ({ idb, game } = await freshModules());
+    scope = idb.captureDbScope();
+    await idb.saveBookPosition({ ...base, ratio: 1, progress: 1 }, scope);
+    expect((await game.loadGame(scope)).finishedBooks).toEqual(["h1"]);
+  });
+});
+
 describe("award y el journal", () => {
   it("persiste el evento y la proyección suma su XP", async () => {
     const { idb, game } = await freshModules();

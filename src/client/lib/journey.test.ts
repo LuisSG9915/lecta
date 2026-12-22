@@ -186,19 +186,23 @@ describe("readingRecords", () => {
 });
 
 describe("finishedBookHashes", () => {
-  it("incluye libros con progreso >= 0.99 o en la lista de terminados", () => {
+  it("incluye solo libros con progreso >= 0.99 o en la lista de terminados", () => {
     const positions = [
       { bookHash: "h1", progress: 0.995 },
       { bookHash: "h2", progress: 0.45 },
-      { bookHash: "h3", ratio: 0.999 },
+      // `ratio` es la posición dentro del capítulo: el final de un capítulo
+      // no termina el libro.
+      { bookHash: "h3", progress: 0.03, ratio: 1 },
+      { bookHash: "h5", ratio: 1 },
     ];
     const finished = ["h4", "h1"];
 
     const result = finishedBookHashes(positions, finished);
     expect(result).toContain("h1");
-    expect(result).toContain("h3");
     expect(result).toContain("h4");
     expect(result).not.toContain("h2");
+    expect(result).not.toContain("h3");
+    expect(result).not.toContain("h5");
   });
 });
 

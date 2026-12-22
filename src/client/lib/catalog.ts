@@ -19,6 +19,7 @@ import {
   type AffinityTier,
   type CoverageConfidence,
 } from "./coverage-display";
+import { formDict } from "./form-dict";
 import { loadNativeLanguage, readerProfileFor } from "./settings";
 
 // Catálogo público de Lecta: clásicos de dominio público servidos por
@@ -152,13 +153,32 @@ export function isVocabManifest(data: unknown): data is BookVocabManifest {
   );
 }
 
+// Manifiesto recién leído de JSON: sus diccionarios por forma recuperan la
+// protección de `formDict`. Los conteos que no son número se descartan: los
+// guardados antes traían «function Object…1» en «constructor».
+export function reviveVocabManifest(manifest: BookVocabManifest): BookVocabManifest {
+  return {
+    ...manifest,
+    byForm: formDict(manifest.byForm),
+    ...(manifest.occurrences
+      ? {
+          occurrences: formDict(
+            Object.fromEntries(
+              Object.entries(manifest.occurrences).filter(([, n]) => typeof n === "number"),
+            ),
+          ),
+        }
+      : {}),
+  };
+}
+
 // Reconstruye la vista que predictSection consume: a cada forma sus
 // entradas ya deduplicadas. Los campos que la cobertura no usa
 // (freqRank, senses) quedan vacíos — no viajaron en el manifiesto.
 export function entriesByFormOf(
   manifest: BookVocabManifest,
 ): Record<string, LexiconEntry[]> {
-  const out: Record<string, LexiconEntry[]> = {};
+  const out = formDict<LexiconEntry[]>();
   for (const [form, idxs] of Object.entries(manifest.byForm)) {
     const entries: LexiconEntry[] = [];
     for (const idx of idxs) {
@@ -198,7 +218,7 @@ export async function catalogVocab(
   if (cached != null) {
     try {
       const parsed = JSON.parse(cached);
-      if (isVocabManifest(parsed)) return parsed;
+      if (isVocabManifest(parsed)) return reviveVocabManifest(parsed);
     } catch {
       // Caché corrupto: se re-descarga.
     }
@@ -210,7 +230,7 @@ export async function catalogVocab(
       if (error instanceof StaleScopeError) return;
     },
   );
-  return fresh;
+  return reviveVocabManifest(fresh);
 }
 
 export const catalogCoverUrl = (id: string) => `/api/catalog/${id}/cover`;

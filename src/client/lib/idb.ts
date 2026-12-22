@@ -24,6 +24,7 @@ import {
   type GameJournalEvent,
   type LegacyGameBaseline,
 } from "../../shared/companion-data";
+import { formDict } from "./form-dict";
 import type { GameState } from "../../shared/gamification";
 
 export type StoredBookBinary = Blob | ArrayBuffer | Uint8Array;
@@ -2920,7 +2921,7 @@ export async function getCachedLexiconBatch(
   return withDb(scope, async (db) => {
     const tx = db.transaction("lexiconCache", "readonly");
     const store = tx.objectStore("lexiconCache");
-    const result: Record<string, LexiconEntry[]> = {};
+    const result = formDict<LexiconEntry[]>();
     for (const form of forms) {
       const row = await store.get(lexiconCacheKey(language, form));
       if (row && row.entries?.length) {

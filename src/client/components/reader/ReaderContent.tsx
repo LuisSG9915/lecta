@@ -3,7 +3,7 @@
 //
 // Extraída de Reader.tsx (Fase 7) sin cambiar comportamiento. Es presentacional:
 // recibe estado y callbacks, no posee estado propio.
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { isTouchInput, validateTapIntent } from "../../lib/tap-intent-guard";
 import type { ReaderSelectionButton } from "./ReaderSelectionBar";
 import { ReaderRecapBubble } from "../ReaderRecapBubble";
@@ -100,19 +100,58 @@ const NATIVE_SELECTION_GRACE_MS = 300;
  * Tarjeta de cierre superpuesta en páginas, plegable a una franja para leer
  * las últimas líneas que tapa. Plegar no cambia el alto del visor (la tarjeta
  * va fuera del flujo) y el estado vive en el componente: con `key` por
- * capítulo, el siguiente capítulo la abre desplegada.
+ * capítulo, el siguiente capítulo decide de nuevo. Nace plegada si taparía
+ * texto; la franja (44 px) cabe en el margen inferior de `.book-content`.
  */
-export function PageEndCard({ children }: { children: ReactNode }) {
+export function PageEndCard({
+  children,
+  contentRef,
+}: {
+  children: ReactNode;
+  contentRef?: { current: HTMLElement | null };
+}) {
   const [collapsed, setCollapsed] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const touchedRef = useRef(false);
   const bodyId = useId();
+
+  // Solo pliega, nunca despliega: así no puede oscilar. Se repite si la
+  // tarjeta crece (contenido que llega tarde) hasta que el lector la toque.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const foldIfCovering = () => {
+      const content = contentRef?.current;
+      if (!content || touchedRef.current) return;
+      const lastRect = (node: Node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].filter((r) => r.height > 0).at(-1);
+      };
+      const lastLine =
+        (content.lastElementChild && lastRect(content.lastElementChild)) ?? lastRect(content);
+      if (lastLine && lastLine.bottom > card.getBoundingClientRect().top) setCollapsed(true);
+    };
+    foldIfCovering();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(foldIfCovering);
+    observer.observe(card);
+    // Un aviso al pie achica el visor y repagina: cambia dónde acaba el texto.
+    if (card.parentElement) observer.observe(card.parentElement);
+    return () => observer.disconnect();
+  }, [contentRef]);
+
   return (
-    <div className="page-end-card" data-collapsed={collapsed ? "true" : "false"}>
+    <div ref={cardRef} className="page-end-card" data-collapsed={collapsed ? "true" : "false"}>
       <button
         type="button"
         className="page-end-card-toggle"
         aria-expanded={!collapsed}
         aria-controls={bodyId}
-        onClick={() => setCollapsed((v) => !v)}
+        onClick={() => {
+          touchedRef.current = true;
+          setCollapsed((v) => !v);
+        }}
       >
         <span>{collapsed ? "Mostrar cierre del capítulo" : "Plegar para leer el final"}</span>
         <Icon name="chevron-right" size={16} className="page-end-card-chevron" />
@@ -565,7 +604,7 @@ export function ReaderContent(props: ReaderContentProps) {
   {/* En páginas la tarjeta de cierre va superpuesta dentro del visor: en el
       flujo achicaba el visor, repaginaba y la tarjeta se ocultaba (bucle). */}
   {settings.layout === "pages" && chapterEndCard ? (
-    <PageEndCard key={sectionIndex}>{chapterEndCard}</PageEndCard>
+    <PageEndCard key={sectionIndex} contentRef={containerRef}>{chapterEndCard}</PageEndCard>
   ) : null}
   </div>
   {settings.layout === "pages" ? (

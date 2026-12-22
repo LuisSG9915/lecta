@@ -10,6 +10,7 @@ import {
   type WordMeaning,
 } from "./idb";
 import type { LexiconEntry } from "../../shared/lexicon";
+import { formDict } from "./form-dict";
 import { generateLookupCandidates } from "../../shared/word-form";
 export type { LexiconEntry };
 
@@ -393,7 +394,7 @@ export async function batchLookup(
   const requested = [...new Set(forms.filter(Boolean))];
   if (!requested.length) return { ok: true, entries: {} };
   const now = Date.now();
-  const remembered: Record<string, LexiconEntry[]> = {};
+  const remembered = formDict<LexiconEntry[]>();
   const unique: string[] = [];
   for (const form of requested) {
     const hit = options?.fresh ? undefined : batchMemory.get(`${language}|${form}`);
@@ -411,7 +412,7 @@ export async function batchLookup(
       batchMemory.set(`${language}|${form}`, { at: stamp, entries: chunkEntries[form] ?? [] });
   });
   if (!result.ok) return result;
-  return { ok: true, entries: { ...remembered, ...result.entries } };
+  return { ok: true, entries: Object.assign(remembered, result.entries) };
 }
 
 async function batchLookupNetwork(
@@ -423,11 +424,11 @@ async function batchLookupNetwork(
 
   // Si no hay conexión evidente en el navegador, resolver con memoria local
   if (typeof navigator !== "undefined" && !navigator.onLine) {
-    const cached = await getCachedLexiconBatch(language, unique, scope).catch(() => ({}));
+    const cached = await getCachedLexiconBatch(language, unique, scope).catch(() => formDict<LexiconEntry[]>());
     return { ok: true, entries: cached };
   }
 
-  const entries: Record<string, LexiconEntry[]> = {};
+  const entries = formDict<LexiconEntry[]>();
   for (let i = 0; i < unique.length; i += BATCH_LOOKUP_LIMIT) {
     const chunk = unique.slice(i, i + BATCH_LOOKUP_LIMIT);
     try {
@@ -449,7 +450,7 @@ async function batchLookupNetwork(
         }
         return { ok: false, error: data.error ?? "No se pudo consultar el catálogo.", entries: {} };
       }
-      const chunkEntries = (data.entries as Record<string, LexiconEntry[]>) ?? {};
+      const chunkEntries = formDict(data.entries as Record<string, LexiconEntry[]> | undefined);
       Object.assign(entries, chunkEntries);
       onFresh(chunk, chunkEntries);
       void saveCachedLexiconBatch(language, chunkEntries, scope).catch(() => undefined);

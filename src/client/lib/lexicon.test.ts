@@ -29,6 +29,14 @@ const mockFetch = (impl: (forms: string[]) => unknown) =>
   });
 
 describe("batchLookup", () => {
+  it("«constructor» sin ficha no devuelve la propiedad de Object, ni al repetir", async () => {
+    vi.stubGlobal("fetch", mockFetch(() => ({ entries: {} })));
+    for (let i = 0; i < 2; i++) {
+      const result = await batchLookup(["constructor"]);
+      expect(result.entries["constructor"]).toBeUndefined();
+    }
+  });
+
   it("recuerda la respuesta de la red: repetir el lote no vuelve a pedir y solo consulta lo nuevo", async () => {
     const bodies: string[][] = [];
     const spy = mockFetch((forms) => {

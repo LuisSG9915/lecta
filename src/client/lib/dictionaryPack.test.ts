@@ -203,6 +203,47 @@ describe("dictionaryPack", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  it("con Worker, la instalación corre fuera del hilo principal", async () => {
+    const { gz, sha } = packResponse();
+    stubPackInfo("en", sha, gz.length);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(gz)));
+    const posted: { lang: string; data: ArrayBuffer }[] = [];
+    const terminate = vi.fn();
+    class FakeWorker {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      terminate = terminate;
+      postMessage(request: { lang: string; data: ArrayBuffer }) {
+        posted.push(request);
+        queueMicrotask(() => this.onmessage?.({ data: "installed" }));
+      }
+    }
+    vi.stubGlobal("Worker", FakeWorker);
+
+    expect(await ensureDictionaryPack("en")).toBe("installed");
+    expect(posted).toHaveLength(1);
+    expect(posted[0].lang).toBe("en");
+    expect(posted[0].data.byteLength).toBe(gz.length);
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el Worker falla, devuelve «failed» sin instalar en el hilo principal", async () => {
+    const { gz, sha } = packResponse();
+    stubPackInfo("en", sha, gz.length);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(gz)));
+    class BrokenWorker {
+      onerror: (() => void) | null = null;
+      terminate() {}
+      postMessage() {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    vi.stubGlobal("Worker", BrokenWorker);
+
+    expect(await ensureDictionaryPack("en")).toBe("failed");
+    expect((await dictionaryPackStatus("en")).installed).toBe(false);
+  });
+
   it("instalar un idioma no borra al otro", async () => {
     const en = packResponse();
     stubPackInfo("en", en.sha, en.gz.length);

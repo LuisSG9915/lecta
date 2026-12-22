@@ -378,6 +378,7 @@
   font-optical-sizing: auto;
   font-size-adjust: from-font;
   color: var(--ink);
+  /* En páginas, la franja plegada de `.page-end-card` (44px) cabe aquí. */
   padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   /* Sin guionado una palabra larga no debe rebosar la medida:
      break-word la parte por el borde de la caja. */
