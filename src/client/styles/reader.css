@@ -378,7 +378,6 @@
   font-optical-sizing: auto;
   font-size-adjust: from-font;
   color: var(--ink);
-  /* En páginas, la franja plegada de `.page-end-card` (44px) cabe aquí. */
   padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   /* Sin guionado una palabra larga no debe rebosar la medida:
      break-word la parte por el borde de la caja. */
@@ -1265,6 +1264,19 @@ mark.saved-passage--dario {
   inset-block-end: calc(6.75rem + env(safe-area-inset-bottom));
 }
 
+/* En páginas, con las barras ocultas, el aviso ocupa el hueco del dock y el
+   pie: no tapa texto y no hace falta achicar el visor, que repaginaba. */
+.reader[data-layout="pages"][data-dock-ghost="true"] .reader-prep:not(.reader-fatigue-action-pill) {
+  inset-block-end: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.reader[data-layout="pages"][data-dock-ghost="true"]:has(
+    .reader-prep:not(.reader-fatigue-action-pill)
+  )
+  .reader-mini-cat-btn {
+  visibility: hidden;
+}
+
 /* A 360 px el botón dejaba ~70 px al texto («Ajusta qué …»): en pantallas
    estrechas el aviso pasa a dos renglones y se lee entero. */
 @media (max-width: 30rem) {
@@ -1324,6 +1336,14 @@ mark.saved-passage--dario {
    el carril entero sube, porque dentro de él los hijos son static. */
 .reader[data-layout="pages"] .reader-floating-lane {
   bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Barras ocultas y nada más ahí: el carril baja al hueco del dock. */
+.reader[data-layout="pages"][data-dock-ghost="true"]:not(
+    :has(.reader-prep, .reader__pacer-bar, .page-end-card[data-collapsed="true"])
+  )
+  .reader-floating-lane {
+  bottom: calc(36px + env(safe-area-inset-bottom, 0px));
 }
 
 .reader:has(.reader__pacer-bar) .reader-return {
@@ -1402,6 +1422,19 @@ mark.saved-passage--dario {
   box-shadow: 0 -8px 16px var(--paper);
 }
 
+/* Plegada baja al hueco del dock, bajo el pie: el texto llega hasta abajo del
+   visor. Con el dock a la vista ese hueco está ocupado y la franja vuelve al
+   visor (tapa renglón y medio mientras duren las barras). */
+.reader[data-dock-ghost="true"] .page-end-card[data-collapsed="true"] {
+  position: fixed;
+  inset-block-end: calc(40px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Centrada: a la derecha queda el botón del gato. */
+.reader[data-dock-ghost="true"] .page-end-card[data-collapsed="true"] .page-end-card-toggle {
+  justify-content: center;
+}
+
 /* Plegar la tarjeta a una franja deja leer las líneas que tapa. Es solo
    visibilidad: la tarjeta sigue fuera del flujo, el visor no cambia de alto
    y nada repagina. */
@@ -1444,6 +1477,8 @@ mark.saved-passage--dario {
   max-inline-size: none;
   margin-inline: auto;
   padding-inline: 0;
+  /* El hueco del dock ya va en .reader-body; aquí quitaba tres renglones. */
+  padding-bottom: 0;
   transform: translateX(calc(var(--page-x, 0px) + var(--drag-x, 0px)));
   /* Paso de página corto y suave: la curva entra decidida y aterriza
      sin rebote (160–180 ms según el plan de interacción). */
@@ -3608,20 +3643,12 @@ b.lecta-anchor {
 
 /* Los avisos fijos del capítulo (calibración, ayuda, fatiga: todos llevan
    .reader-prep) flotan sobre el texto: sin este hueco tapaban las últimas
-   líneas del capítulo. En páginas el hueco va en .reader-body, que achica
-   el visor (el remedido conserva el ancla con su fracción). El toast de
-   estado no entra: es pasajero y en páginas repaginaría cada vez. Por lo
-   mismo, en páginas tampoco la píldora de fatiga, que sale a mitad de
-   lectura: achicar el visor repaginaría bajo el lector. En desplazamiento
-   el hueco también va en .reader-body y no en .book-content: la navegación
+   líneas del capítulo. En páginas no se reserva nada: achicar el visor
+   repaginaba bajo el lector (38 → 46 páginas), y ahí el aviso baja al hueco
+   del dock. En desplazamiento el hueco va en .reader-body y no en .book-content: la navegación
    «← anterior / Siguiente →» (.reader-end) va después del texto y quedaba
    debajo del aviso. */
 .reader:not([data-layout="pages"]):has(.reader-prep) .reader-body {
-  padding-block-end: calc(152px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px));
-}
-
-.reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
   padding-block-end: calc(152px + env(safe-area-inset-bottom, 0px));
   padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px));
 }
@@ -3630,11 +3657,6 @@ b.lecta-anchor {
    arriba, igual que el carril flotante que sube por él. */
 @media (max-width: 30rem) {
   .reader:not([data-layout="pages"]):has(.reader-prep) .reader-body {
-    padding-block-end: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
-    padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
     padding-block-end: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
     padding-bottom: calc(3.5rem + 7rem + var(--s-4) + env(safe-area-inset-bottom, 0px));
   }
@@ -5209,6 +5231,13 @@ b.lecta-anchor {
   transition:
     opacity var(--dur-2) var(--ease-out),
     transform var(--dur-2) var(--ease-out);
+}
+
+/* Comparte sitio con los avisos del carril y, en páginas, con el número de
+   página: ahí cede. */
+.reader[data-layout="pages"] .reader-progress-invisible-pill,
+.reader:has(.reader-floating-lane > :not(.sr-only)) .reader-progress-invisible-pill {
+  display: none;
 }
 
 .reader-progress-invisible-pill.is-hidden {
@@ -8639,8 +8668,11 @@ b.lecta-anchor {
    de calibración no reserva hueco y el dock se compacta, para que queden
    más que 1–2 renglones de texto. */
 @media (max-height: 30rem) {
-  .reader[data-layout="pages"] .reader-body,
-  .reader[data-layout="pages"]:has(.reader-prep:not(.reader-fatigue-action-pill)) .reader-body {
+  .reader[data-dock-ghost="true"] .page-end-card[data-collapsed="true"] {
+    inset-block-end: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .reader[data-layout="pages"] .reader-body {
     padding-block-end: calc(3rem + env(safe-area-inset-bottom, 0px));
     padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
   }

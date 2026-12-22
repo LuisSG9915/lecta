@@ -16,11 +16,18 @@ describe("reader.css en páginas", () => {
     expect(css).toMatch(/:root:has\(\.reader\[data-layout="pages"\]\)\s*\{\s*overflow: hidden;/);
   });
 
-  it("pantalla baja: el aviso no reserva 152px y el dock se compacta", () => {
+  it("la página usa todo el alto del visor: el hueco del dock ya va en .reader-body", () => {
+    expect(css).toMatch(/\.reader\[data-layout="pages"\] \.book-content\s*\{[^}]*padding-bottom: 0;/);
+  });
+
+  it("un aviso no achica el visor en páginas: repaginaba bajo el lector", () => {
+    expect(css).not.toMatch(/\[data-layout="pages"\]:has\(\.reader-prep[^{]*\.reader-body/);
+  });
+
+  it("pantalla baja: se reserva poco alto y el dock se compacta", () => {
     const i = css.lastIndexOf("@media (max-height: 30rem)");
     expect(i).toBeGreaterThan(0);
     const block = css.slice(i);
-    expect(block).toContain(".reader-prep:not(.reader-fatigue-action-pill)) .reader-body");
     expect(block).not.toContain("152px");
     expect(block).toMatch(/\.reader-dock\s*\{/);
   });
