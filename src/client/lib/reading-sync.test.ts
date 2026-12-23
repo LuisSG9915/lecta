@@ -4,6 +4,7 @@ import {
   listAllAnnotations,
   listAllKnowledge,
   listAllReviews,
+  listIntervals,
   listPositions,
   putAnnotation,
   putKnowledge,
@@ -294,6 +295,37 @@ describe("pushActivityToServer", () => {
   it("si fetch lanza devuelve false", async () => {
     vi.mocked(fetch).mockRejectedValue(new Error("sin red"));
     await expect(pushActivityToServer([interval("i")])).resolves.toMatchObject({ ok: false });
+  });
+
+  // El Kindle escribe eventos puntuales (duración 0, id largo) que el móvil
+  // baja; el servidor los rechaza con 400 si vuelven y la actividad se atascaba.
+  const kindleEvent = (n: number): SavedInterval => ({
+    id: `k_${"a".repeat(64)}_28_${n}_1797273792436`,
+    bookHash: "a".repeat(64),
+    startedAt: 1797273792436 + n,
+    endedAt: 1797273792436 + n,
+  });
+
+  it("no reenvía los eventos puntuales del Kindle y sí las lecturas válidas", async () => {
+    await expect(
+      pushActivityToServer([kindleEvent(1), interval("i1"), kindleEvent(2)]),
+    ).resolves.toMatchObject({ ok: true });
+    expect(putBodies("intervals")).toEqual([[interval("i1")]]);
+  });
+
+  it("syncActivity con solo eventos del Kindle pendientes termina bien y avanza el cursor", async () => {
+    vi.mocked(listIntervals).mockResolvedValueOnce([kindleEvent(1), kindleEvent(2)]);
+    vi.mocked(fetch).mockImplementation(async (_url, init) =>
+      init?.method === "PUT"
+        ? new Response(JSON.stringify({ error: "Faltan los intervalos." }), { status: 400 })
+        : new Response(
+            JSON.stringify({ intervals: [], hasMore: false, nextCursor: 1797999999999 }),
+            { status: 200 },
+          ),
+    );
+    await expect(syncActivity()).resolves.toBe(0);
+    expect(putBodies("intervals")).toEqual([]);
+    expect(getSyncCursor("u1", "activity")).toBe(1797999999999);
   });
 });
 
