@@ -58,6 +58,7 @@ import {
   ACTIVITY_LIMITS,
   REVIEW_LIMITS,
   KNOWLEDGE_LIMITS,
+  cleanActivity,
 } from "../../shared/reading-data";
 
 const LAST_SYNC_KEY = "annotationsLastSyncAt";
@@ -349,7 +350,11 @@ export async function pushActivityToServer(
   if (!bound.userId || !intervals.length) return { ok: true, acceptedMax: 0 };
   if (!isDbScopeActive(bound)) return { ok: false, acceptedMax: 0 };
   const stamp = (item: SavedInterval) => item.endedAt ?? item.startedAt;
-  const sorted = [...intervals].sort((a, b) => stamp(a) - stamp(b));
+  // Los eventos puntuales del Kindle (duración 0) bajan pero el servidor no los
+  // acepta de vuelta: un lote solo con ellos daba 400 y atascaba la colección.
+  const sorted = intervals
+    .filter((item) => cleanActivity(item) !== null)
+    .sort((a, b) => stamp(a) - stamp(b));
   let acceptedMax = 0;
   let lastAcceptedKey: string | undefined;
   try {
