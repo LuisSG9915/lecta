@@ -1312,3 +1312,22 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
   `LECTA_MIGRATE_TIMEOUT_MS=600000`). Pendiente solo re-cargar el índice con
   `--load --gate-ok --remote` cuando gutenberg.org reviva. El script ya
   escribe `search_tokens` (dedup) en el UPSERT.
+
+## Buscar en el código: Graphicle o grep
+
+Esta sección manda sobre el bloque «Graphicle» de abajo, que lo genera la herramienta.
+
+- **Graphicle**: `recall_project` para el porqué de algo; `get_neighbors` cuando ya tienes el nombre
+  exacto. Las preguntas abiertas a `query_graph` traen mucho ruido.
+- **`grep` y lectura**: CSS, props, estado, refs y todos los usos de un nombre.
+- **Para «qué usa X»** o antes de renombrar o borrar X: `get_neighbors` y después `grep -rn "X" src`.
+  El grafo no registra las funciones pasadas como prop (`onBack={closeReader}` en `App.tsx` no salía).
+  Reporta ambos resultados.
+- **Errores visuales**: medir en el navegador antes de proponer la causa.
+- Comprueba en el archivo toda línea que cite Graphicle: dio un rango erróneo para `Reader()`.
+
+<!-- graphicle:start (added by graphicle setup; graphicle disconnect removes it) -->
+## Graphicle
+Use the `graphicle` MCP server for where or how something works, for questions across files or history, and before changing unfamiliar code: `recall_project` or `query_graph` with the question, then `get_node` and `get_neighbors` for one symbol; answers cite file and lines. For an exact identifier you already know, grep is enough.
+Without the server, run `graphicle context "<question>"` in a terminal.
+<!-- graphicle:end -->

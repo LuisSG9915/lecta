@@ -139,3 +139,77 @@ for (const layout of ["scroll", "pages"] as const) {
     expect(hit).toEqual({ text: query, seen: true });
   });
 }
+
+// El reproductor sube el carril flotante; con el aviso de calibración a la vista
+// esa altura dejaba «Volver a donde estaba» encima del aviso.
+for (const { layout, width } of [
+  { layout: "scroll", width: 360 },
+  { layout: "scroll", width: 768 },
+  { layout: "pages", width: 600 },
+] as const) {
+  test(`con la voz, «Volver a donde estaba» no pisa el aviso (${layout}, ${width} px)`, async ({ page, context }) => {
+    await context.addInitScript(() => {
+      const synth = window.speechSynthesis;
+      Object.defineProperty(synth, "speak", {
+        configurable: true,
+        value: (u: SpeechSynthesisUtterance) => {
+          if (u.text.trim()) setTimeout(() => u.onstart?.(new Event("start") as SpeechSynthesisEvent), 20);
+        },
+      });
+      Object.defineProperty(synth, "cancel", { configurable: true, value: () => {} });
+    });
+    await page.setViewportSize({ width, height: 777 });
+    await page.goto("/");
+    await expect(page.locator(".shelf-main")).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
+    await page.locator('input[type="file"][accept*="epub"]').setInputFiles(EPUB);
+    await expect(page.locator(".book-content")).toContainText("P01 ·", { timeout: 30_000 });
+    await page.waitForTimeout(800);
+    const press = (name: string) =>
+      page.getByRole("button", { name }).first().evaluate((el) => (el as HTMLElement).click());
+    if (layout === "pages") {
+      await press("Apariencia y ayudas");
+      await page.getByRole("button", { name: "Por páginas", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(800);
+    }
+    // «Escuchar» desde la estantería acepta la voz del dispositivo sin diálogo.
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Escuchar / }).first().click();
+    await expect(page.locator(".dock-audio-play-btn")).toHaveCount(1, { timeout: 20_000 });
+    await page.waitForTimeout(1_000);
+
+    // El salto detiene la voz: se vuelve a pedir después.
+    await press("Herramientas del libro");
+    await page.getByText("Buscar en el libro", { exact: true }).first().click();
+    await page.locator("input.search-input").fill("P20");
+    await page.locator(".search-hit").first().click();
+    await expect(page.locator(".reader-return")).toHaveCount(1);
+    await page.waitForTimeout(1_000);
+    await press("Escuchar página en voz alta");
+    await expect(page.locator(".dock-audio-play-btn")).toHaveCount(1, { timeout: 10_000 });
+
+    // Mismo marcado que el aviso de calibración (ReaderNotices).
+    await page.evaluate(() => {
+      const notice = document.createElement("div");
+      notice.className = "reader-prep";
+      notice.style.animation = "none";
+      notice.innerHTML =
+        '<span class="reader-prep-text">Ajusta qué palabras te sugiere Lecta antes de cada capítulo.</span>' +
+        '<button type="button" class="btn reader-prep-open">Ajustar mi vocabulario</button>' +
+        '<button type="button" class="reader-return-dismiss">×</button>';
+      document.querySelector(".reader")!.append(notice);
+    });
+    // Las dos alturas del aviso: barras a la vista y ocultas.
+    const gaps = await page.evaluate(() => {
+      const reader = document.querySelector<HTMLElement>(".reader")!;
+      return ["false", "true"].map((ghost) => {
+        reader.dataset.dockGhost = ghost;
+        const back = document.querySelector(".reader-return")!.getBoundingClientRect();
+        const notice = document.querySelector(".reader-prep")!.getBoundingClientRect();
+        return Math.round(notice.top - back.bottom);
+      });
+    });
+    for (const gap of gaps) expect(gap, `separación ${gaps.join(" / ")} px`).toBeGreaterThanOrEqual(0);
+  });
+}

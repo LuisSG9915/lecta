@@ -1295,16 +1295,17 @@ mark.saved-passage--dario {
     flex: 1 1 100%;
     white-space: normal;
   }
+}
 
-  /* El aviso en dos renglones llega a la altura del carril flotante
-     (chip «Volver…», marcapasos): el carril sube por encima. */
-  .reader:has(.reader-prep) .reader-floating-lane {
-    bottom: calc(3.5rem + 7rem + env(safe-area-inset-bottom, 0px));
-  }
+/* El aviso llega a la altura del carril flotante (chip «Volver…», marcapasos):
+   el carril sube por encima. A cualquier ancho: el carril va centrado y el
+   aviso mide hasta 26rem, así que también chocan en tableta. */
+.reader:has(.reader-prep) .reader-floating-lane {
+  bottom: calc(3.5rem + 7rem + env(safe-area-inset-bottom, 0px));
+}
 
-  .reader[data-dock-ghost="false"]:has(.reader-prep) .reader-floating-lane {
-    bottom: calc(6.75rem + 7rem + env(safe-area-inset-bottom, 0px));
-  }
+.reader[data-dock-ghost="false"]:has(.reader-prep) .reader-floating-lane {
+  bottom: calc(6.75rem + 7rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* ---------- «Volver a donde estaba» ---------- */
@@ -6033,8 +6034,10 @@ b.lecta-anchor {
   pointer-events: none;
 }
 
-/* El reproductor es más alto que el dock de lectura: sin esto el aviso lo pisa. */
-.reader:not([data-layout="pages"]):has(.dock-audio-play-btn) .reader-floating-lane {
+/* El reproductor es más alto que el dock de lectura: sin esto el aviso lo pisa.
+   Con .reader-prep a la vista mandan sus reglas, que ya suben más el carril. */
+.reader:not([data-layout="pages"]):not(:has(.reader-prep)):has(.dock-audio-play-btn)
+  .reader-floating-lane {
   bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
 }
 

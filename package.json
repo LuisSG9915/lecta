@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "preview:local": "LECTA_KEEP_DEV_VARS=1 vite build && vite preview",
-    "deploy": "vite build && wrangler deploy",
+    "deploy": "node scripts/deploy.mjs",
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && pnpm mcp:typecheck",
     "lint": "eslint . --max-warnings 0",
     "cap:sync": "vite build && node scripts/cap-sync.mjs",
