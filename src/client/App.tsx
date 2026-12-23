@@ -1,5 +1,6 @@
 import {
   Activity,
+  addTransitionType,
   lazy,
   startTransition,
   Suspense,
@@ -848,6 +849,7 @@ export default function App() {
 
     startSafeViewTransition(() => {
       startTransition(() => {
+        addTransitionType("nav");
         if (dest === "shelf") {
           panelRelease.current?.release();
           panelRelease.current = null;
@@ -861,6 +863,7 @@ export default function App() {
           panelRelease.current = pushOverlay(() => {
             startSafeViewTransition(() => {
               startTransition(() => {
+                addTransitionType("nav");
                 panelRelease.current = null;
                 setShowVocabulary(false);
                 setShowAccount(false);
@@ -2070,6 +2073,7 @@ export default function App() {
     setReaderInitialWord(initialWord);
     startSafeViewTransition(() => {
       startTransition(() => {
+        addTransitionType("nav");
         if ("file" in b && b.file) {
           openBook({ hash: b.hash ?? "", name: b.name ?? b.file.name, file: b.file });
         } else if ("hash" in b && b.hash) {
@@ -2716,7 +2720,10 @@ export default function App() {
             <span className="app-header-section">{activeNavLabel}</span>
             <HeaderCompanionPill />
           </header>
-          <ViewTransition name="app-main">
+          {/* Solo anima al navegar. React apaga sus eventos mientras prepara la
+              transición: si también animara cada carga diferida, los toques y
+              archivos elegidos al arrancar se perderían sin error. */}
+          <ViewTransition name="app-main" default={{ nav: "auto", default: "none" }}>
             <main id="contenido" tabIndex={-1} className="app-main">
               {dbStorageError ? (
                 <section className="db-error-panel" role="alert">
