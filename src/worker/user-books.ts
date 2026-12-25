@@ -6,6 +6,7 @@ import {
   checkUserBooksQuota,
   listUserBookFlags,
   recordUserBook,
+  sha256Hex,
   type BookFlags,
 } from "./book-store";
 import { getConnectionString, isMissingColumnError, withClient, type WorkerEnv } from "./db";
@@ -106,7 +107,6 @@ userBooks.put("/api/user/books/:bookId/file", requireLectaPlus, async (c) => {
   const title = rawTitle ? decodeURIComponent(rawTitle) : bookId;
   const author = rawAuthor ? decodeURIComponent(rawAuthor) : "";
   const language = rawLanguage ? decodeURIComponent(rawLanguage) : "";
-  const sha256 = c.req.header("x-book-sha256") ?? "";
 
   const buffer = await c.req.arrayBuffer();
   if (buffer.byteLength === 0 || buffer.byteLength > EPUB_MAX_BYTES) {
@@ -116,6 +116,13 @@ userBooks.put("/api/user/books/:bookId/file", requireLectaPlus, async (c) => {
   const check = checkEpubBuffer(buffer);
   if (!check.ok) {
     return c.json({ error: check.reason ?? "Archivo EPUB inválido" }, 400);
+  }
+
+  // El identificador da acceso a la caché común del Kindle: tiene que ser el
+  // del contenido, o cualquiera podría registrar el libro de otra cuenta.
+  const sha256 = await sha256Hex(buffer);
+  if (sha256 !== bookId) {
+    return c.json({ error: "El archivo no coincide con el libro." }, 400);
   }
 
   // Verificar cuota acumulada del usuario

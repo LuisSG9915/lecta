@@ -230,3 +230,24 @@ export async function listUserBookFlags(
   }
   return flags;
 }
+
+/** SHA-256 en hexadecimal: el identificador de un libro es el de su contenido. */
+export async function sha256Hex(data: BufferSource): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Tipo de una portada por sus primeros bytes; null si no es una imagen de
+ * mapa de bits conocida. Nunca se usa el tipo que declara el EPUB: con
+ * `text/html` o SVG la portada ejecutaría código en el origen de Lecta.
+ */
+export function rasterImageType(data: Uint8Array): string | null {
+  const starts = (...bytes: number[]) => bytes.every((byte, i) => data[i] === byte);
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  const ascii = (from: number, to: number) => String.fromCharCode(...data.subarray(from, to));
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  return null;
+}

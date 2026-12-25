@@ -426,8 +426,9 @@ export const SAFE_EPUB_ASSET_MIMES = new Set([
   "font/otf",
 ]);
 
+/** Sin scripts por defecto: las vistas que llevan uno piden su nonce. */
 export const KINDLE_HTML_CSP =
-  "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'none'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /** Variante embebible solo desde el mismo origen. El portal /k entero la usa
  * porque la vista previa (/k/preview + panel «Tu Kindle») navega entre sus
@@ -438,8 +439,26 @@ export const KINDLE_HTML_CSP_FRAMED = KINDLE_HTML_CSP.replace(
   "frame-ancestors 'self'",
 );
 
-export function kindleHtmlCspFor(path: string): string {
-  return path.startsWith("/k") ? KINDLE_HTML_CSP_FRAMED : KINDLE_HTML_CSP;
+const scriptNonces = new WeakMap<Request, string>();
+
+/** Nonce de la petición para el <script> de la vista. La cabecera lo lee después. */
+function kindleScriptNonce(request: Request): string {
+  let nonce = scriptNonces.get(request);
+  if (!nonce) {
+    nonce = crypto.randomUUID().replace(/-/g, "");
+    scriptNonces.set(request, nonce);
+  }
+  return nonce;
+}
+
+export function kindleHtmlCspFor(path: string, request?: Request): string {
+  const base = path.startsWith("/k") ? KINDLE_HTML_CSP_FRAMED : KINDLE_HTML_CSP;
+  const nonce = request && scriptNonces.get(request);
+  // Con nonce, un navegador actual ignora 'unsafe-inline'; queda para los
+  // Kindle viejos, que no entienden nonces y perderían los scripts propios.
+  return nonce
+    ? base.replace("script-src 'none'", `script-src 'nonce-${nonce}' 'unsafe-inline'`)
+    : base;
 }
 
 // Límite por IP y por isolate para la consulta de estado: el código es
@@ -769,6 +788,7 @@ export async function handleKindleLinkPage(c: Context<{ Bindings: WorkerEnv }>) 
 
   return c.html(
     renderKindleLinkView({
+      nonce: kindleScriptNonce(c.req.raw),
       code,
       user: null,
       expired: c.req.query("error") === "expired",
@@ -1094,7 +1114,7 @@ kindleRoutes.use("*", async (c, next) => {
     c.res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
     c.res.headers.set("Pragma", "no-cache");
     c.res.headers.set("Expires", "0");
-    c.res.headers.set("Content-Security-Policy", kindleHtmlCspFor(c.req.path));
+    c.res.headers.set("Content-Security-Policy", kindleHtmlCspFor(c.req.path, c.req.raw));
     c.res.headers.set("X-Content-Type-Options", "nosniff");
     c.res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   }
@@ -1319,6 +1339,7 @@ kindleRoutes.get("/preview/page", async (c) => {
   return c.html(
     toPreviewLinks(
       renderReaderView({
+        nonce: kindleScriptNonce(c.req.raw),
         user,
         inverted,
         bookHash: displayHash,
@@ -2339,6 +2360,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
       const readUrl = `/k/read/${encodeURIComponent(hash)}?section=${chapter.sectionIndex}&page=${pageIndex}&primed=1${renderQuerySuffix}`;
       return html(
         renderKindleChapterPrimingView({
+          nonce: kindleScriptNonce(c.req.raw),
           user,
           inverted,
           bookId: hash,
@@ -2546,6 +2568,7 @@ kindleRoutes.get("/read/:hash", async (c) => {
 
   return html(
     renderReaderView({
+        nonce: kindleScriptNonce(c.req.raw),
       user,
       bookHash: hash,
       bookTitle: chapter.bookTitle,

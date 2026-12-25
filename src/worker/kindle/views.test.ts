@@ -399,7 +399,7 @@ describe("Kindle Views - Seguridad y Escapado Anti-XSS", () => {
 
     it("inyecta el script ultraligero para long-press (450ms) y tap zones laterales", () => {
       const html = renderReaderView(baseProps);
-      expect(html).toContain("<script>");
+      expect(html).toContain("<script nonce=");
       expect(html).toContain("450");
       expect(html).toContain("lookup-active");
       expect(html).toContain("0.25");
@@ -699,7 +699,8 @@ describe("compatibilidad Kindle 4/5 y fixes Ola 1", () => {
         },
       ],
     });
-    expect(html).toContain('onsubmit="return window.lectaKindleAction(event, this)"');
+    expect(html).toContain('class="k-inline-form" data-k-action>');
+    expect(html).not.toMatch(/\son[a-z]+="/i);
     expect(html).not.toContain("lectaKindleAction(event, this, 'o");
   });
 });

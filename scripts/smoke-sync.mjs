@@ -7,7 +7,14 @@
 
 const BASE = process.env.SMOKE_URL ?? "http://127.0.0.1:5174";
 const CANONICAL_EMAIL = process.env.SMOKE_SYNC_EMAIL ?? "sync-smoke-canonical@example.com";
-const PASSWORD = process.env.SMOKE_SYNC_PASSWORD ?? "lecta-smoke-2026";
+// Sin contraseña por defecto: el repositorio es público. En local basta una al
+// azar (cuenta efímera); contra cualquier otro servidor es obligatoria.
+const IS_LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname);
+const PASSWORD = process.env.SMOKE_SYNC_PASSWORD || (IS_LOCAL ? crypto.randomUUID() : "");
+if (!PASSWORD) {
+  console.error("FAIL Falta SMOKE_SYNC_PASSWORD para la cuenta canónica.");
+  process.exit(1);
+}
 
 let failures = 0;
 const check = (name, cond, detail = "") => {

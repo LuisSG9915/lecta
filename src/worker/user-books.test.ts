@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -250,10 +251,11 @@ describe("User Books Cloud Sync (pg en memoria, R2, Kindle fallback)", () => {
   });
 
   it("PUT /api/user/books/:bookId/file guarda el EPUB en R2 y en user_books", async () => {
+    const contentHash = createHash("sha256").update(minimalBytes).digest("hex");
     getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
 
     const res = await app.request(
-      "/api/user/books/book-abc/file",
+      `/api/user/books/${contentHash}/file`,
       {
         method: "PUT",
         headers: {
@@ -268,12 +270,12 @@ describe("User Books Cloud Sync (pg en memoria, R2, Kindle fallback)", () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as { ok: boolean; bookId: string };
     expect(json.ok).toBe(true);
-    expect(json.bookId).toBe("book-abc");
+    expect(json.bookId).toBe(contentHash);
 
     // Verificar en R2
-    expect(r2Store.has("user-books/user-1/book-abc.epub")).toBe(true);
+    expect(r2Store.has(`user-books/user-1/${contentHash}.epub`)).toBe(true);
     // Verificar en la base (pg en memoria)
-    expect(store.has("user-1:book-abc")).toBe(true);
+    expect(store.has(`user-1:${contentHash}`)).toBe(true);
   });
 
   it("GET /api/user/books lista los libros del usuario", async () => {

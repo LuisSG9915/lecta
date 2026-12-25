@@ -1058,10 +1058,23 @@ describe("Kindle Routes (/k and /kindle)", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("font-src 'self'");
-    expect(csp).toContain("script-src 'unsafe-inline'");
+    expect(csp).toContain("script-src 'none'");
     expect(csp).toContain("form-action 'self'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+  });
+
+  it("las vistas con script llevan un nonce distinto en cada respuesta", async () => {
+    const nonces: string[] = [];
+    for (const path of ["/kindle", "/k/kindle"]) {
+      const res = await app.request(path, {}, env);
+      const csp = res.headers.get("content-security-policy") ?? "";
+      const nonce = /script-src 'nonce-([a-f0-9]{32})' 'unsafe-inline'/.exec(csp)?.[1] ?? "";
+      expect(nonce).not.toBe("");
+      expect(await res.text()).toContain(`<script nonce="${nonce}">`);
+      nonces.push(nonce);
+    }
+    expect(new Set(nonces).size).toBe(2);
   });
 
   describe("GET /k/lookup (Diccionario)", () => {
