@@ -14,6 +14,7 @@ type Ref<T> = { current: T };
 type Deps = {
   saveSoon: () => void;
   capturePosition: () => SavedBookPosition | null;
+  pushIfMoved: (pos: SavedBookPosition, scope?: DbScope) => Promise<void>;
   captureDbScope: () => DbScope;
   closeActivity: () => void;
   noteActivity: () => void;
@@ -33,6 +34,7 @@ export function useReaderScrollBars(deps: Deps): void {
   const {
     saveSoon,
     capturePosition,
+    pushIfMoved,
     captureDbScope,
     closeActivity,
     noteActivity,
@@ -101,7 +103,10 @@ export function useReaderScrollBars(deps: Deps): void {
       if (document.visibilityState === "hidden") closeActivity();
       if (document.visibilityState !== "hidden") return;
       const pos = capturePosition();
-      if (pos) void saveBookPosition(pos, captureDbScope());
+      if (!pos) return;
+      const scope = captureDbScope();
+      void saveBookPosition(pos, scope);
+      void pushIfMoved(pos, scope);
     };
     const onPageHide = () => {
       const pos = capturePosition();
@@ -115,5 +120,5 @@ export function useReaderScrollBars(deps: Deps): void {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [saveSoon, capturePosition, captureDbScope, closeActivity, noteActivity, setBarsVisible, setScrollRatio, setActiveScrollFragment, rafPending, lastScrollY, lastScrollRatioRef, activeScrollFragRef, settingsRef, containerRef, currentSectionTargetsRef]);
+  }, [saveSoon, capturePosition, pushIfMoved, captureDbScope, closeActivity, noteActivity, setBarsVisible, setScrollRatio, setActiveScrollFragment, rafPending, lastScrollY, lastScrollRatioRef, activeScrollFragRef, settingsRef, containerRef, currentSectionTargetsRef]);
 }

@@ -789,6 +789,21 @@ describe("palabras guardadas y tarjetas FSRS", () => {
     expect(seed.stores.get("savedWords")?.get("es:vacia")).toEqual(filled);
   });
 
+  it("fillSavedWordMeaning rellena un significado guardado como cadena vacía", async () => {
+    const idb = await freshIdb();
+    dbFor("lecta").stores.set(
+      "savedWords",
+      new Map([["es:vacia", word("vacia", { updatedAt: 9, meaning: "", pos: "" })]]),
+    );
+    const patch = { meaning: "definición", pos: "verbo" };
+    const filled = await idb.fillSavedWordMeaning("es:vacia", 9, patch, idb.captureDbScope());
+    expect(filled).toMatchObject(patch);
+    // Ya completa: la segunda pasada no vuelve a escribir.
+    expect(
+      await idb.fillSavedWordMeaning("es:vacia", filled?.updatedAt, patch, idb.captureDbScope()),
+    ).toBeNull();
+  });
+
   it("fillSavedWordMeaning no escribe si la fila cambió, se borró o ya tiene significado", async () => {
     const idb = await freshIdb();
     const seed = dbFor("lecta");

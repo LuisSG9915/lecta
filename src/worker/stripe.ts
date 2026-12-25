@@ -49,20 +49,16 @@ export async function cancelSubscriptionForDeletion(
 }
 
 /**
- * Antes de borrar la cuenta: cancela la suscripción de Stripe si existe. Se
- * omite sin suscripción o si el plan efectivo ya es free con el periodo
- * vencido. Lanza (y aborta el borrado) solo ante un error real de Stripe.
+ * Antes de borrar la cuenta: cancela la suscripción de Stripe si existe. Un
+ * periodo vencido no significa que haya terminado: con el cobro fallido
+ * (`past_due`) sigue viva y Stripe reintenta, así que siempre se le pregunta.
+ * Lanza (y aborta el borrado) solo ante un error real de Stripe.
  */
 export async function cancelBillingForDeletion(
   env: WorkerEnv,
   userId: string,
-  nowMs = Date.now(),
 ): Promise<void> {
   const plan = await loadUserPlan(env, userId);
   if (!plan?.stripeSubscriptionId) return;
-  // Periodo vencido: la fila ya es free (en prueba inversa sale lecta_plus
-  // con trialEndsAt, pero la suscripción igual terminó).
-  const lapsed = plan.plan === "free" || plan.trialEndsAt !== null;
-  if (lapsed && plan.expiresAt !== null && plan.expiresAt < nowMs) return;
   await cancelSubscriptionForDeletion(env, plan.stripeSubscriptionId);
 }

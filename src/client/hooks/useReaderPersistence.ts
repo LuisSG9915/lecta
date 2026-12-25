@@ -17,6 +17,7 @@ import {
   timeByDay,
 } from "../lib/reading-activity";
 import { DAY_GOAL_MS } from "../lib/reading-goal";
+import { pushPositionsToServer } from "../lib/positions-sync";
 import { pushActivityToServer } from "../lib/reading-sync";
 import { eligibleDelta } from "../lib/reader-presence";
 import type { CompanionSignal } from "../lib/companion-state";
@@ -29,6 +30,14 @@ export interface ActivitySegment {
 export interface DayGoalTracker {
   dayKey: string;
   done: boolean;
+}
+
+/** Mismo punto de lectura, con margen para el redondeo al volver a medir. */
+function samePlace(a: SavedBookPosition, b: SavedBookPosition): boolean {
+  if (a.sectionIndex !== b.sectionIndex) return false;
+  if (a.anchor && b.anchor)
+    return a.anchor === b.anchor && Math.abs((a.anchorOffset ?? 0) - (b.anchorOffset ?? 0)) < 0.02;
+  return Math.abs((a.ratio ?? 0) - (b.ratio ?? 0)) < 0.002;
 }
 
 export interface UseReaderPersistenceOptions {
@@ -237,6 +246,34 @@ export function useReaderPersistence({
     [capturePosition],
   );
 
+  // Último punto que ya está a salvo: el de la apertura o el último enviado.
+  const syncedPlaceRef = useRef<SavedBookPosition | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    syncedPlaceRef.current = null;
+    void loadBookPosition(bookHash, captureDbScope())
+      .then((pos) => {
+        if (!cancelled) syncedPlaceRef.current ??= pos ?? null;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [bookHash]);
+
+  // Salir de la app sin cerrar el libro también sube el punto: si no, otro
+  // dispositivo seguía desde el viejo y luego lo pisaba. Solo si el lector se
+  // movió; un libro abierto y quieto no debe ganarle al avance de otro equipo.
+  const pushIfMoved = useCallback(
+    async (pos: SavedBookPosition, scope: DbScope = captureDbScope()): Promise<void> => {
+      const synced = syncedPlaceRef.current;
+      if (synced && samePlace(synced, pos)) return;
+      const result = await pushPositionsToServer([pos], scope);
+      if (result.ok) syncedPlaceRef.current = pos;
+    },
+    [],
+  );
+
   // Guardado al desmontar o cambiar de libro.
   //
   // Las dependencias de este efecto son sólo `bookHash`: con las funciones
@@ -280,6 +317,7 @@ export function useReaderPersistence({
     saveSoon,
     saveImmediate,
     saveLatest,
+    pushIfMoved,
     loadSavedPosition,
   };
 }

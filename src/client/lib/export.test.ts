@@ -793,6 +793,33 @@ describe("restoreBackupPayload", () => {
     expect(zeroByteBooks).toHaveLength(0);
   });
 
+  it("no borra las guías de papel ni las obras de subtítulos, que no llevan archivo", async () => {
+    await saveBook({ hash: HASH_1, name: "Guía", title: "Guía", addedAt: 1000, data: new Blob([]), paperOnly: true });
+    await saveBook({ hash: HASH_2, name: "Serie", title: "Serie", addedAt: 1000, data: new Blob([]), mediaKind: "tv" });
+    await restoreBackupToDb({
+      books: [
+        { hash: HASH_1, name: "Guía", title: "Guía" },
+        { hash: HASH_2, name: "Serie", title: "Serie" },
+      ],
+    });
+    const hashes = (await listStoredBooks()).map((b) => b.hash);
+    expect(hashes).toEqual(expect.arrayContaining([HASH_1, HASH_2]));
+  });
+
+  it("un artículo sigue marcado como solo local al releerlo", async () => {
+    await saveBook({
+      hash: HASH_3,
+      name: "articulo.epub",
+      addedAt: 1000,
+      data: new Blob(["texto"]),
+      localOnly: true,
+      estimatedMinutes: 4,
+    });
+    const article = (await listStoredBooks()).find((b) => b.hash === HASH_3);
+    expect(article?.localOnly).toBe(true);
+    expect(article?.estimatedMinutes).toBe(4);
+  });
+
   it("si el libro ya existía localmente con binario válido, actualiza metadatos y conserva el binario", async () => {
     await saveBook({
       hash: HASH_1,

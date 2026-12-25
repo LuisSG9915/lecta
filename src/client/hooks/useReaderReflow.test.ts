@@ -176,6 +176,7 @@ describe("useReaderReflow y useReaderScrollBars (transición scroll ↔ páginas
       useReaderScrollBars({
         saveSoon,
         capturePosition: () => null,
+      pushIfMoved: async () => undefined,
         captureDbScope: () => ({ userId: null, generation: 0 }),
         closeActivity: vi.fn(),
         noteActivity,
