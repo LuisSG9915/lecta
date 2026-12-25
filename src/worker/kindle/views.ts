@@ -57,6 +57,11 @@ export type PracticeQuestionItem = {
   totalQuestions: number;
 };
 
+/** JSON para incrustar en un <script>: `<` escapado para que no pueda cerrarlo. */
+function scriptJson(value: string): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 export function escapeHtml(str: string | null | undefined): string {
   if (!str) return "";
   return str
@@ -1451,12 +1456,13 @@ export function renderLoginView(options: {
 }
 
 export function renderKindleLinkView(options: {
+  nonce?: string;
   code: string;
   user?: KindleUser | null;
   expired?: boolean;
   pending?: boolean;
 }): string {
-  const { code, user = null, expired = false, pending = false } = options;
+  const { nonce, code, user = null, expired = false, pending = false } = options;
 
   const noticeHtml = expired
     ? `<div class="alert alert-error" style="text-align:left;">El código anterior expiró. Ingresa este código nuevo en tu celular o PC.</div>`
@@ -1486,7 +1492,7 @@ export function renderKindleLinkView(options: {
         <a href="/k/login" style="display: inline-block; margin-top: 1rem; color: #555; text-decoration: underline;">O inicia sesión con correo y contraseña</a>
       </p>
     </div>
-    <script>
+    <script nonce="${escapeHtml(nonce)}">
       (function() {
         var statusUrl = '/api/kindle/status?code=${encodeURIComponent(code)}';
         function poll() {
@@ -1560,6 +1566,7 @@ export function renderKindlePlanRequiredView(): string {
 }
 
 export function renderReaderView(options: {
+  nonce?: string;
   user: KindleUser | null;
   bookHash: string;
   bookTitle: string;
@@ -1595,6 +1602,7 @@ export function renderReaderView(options: {
   externalCssUrl?: string | null;
 }): string {
   const {
+    nonce,
     user,
     bookHash,
     bookTitle,
@@ -1832,11 +1840,11 @@ export function renderReaderView(options: {
   </main>
 
   <div id="einkRefreshOverlay" class="eink-refresh-overlay" aria-hidden="true"></div>
-  <script>
+  <script nonce="${escapeHtml(nonce)}">
   (function() {
-    var lookupBase = ${JSON.stringify(cleanPageUrl)};
-    var prevUrl = ${JSON.stringify(prevUrl || "")};
-    var nextUrl = ${JSON.stringify(nextUrl || "")};
+    var lookupBase = ${scriptJson(cleanPageUrl)};
+    var prevUrl = ${scriptJson(prevUrl || "")};
+    var nextUrl = ${scriptJson(nextUrl || "")};
 
     function hasClass(el, cls) {
       return !!(el && (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') >= 0);
@@ -2448,6 +2456,7 @@ export function renderPracticeView(options: {
 }
 
 export interface KindleChapterPrimingViewProps {
+  nonce?: string;
   inverted?: boolean;
   bookId: string;
   bookTitle: string;
@@ -2470,6 +2479,7 @@ export interface KindleChapterPrimingViewProps {
 export type KindlePrimingViewParams = KindleChapterPrimingViewProps;
 
 export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewProps): string {
+  const { nonce } = props;
   const bookId = props.bookId || props.bookHash || "";
   const bookTitle = props.bookTitle || "";
   const chapterIndex = props.chapterIndex ?? props.sectionIndex ?? 0;
@@ -2494,7 +2504,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
             <strong class="k-priming-card__surface">${escapeHtml(w.surfaceForm)}</strong>${w.partOfSpeech ? `<span class="k-priming-card__pos">(${escapeHtml(w.partOfSpeech)})</span>` : ""}
           </div>
           <div class="k-priming-card__actions">
-            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this)">
+            <form method="POST" action="/kindle/priming/action" class="k-inline-form" data-k-action>
               <input type="hidden" name="action" value="known" />
               <input type="hidden" name="bookId" value="${escapeHtml(bookId)}" />
               <input type="hidden" name="chapter" value="${chapterIndex}" />
@@ -2503,7 +2513,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
               <input type="hidden" name="returnUrl" value="${escapeHtml(currentUrl)}" />
               <button type="submit" class="k-btn k-btn--small">Ya la sé</button>
             </form>
-            <form method="POST" action="/kindle/priming/action" class="k-inline-form" onsubmit="return window.lectaKindleAction(event, this)">
+            <form method="POST" action="/kindle/priming/action" class="k-inline-form" data-k-action>
               <input type="hidden" name="action" value="save" />
               <input type="hidden" name="bookId" value="${escapeHtml(bookId)}" />
               <input type="hidden" name="chapter" value="${chapterIndex}" />
@@ -2690,7 +2700,7 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
     </div>
   </main>
 
-  <script>
+  <script nonce="${escapeHtml(nonce)}">
     // Mejora progresiva E-Ink: evita recargar toda la página al marcar palabras
     window.lectaKindleAction = function(ev, formEl) {
       if (!window.fetch) return true;
@@ -2723,6 +2733,14 @@ export function renderKindleChapterPrimingView(props: KindleChapterPrimingViewPr
         });
       return false;
     };
+    // Sin atributos onsubmit: la CSP con nonce los bloquea.
+    var kForms = document.getElementsByTagName('form');
+    for (var i = 0; i < kForms.length; i++) {
+      if (kForms[i].getAttribute('data-k-action') === null) continue;
+      kForms[i].onsubmit = function(ev) {
+        return window.lectaKindleAction(ev || window.event, this);
+      };
+    }
   </script>
 </body>
 </html>`;

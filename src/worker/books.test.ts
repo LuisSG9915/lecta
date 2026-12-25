@@ -44,6 +44,7 @@ describe("Cloud Books & Storage Quotas (/api/books)", () => {
   let minimalHash = "";
 
   let mockBucket: {
+    head: ReturnType<typeof vi.fn>;
     put: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
@@ -71,8 +72,9 @@ describe("Cloud Books & Storage Quotas (/api/books)", () => {
           arrayBuffer: async () => obj.body,
         };
       }),
-      delete: vi.fn(async (key: string) => {
-        r2Objects.delete(key);
+      head: vi.fn(async (key: string) => (r2Objects.has(key) ? { key } : null)),
+      delete: vi.fn(async (keys: string | string[]) => {
+        for (const key of [keys].flat()) r2Objects.delete(key);
       }),
       // Igual que R2 con compatibility_date >= 2022-08-04: list() solo trae
       // customMetadata si se pide en `include`.
@@ -381,7 +383,10 @@ describe("Cloud Books & Storage Quotas (/api/books)", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(mockBucket.delete).toHaveBeenCalledWith(`books/user-del/${minimalHash}.epub`);
+    expect(mockBucket.delete).toHaveBeenCalledWith([
+      `books/user-del/${minimalHash}.epub`,
+      `user-books/user-del/${minimalHash}.epub`,
+    ]);
     expect(mockBucket.delete).toHaveBeenCalledWith(`covers/user-del/${minimalHash}.jpg`);
     expect(queryMock).toHaveBeenCalledWith(
       expect.stringContaining("DELETE FROM user_books"),

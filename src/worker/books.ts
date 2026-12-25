@@ -12,7 +12,7 @@ import { sanitizePaperBookGuide } from "../shared/paper-guide";
 import { approvedGuideKey, guideKey, publishedGuideHashes } from "./community-guides";
 import { getSession } from "./session";
 import { purgeKindleBookCache } from "./kindle/cache";
-import { HASH_PATTERN, checkUserBooksQuota, deleteUserBookRecord, listUserBookFlags, recordUserBook, setUserBookCover, type BookFlags } from "./book-store";
+import { HASH_PATTERN, checkUserBooksQuota, deleteUserBookRecord, listUserBookFlags, rasterImageType, recordUserBook, setUserBookCover, sha256Hex, type BookFlags } from "./book-store";
 import { isResetBlocked, readResetAck, resetBlockedResponse, staleResetAt, StaleResetError, withResetGuard } from "./reset-guard";
 
 export const books = new Hono<{ Bindings: WorkerEnv }>();
@@ -182,9 +182,10 @@ books.get("/api/books", async (context) => {
             let hasCover = repairObj.customMetadata?.hasCover === "true";
             if (!hasCover) {
               const coverResult = await extractEpubCover(data).catch(() => null);
-              if (coverResult && coverResult.data.byteLength <= 300_000) {
+              const coverType = coverResult && rasterImageType(coverResult.data);
+              if (coverResult && coverType && coverResult.data.byteLength <= 300_000) {
                 await booksBucket.put(bookCoverKey(session.user.id, hash), coverResult.data, {
-                  httpMetadata: { contentType: coverResult.mediaType || "image/jpeg" },
+                  httpMetadata: { contentType: coverType },
                 });
                 hasCover = true;
               }
@@ -257,8 +258,7 @@ const handleBookUpload = async (
   if (!checkEpubHeader(data).ok)
     return context.json({ error: "El archivo no es un EPUB válido." }, 400);
 
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = await sha256Hex(data);
 
   if (declaredHash) {
     if (!HASH_PATTERN.test(declaredHash)) {
@@ -300,9 +300,10 @@ const handleBookUpload = async (
 
   let hasCover = false;
   const coverResult = await extractEpubCover(data).catch(() => null);
-  if (coverResult && coverResult.data.byteLength <= 300_000) {
+  const coverType = coverResult && rasterImageType(coverResult.data);
+  if (coverResult && coverType && coverResult.data.byteLength <= 300_000) {
     await booksBucket.put(bookCoverKey(session.user.id, hash), coverResult.data, {
-      httpMetadata: { contentType: coverResult.mediaType || "image/jpeg" },
+      httpMetadata: { contentType: coverType },
     });
     hasCover = true;
   }
@@ -528,7 +529,10 @@ books.delete("/api/books/:hash", async (context) => {
   if (!HASH_PATTERN.test(hash))
     return context.json({ error: "Identificador de libro inválido." }, 400);
 
-  await booksBucket.delete(bookKey(session.user.id, hash));
+  // La caché del Kindle es común a todas las cuentas: solo la purga un dueño.
+  const fileKeys = [bookKey(session.user.id, hash), `user-books/${session.user.id}/${hash}.epub`];
+  const owned = (await Promise.all(fileKeys.map((key) => booksBucket.head(key)))).some(Boolean);
+  await booksBucket.delete(fileKeys);
   await booksBucket.delete(bookCoverKey(session.user.id, hash));
   try {
     await deleteUserBookRecord(context.env, session.user.id, hash, readResetAck(context));
@@ -536,6 +540,7 @@ books.delete("/api/books/:hash", async (context) => {
     if (err instanceof StaleResetError) return resetBlockedResponse(context, err.resetAt);
     throw err;
   }
+  if (!owned) return context.json({ ok: true });
   // Purgar artefactos Kindle cacheados del libro (K4)
   try {
     context.executionCtx.waitUntil(purgeKindleBookCache(booksBucket, hash));
@@ -631,9 +636,16 @@ books.get("/api/books/:hash/cover", async (context) => {
   const object = await booksBucket.get(bookCoverKey(session.user.id, hash));
   if (!object) return context.json({ error: "Portada no encontrada." }, 404);
 
-  return new Response(object.body, {
+  // El tipo sale de los bytes: hay portadas viejas guardadas con el del EPUB.
+  const data = new Uint8Array(await object.arrayBuffer());
+  const contentType = rasterImageType(data);
+  if (!contentType) return context.json({ error: "Portada no encontrada." }, 404);
+
+  return new Response(data, {
     headers: {
-      "content-type": object.httpMetadata?.contentType || "image/jpeg",
+      "content-type": contentType,
+      "content-security-policy": "default-src 'none'; sandbox",
+      "x-content-type-options": "nosniff",
       "cache-control": "private, max-age=86400, immutable",
     },
   });
@@ -992,9 +1004,10 @@ books.post("/api/books/:hash/repair", async (context) => {
   let hasCover = r2Obj.customMetadata?.hasCover === "true";
   if (!hasCover) {
     const coverResult = await extractEpubCover(data).catch(() => null);
-    if (coverResult && coverResult.data.byteLength <= 300_000) {
+    const coverType = coverResult && rasterImageType(coverResult.data);
+    if (coverResult && coverType && coverResult.data.byteLength <= 300_000) {
       await booksBucket.put(bookCoverKey(session.user.id, hash), coverResult.data, {
-        httpMetadata: { contentType: coverResult.mediaType || "image/jpeg" },
+        httpMetadata: { contentType: coverType },
       });
       hasCover = true;
     }

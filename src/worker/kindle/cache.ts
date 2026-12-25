@@ -10,8 +10,9 @@
 // El hash es sha256 del contenido: un libro nuevo/actualizado invalida solo.
 // La versión de algoritmo viaja dentro del JSON (campo `v`) para que un cambio
 // de pipeline lea «miss» y reescriba, sin dejar claves huérfanas por prefijo.
-// Nota de acceso: la clave funciona como capacidad — quien conoce el hash ya
-// podía leer el libro; no se guarda nada específico de la cuenta.
+// Nota de acceso: la caché es común a todas las cuentas y el hash no da acceso.
+// Quien lee debe tener el libro (`kindleUserOwnsBook`), y toda subida comprueba
+// que el SHA-256 del contenido sea el identificador.
 //
 // Además hay una memoria corta por isolate (Map) para los toques consecutivos
 // dentro del mismo capítulo: solo guarda objetos ya parseados, nunca
@@ -19,7 +20,7 @@
 
 import type { R2Bucket } from "@cloudflare/workers-types";
 
-export const KINDLE_CHAPTER_CACHE_V = 8;
+export const KINDLE_CHAPTER_CACHE_V = 9;
 export const KINDLE_RESOURCE_CACHE_PREFIX = "kcache/res/";
 
 

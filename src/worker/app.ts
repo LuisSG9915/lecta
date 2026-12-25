@@ -130,7 +130,10 @@ app.use("*", async (c, next) => {
     c.res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
     c.res.headers.set("Pragma", "no-cache");
     c.res.headers.set("Expires", "0");
-    c.res.headers.set("Content-Security-Policy", kindleHtmlCspFor(c.req.path));
+    // El portal ya pone la suya con el nonce de la vista: no se pisa.
+    if (!c.res.headers.has("Content-Security-Policy")) {
+      c.res.headers.set("Content-Security-Policy", kindleHtmlCspFor(c.req.path, c.req.raw));
+    }
     c.res.headers.set("X-Content-Type-Options", "nosniff");
   }
 });

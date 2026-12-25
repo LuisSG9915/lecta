@@ -418,45 +418,73 @@ export async function parseEpub(bytes: Uint8Array): Promise<EpubParsed | null> {
   };
 }
 
-const FORBIDDEN_HTML_TAGS = new Set([
-  "script",
-  "style",
-  "iframe",
-  "object",
-  "embed",
-  "form",
-  "svg",
-  "math",
-  "meta",
-  "base",
-  "link",
-  "noscript",
-  "template",
-  "audio",
-  "video",
-  "textarea",
-  "xmp",
-  "marquee",
-  "details",
-]);
+// Lista cerrada: lo que no está aquí pierde la etiqueta y conserva el texto.
+const ALLOWED_HTML_TAGS = new Set(
+  (
+    "a abbr acronym address article aside b bdi bdo big blockquote br caption center cite code col " +
+    "colgroup dd del dfn div dl dt em figcaption figure font footer h1 h2 h3 h4 h5 h6 header hgroup hr " +
+    "i img ins kbd li main mark nav ol p pre q rb rp rt ruby s samp section small span strike strong " +
+    "sub sup table tbody td tfoot th thead time tr tt u ul var wbr"
+  ).split(" "),
+);
 
-const URL_ATTRS = new Set([
+const ALLOWED_HTML_ATTRS = new Set([
   "href",
   "src",
-  "xlink:href",
-  "action",
-  "poster",
-  "background",
+  "alt",
+  "title",
+  "id",
+  "name",
+  "class",
+  "lang",
+  "xml:lang",
+  "dir",
+  "role",
+  "epub:type",
+  "colspan",
+  "rowspan",
+  "start",
+  "value",
+  "width",
+  "height",
 ]);
 
-function isUnsafeUri(rawValue: string): boolean {
-  const normalized = Array.from(decodeXmlEntities(rawValue))
+/** URL segura o "#". Decide por lista cerrada de esquemas; decodifica también
+ * las entidades numéricas sin punto y coma, que el navegador sí acepta. */
+function safeUri(attr: "href" | "src", rawValue: string): string {
+  const decoded = decodeXmlEntities(
+    rawValue
+      .replace(/&#x([0-9a-f]+);?/gi, "&#x$1;")
+      .replace(/&#(\d+);?/g, "&#$1;"),
+  );
+  const normalized = Array.from(decoded)
     .filter((char) => char.charCodeAt(0) > 0x20)
     .join("")
     .toLowerCase();
-  return /^(?:javascript|vbscript|data:(?!image\/(?:jpeg|png|gif|webp|avif)\b[;,]))/i.test(
-    normalized,
-  );
+  const scheme = normalized.match(/^([^/?#:]*):/)?.[1];
+  if (scheme === undefined) return rawValue;
+  const allowed =
+    attr === "href"
+      ? /^(?:https?|mailto|tel)$/.test(scheme)
+      : /^https?$/.test(scheme) ||
+        /^data:image\/(?:jpeg|png|gif|webp|avif)[;,]/.test(normalized);
+  return allowed ? rawValue : "#";
+}
+
+/** Valor listo para ir entre comillas dobles. Fuera de las URL también se
+ * codifican `=`, `'` y `$`: los pasos posteriores (enlaces, paginado, modos)
+ * buscan atributos con expresiones regulares y no deben hallarlos aquí dentro. */
+function serializeAttrValue(attr: string, value: string): string {
+  if (attr === "href" || attr === "src") {
+    const uri = escapeAttrValue(safeUri(attr, value));
+    return /\s/.test(uri) ? uri.replace(/=/g, "&#61;") : uri;
+  }
+  if (attr === "id" || attr === "name") return value.replace(/[\s"'<>=$]/g, "");
+  if (attr === "class") return value.replace(/["'<>=$]/g, "");
+  return escapeAttrValue(value)
+    .replace(/=/g, "&#61;")
+    .replace(/'/g, "&#39;")
+    .replace(/\$/g, "&#36;");
 }
 
 function escapeAttrValue(value: string): string {
@@ -486,6 +514,13 @@ function sanitizeHtmlTags(html: string): string {
       continue;
     }
 
+    // <!doctype>, <![CDATA[ y <?xml: el navegador los trata como comentario hasta «>».
+    if (html[lt + 1] === "!" || html[lt + 1] === "?") {
+      const end = html.indexOf(">", lt + 2);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+
     // Etiqueta de cierre </tag>
     if (html[lt + 1] === "/") {
       const closeEnd = html.indexOf(">", lt + 2);
@@ -497,7 +532,7 @@ function sanitizeHtmlTags(html: string): string {
       const nameMatch = html.slice(lt + 2, closeEnd).match(/^\s*([a-z][a-z0-9:-]*)/i);
       if (nameMatch) {
         const tag = nameMatch[1].toLowerCase();
-        if (!FORBIDDEN_HTML_TAGS.has(tag)) {
+        if (ALLOWED_HTML_TAGS.has(tag)) {
           out += `</${nameMatch[1]}>`;
         }
       }
@@ -508,7 +543,7 @@ function sanitizeHtmlTags(html: string): string {
     // Etiqueta de apertura <tag ...>
     const tagStartMatch = html.slice(lt + 1).match(/^([a-z][a-z0-9:-]*)/i);
     if (!tagStartMatch) {
-      out += "<";
+      out += "&lt;";
       i = lt + 1;
       continue;
     }
@@ -545,10 +580,8 @@ function sanitizeHtmlTags(html: string): string {
 
       while (cursor < len && /\s/.test(html[cursor])) cursor += 1;
 
-      let hasValue = false;
       let attrValue = "";
       if (html[cursor] === "=") {
-        hasValue = true;
         cursor += 1;
         while (cursor < len && /\s/.test(html[cursor])) cursor += 1;
         const quote = html[cursor];
@@ -566,34 +599,15 @@ function sanitizeHtmlTags(html: string): string {
       }
 
       const lowerAttr = attrName.toLowerCase();
-      if (
-        lowerAttr.startsWith("on") ||
-        lowerAttr === "style" ||
-        lowerAttr === "srcdoc" ||
-        lowerAttr === "formaction" ||
-        lowerAttr === "autofocus"
-      ) {
-        continue;
-      }
-
-      if (hasValue) {
-        const safeVal =
-          URL_ATTRS.has(lowerAttr) || /^\s*data:/i.test(attrValue)
-            ? isUnsafeUri(attrValue)
-              ? "#"
-              : attrValue
-            : attrValue;
-        cleanedAttrs.push(`${attrName}="${escapeAttrValue(safeVal)}"`);
-      } else {
-        cleanedAttrs.push(attrName);
-      }
+      if (!ALLOWED_HTML_ATTRS.has(lowerAttr)) continue;
+      cleanedAttrs.push(`${lowerAttr}="${serializeAttrValue(lowerAttr, attrValue)}"`);
     }
 
     if (cursor < len && html[cursor] === ">") {
       cursor += 1;
     }
 
-    if (!FORBIDDEN_HTML_TAGS.has(tagName)) {
+    if (ALLOWED_HTML_TAGS.has(tagName)) {
       const attrStr = cleanedAttrs.length > 0 ? " " + cleanedAttrs.join(" ") : "";
       out += `<${rawTagName}${attrStr}${selfClosing ? " /" : ""}>`;
     }
@@ -677,9 +691,6 @@ export function sanitizeKindleHtml(
       return `${prefix}${quote}${resourceUrl}${quote}`;
     },
   );
-
-  // Quitar atributos srcset que puedan romper la carga en navegadores viejos
-  content = content.replace(/\s+srcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
 
   if (chapterDir === undefined && bookHash === undefined) {
     return content.trim();
@@ -1193,7 +1204,8 @@ export function splitLongParagraph(blockHtml: string, maxChars = 650): string[] 
     return [blockHtml];
   }
 
-  const rawSentences = inner.split(/(?<=[.!?;:])\s+/);
+  // Nunca dentro de una etiqueta: partiría sus atributos.
+  const rawSentences = inner.split(/(?<=[.!?;:])\s+(?![^<>]*>)/);
   const sentences = rawSentences.flatMap((s) => splitOversizedHtmlSegment(s, maxChars));
   if (sentences.length <= 1) {
     return [blockHtml];
@@ -1507,7 +1519,7 @@ export function formatChapterHtmlForMode(
     if (classAttrMatch) {
       const existing = classAttrMatch[1];
       const combined = `${existing} ${addedClass}`.trim();
-      newAttrs = attrs.replace(/\bclass="[^"]*"/i, `class="${combined}"`);
+      newAttrs = attrs.replace(/\bclass="[^"]*"/i, () => `class="${combined}"`);
     } else if (addedClass) {
       newAttrs = `${attrs} class="${addedClass}"`;
     } else {
