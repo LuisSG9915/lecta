@@ -1151,8 +1151,9 @@ export async function restoreBackupToDb(
               });
               booksRestored++;
             }
-          } else {
-            // Si existía un registro previo corrupto de 0 bytes, se remueve de books
+          } else if (!existing.paperOnly && !existing.mediaKind) {
+            // Si existía un registro previo corrupto de 0 bytes, se remueve de books.
+            // Las guías de papel y las obras de subtítulos van sin archivo a propósito.
             await target.delete("books", book.hash);
           }
         }
@@ -1291,6 +1292,8 @@ export type SaveBookInput =
       paperOnly?: boolean;
       mediaKind?: "movie" | "tv";
       imdbId?: string;
+      localOnly?: boolean;
+      estimatedMinutes?: number;
       name?: string;
       hash?: string;
     };
@@ -1344,6 +1347,9 @@ export async function saveBook(book: SaveBookInput, scope?: DbScope): Promise<St
   const paperOnly = "paperOnly" in book ? book.paperOnly : undefined;
   const mediaKind = "mediaKind" in book ? book.mediaKind : undefined;
   const imdbId = "imdbId" in book ? book.imdbId : undefined;
+  // Sin esta marca, el siguiente arranque subiría el artículo a la cuenta.
+  const localOnly = "localOnly" in book ? book.localOnly : undefined;
+  const estimatedMinutes = "estimatedMinutes" in book ? book.estimatedMinutes : undefined;
 
   const stored: StoredBookRecord = {
     hash,
@@ -1359,6 +1365,8 @@ export async function saveBook(book: SaveBookInput, scope?: DbScope): Promise<St
     paperOnly,
     mediaKind,
     imdbId,
+    localOnly,
+    estimatedMinutes,
     data: buffer,
   };
 
@@ -1752,9 +1760,10 @@ export async function fillSavedWordMeaning(
     if ((word.updatedAt ?? 0) !== (expectedStamp ?? 0)) return null;
     const updated: SavedWord = {
       ...word,
-      meaning: word.meaning ?? patch.meaning,
-      lemma: word.lemma ?? patch.lemma,
-      pos: word.pos ?? patch.pos,
+      // Con `||`: guardar mientras carga la IA deja cadenas vacías, no undefined.
+      meaning: word.meaning?.trim() || patch.meaning,
+      lemma: word.lemma || patch.lemma,
+      pos: word.pos || patch.pos,
       senseEntryId: word.senseEntryId ?? patch.senseEntryId,
       senseOrder: word.senseOrder ?? patch.senseOrder,
       // Solo si quien llama mostró el significado y la palabra no se había visto.

@@ -1369,6 +1369,7 @@ export default function Reader({
     closeActivity,
     saveSoon,
     saveLatest,
+    pushIfMoved,
   } = useReaderPersistence({
     bookHash,
     isReady: state === "ready",
@@ -2402,6 +2403,7 @@ export default function Reader({
   useReaderScrollBars({
     saveSoon,
     capturePosition,
+    pushIfMoved,
     captureDbScope,
     closeActivity,
     noteActivity,

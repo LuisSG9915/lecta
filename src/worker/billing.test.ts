@@ -586,20 +586,22 @@ describe("cancelación al borrar la cuenta", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("free con el periodo vencido omite la llamada", async () => {
+  it("cancela también con el periodo vencido: el cobro fallido deja la suscripción viva", async () => {
     loadUserPlanMock.mockResolvedValue(plan({ stripeSubscriptionId: "sub_1", expiresAt: 5 }));
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    await cancelBillingForDeletion(env, "u1", 10);
-    expect(fetchMock).not.toHaveBeenCalled();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({ status: "canceled" }));
+    await cancelBillingForDeletion(env, "u1");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
   });
 
-  it("exsuscriptor vencido que cae en la prueba inversa omite la llamada", async () => {
+  it("exsuscriptor vencido en la prueba inversa: pregunta a Stripe y acepta que ya no exista", async () => {
     loadUserPlanMock.mockResolvedValue(
       plan({ plan: "lecta_plus", trialEndsAt: 99, stripeSubscriptionId: "sub_1", expiresAt: 5 }),
     );
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    await cancelBillingForDeletion(env, "u1", 10);
-    expect(fetchMock).not.toHaveBeenCalled();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(jsonResponse({ error: { code: "resource_missing" } }, 404));
+    await expect(cancelBillingForDeletion(env, "u1")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("cancela una suscripción vigente", async () => {

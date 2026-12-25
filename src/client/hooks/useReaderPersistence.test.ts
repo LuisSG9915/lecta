@@ -29,6 +29,9 @@ vi.mock("../lib/reading-sync", () => ({
   pushActivityToServer: vi.fn(async () => {}),
 }));
 
+const pushMock = vi.hoisted(() => vi.fn(async () => ({ ok: true, acceptedMax: 0 })));
+vi.mock("../lib/positions-sync", () => ({ pushPositionsToServer: pushMock }));
+
 describe("useReaderPersistence", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -114,6 +117,28 @@ describe("useReaderPersistence", () => {
     });
 
     expect(savedPositions.get("book-hash-123")).toEqual(customPos);
+  });
+
+  it("al salir envía la posición solo si cambió desde la apertura o el último envío", async () => {
+    savedPositions.set(mockPosition.bookHash, { ...mockPosition, anchor: "P05", anchorOffset: 0.5 });
+    const hook = renderHook();
+    await act(async () => {});
+    const at = (anchor: string, anchorOffset = 0.5) => ({ ...mockPosition, anchor, anchorOffset });
+
+    // Sin moverse: no pisa lo que se haya leído en otro dispositivo.
+    await act(async () => hook.current.pushIfMoved(at("P05", 0.505)));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    await act(async () => hook.current.pushIfMoved(at("P09")));
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    await act(async () => hook.current.pushIfMoved(at("P09")));
+    expect(pushMock).toHaveBeenCalledTimes(1);
+
+    // Si el envío falla, la próxima salida lo reintenta.
+    pushMock.mockResolvedValueOnce({ ok: false, acceptedMax: 0 });
+    await act(async () => hook.current.pushIfMoved(at("P12")));
+    await act(async () => hook.current.pushIfMoved(at("P12")));
+    expect(pushMock).toHaveBeenCalledTimes(3);
   });
 
   it("registra actividad e intervalo de lectura al superar el mínimo de tiempo", async () => {

@@ -265,7 +265,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/components/Reader.tsx",
-          "line": 4280,
+          "line": 4282,
           "window": 2,
           "expect": "applyPreviewKnownSignal\\(currentLang, beta\\)",
           "why": "onMarkKnown de la hoja usa la misma señal explicit_known que la ficha"
@@ -342,7 +342,7 @@
         {
           "type": "code-anchor",
           "file": "src/client/lib/idb.ts",
-          "line": 2182,
+          "line": 2192,
           "window": 1,
           "expect": "if \\(!existing \\|\\| existing\\.deleted\\) return null",
           "why": "una inferencia pasiva no revive lo borrado ni crea filas"
