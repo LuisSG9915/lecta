@@ -122,6 +122,23 @@ export async function getUserPlan(
   };
 }
 
+/**
+ * Hasta cuándo cubre el pase de pago único (039). Consulta aparte para no
+ * cargar `getUserPlan`, que corre en casi cada petición; null sin la columna.
+ */
+export async function readPassExpiresAt(client: QueryClient, userId: string): Promise<number | null> {
+  try {
+    const res = (await client.query(
+      "SELECT pass_expires_at FROM lecta_user_plan WHERE user_id = $1",
+      [userId],
+    )) as { rows?: Array<{ pass_expires_at?: unknown }> };
+    return toStamp(res.rows?.[0]?.pass_expires_at);
+  } catch (err) {
+    if (isMissingColumnError(err)) return null;
+    throw err;
+  }
+}
+
 // Caché por isolate (30 s) SOLO de resultados positivos: lecta_plus o
 // founder_lifetime reales. Nunca `free` ni `degraded`: así quien acaba de
 // pagar jamás ve un 402 por una copia vieja (el único retraso posible es el

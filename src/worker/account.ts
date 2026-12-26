@@ -7,7 +7,7 @@ import { runInBackground } from "./background";
 import { purgeKindleBookCache } from "./kindle/cache";
 import { normalizeLandingSource, recordLandingEvent } from "./landing-events";
 import { readFreeAiRemaining } from "./free-courtesy";
-import { getUserPlan, setStarterCoat, type UserPlanSnapshot } from "./plan-store";
+import { getUserPlan, readPassExpiresAt, setStarterCoat, type UserPlanSnapshot } from "./plan-store";
 import { getSession } from "./session";
 import {
   hasLectaPlus,
@@ -38,6 +38,7 @@ account.get("/api/account/state", async (context) => {
   // fail-open founder_lifetime.
   let plan: UserPlanSnapshot | null = null;
   let freeAiLeft: number | null = null;
+  let passExpiresAt: number | null = null;
   try {
     if (getConnectionString(context.env)) {
       resetAt =
@@ -47,6 +48,9 @@ account.get("/api/account/state", async (context) => {
             plan = await getUserPlan(client, userId);
             if (plan && !plan.degraded && !hasLectaPlus(plan.plan)) {
               freeAiLeft = await readFreeAiRemaining(client, userId).catch(() => 0);
+            }
+            if (plan?.stripeSubscriptionId) {
+              passExpiresAt = await readPassExpiresAt(client, userId).catch(() => null);
             }
           } catch (error) {
             console.error("Error al leer el plan de la cuenta:", error);
@@ -91,6 +95,8 @@ account.get("/api/account/state", async (context) => {
           passYearlyAvailable: Boolean(context.env.STRIPE_PRICE_PASS_YEARLY_ID?.trim()),
           // `false` en pases de pago único; `true` en suscripciones recurrentes.
           hasSubscription: Boolean(snapshot.stripeSubscriptionId),
+          // Fin del pase cuando además hay suscripción; sin ella es planExpiresAt.
+          passExpiresAt,
         }
       : {}),
   });

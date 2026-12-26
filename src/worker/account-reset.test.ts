@@ -670,6 +670,20 @@ describe("trialEndedAt y GET /api/account/trial-summary", () => {
     expect(body.hasSubscription).toBe(true);
     expect(body.passYearlyAvailable).toBe(true);
 
+    expect(body.passExpiresAt).toBeNull();
+
+    // Pase y suscripción a la vez: viaja la fecha del pase.
+    vi.restoreAllMocks();
+    stubState({
+      plan: "lecta_plus",
+      stripe_subscription_id: "sub_1",
+      plan_expires_at: now + 10 * DAY,
+      pass_expires_at: String(now + 10 * DAY),
+      user_created_at: String(now - 60 * DAY),
+    });
+    body = (await (await app.request("/api/account/state", {}, env)).json()) as Record<string, unknown>;
+    expect(body.passExpiresAt).toBe(now + 10 * DAY);
+
     // 3. Sin suscripción (p. ej. pase anual o prueba) -> pastDue: false, hasSubscription: false
     vi.restoreAllMocks();
     stubState({

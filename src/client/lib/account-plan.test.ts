@@ -78,6 +78,8 @@ describe("account-plan", () => {
         hasSubscription: false,
       }),
     ).toMatchObject({ passYearlyAvailable: true, hasSubscription: false });
+    expect(planFromAccountState({ ok: true, plan: "lecta_plus", passExpiresAt: 9 })?.passExpiresAt).toBe(9);
+    expect(planFromAccountState({ ok: true, plan: "lecta_plus", passExpiresAt: null })?.passExpiresAt).toBeNull();
   });
 
   it("planFromAccountState: sin plan conserva la caché (null)", () => {

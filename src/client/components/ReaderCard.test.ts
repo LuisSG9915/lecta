@@ -87,6 +87,18 @@ describe("ReaderCard (Carné de Lector)", () => {
     expect(navigate).toHaveBeenCalledWith("https://billing.stripe.com/p");
   });
 
+  it("pase con una suscripción abierta: no promete renovación en la fecha del pase", () => {
+    const expiresAt = Date.UTC(2027, 11, 10);
+    render({ plan: "lecta_plus", starterCoat: null, expiresAt, hasSubscription: true, passExpiresAt: expiresAt });
+    expect(host.textContent).toContain("Pase anual Lecta+");
+    expect(host.textContent).not.toContain("Se renueva");
+    expect(host.textContent).toContain("si no la has cancelado, puede volver a cobrarte");
+    expect(host.textContent).toContain("Administrar suscripción");
+    // La suscripción cubre más que el pase: es un suscriptor normal.
+    render({ plan: "lecta_plus", starterCoat: null, expiresAt, hasSubscription: true, passExpiresAt: expiresAt - 1 });
+    expect(host.textContent).toContain("Se renueva");
+  });
+
   it("free tras la prueba: plan Gratis con la cortesía, no «Cuaderno Abierto»", () => {
     render({ plan: "free", starterCoat: null, expiresAt: null, trialEndedAt: Date.UTC(2026, 11, 9) });
     expect(host.textContent).toContain("Plan Gratis · 3 explicaciones con IA al día");
