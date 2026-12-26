@@ -70,6 +70,23 @@ describe("ReaderCard (Carné de Lector)", () => {
     expect(host.querySelector("[role='alert']")?.textContent).toContain("ya tiene Lecta+");
   });
 
+  it("con una suscripción aún viva explica por qué no vende y lleva al portal", async () => {
+    const navigate = vi.fn();
+    const fetchSpy = vi
+      .spyOn(accountFetchModule, "accountFetch")
+      .mockResolvedValueOnce(json({ code: "SUBSCRIPTION_ALIVE", error: "Tienes una suscripción sin terminar." }, 409))
+      .mockResolvedValueOnce(json({ url: "https://billing.stripe.com/p" }));
+    render({ plan: "free", starterCoat: null, expiresAt: null }, navigate);
+    await act(async () => host.querySelector<HTMLButtonElement>(".btn--primary")!.click());
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("sin terminar");
+    const portal = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Administrar suscripción"),
+    )!;
+    await act(async () => portal.click());
+    expect(fetchSpy.mock.calls[1][0]).toBe("/api/billing/portal");
+    expect(navigate).toHaveBeenCalledWith("https://billing.stripe.com/p");
+  });
+
   it("free tras la prueba: plan Gratis con la cortesía, no «Cuaderno Abierto»", () => {
     render({ plan: "free", starterCoat: null, expiresAt: null, trialEndedAt: Date.UTC(2026, 11, 9) });
     expect(host.textContent).toContain("Plan Gratis · 3 explicaciones con IA al día");

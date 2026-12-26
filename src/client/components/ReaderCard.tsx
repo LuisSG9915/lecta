@@ -55,6 +55,8 @@ export default function ReaderCard({
   const [period, setPeriod] = useState<Period>("yearly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Queda una suscripción por resolver en Stripe: se ofrece el portal.
+  const [needsPortal, setNeedsPortal] = useState(false);
   // Hora del montaje: basta para contar días y mantiene puro el render.
   const [mountedAt] = useState(() => Date.now());
 
@@ -65,6 +67,7 @@ export default function ReaderCard({
   const go = async (path: string, body?: unknown) => {
     setBusy(true);
     setError("");
+    setNeedsPortal(false);
     try {
       const response = await accountFetch(
         path,
@@ -75,13 +78,19 @@ export default function ReaderCard({
         },
         captureDbScope(),
       );
-      const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as {
+        url?: string;
+        error?: string;
+        code?: string;
+      } | null;
       if (response.ok && data?.url) {
         navigate(data.url);
         return;
       }
+      const alive = data?.code === "SUBSCRIPTION_ALIVE";
+      setNeedsPortal(alive);
       setError(
-        response.status === 409
+        response.status === 409 && !alive
           ? "Tu cuenta ya tiene Lecta+."
           : (data?.error ?? "No se pudo abrir el pago. Inténtalo de nuevo."),
       );
@@ -263,6 +272,16 @@ export default function ReaderCard({
         <p role="alert" className="status">
           {error}
         </p>
+      ) : null}
+      {needsPortal ? (
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => void go("/api/billing/portal")}
+        >
+          Administrar suscripción
+        </button>
       ) : null}
     </section>
   );

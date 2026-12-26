@@ -58,6 +58,16 @@ async function sign(body: string, t = Math.floor(Date.now() / 1000)) {
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+/** Stripe simulado: el listado de suscripciones del cliente y, para lo demás, `rest`. */
+const mockStripe = (rest: unknown, subscriptions: Array<{ id: string; status: string }> = [], listStatus = 200) =>
+  vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) =>
+      String(input).includes("/subscriptions?")
+        ? jsonResponse({ data: subscriptions }, listStatus)
+        : jsonResponse(rest),
+    );
+
 beforeEach(() => {
   getSessionMock.mockReset();
   loadUserPlanMock.mockReset();
@@ -153,12 +163,10 @@ describe("POST /api/billing/checkout", () => {
   it("free recibe la URL de Checkout; el cliente solo manda el periodo", async () => {
     getSessionMock.mockResolvedValue({ user: { id: "u1" } });
     loadUserPlanMock.mockResolvedValue(plan({ stripeCustomerId: "cus_9" }));
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse({ url: "https://checkout.stripe.com/x" }));
+    const fetchMock = mockStripe({ url: "https://checkout.stripe.com/x" });
     const res = await checkout({ period: "yearly" });
     expect(await res.json()).toEqual({ url: "https://checkout.stripe.com/x" });
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
     expect(url).toBe("https://api.stripe.com/v1/checkout/sessions");
     const form = new URLSearchParams(String(init.body));
     expect(form.get("line_items[0][price]")).toBe("price_y");
@@ -645,9 +653,7 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
     );
     expect(missing.status).toBe(503);
 
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse({ url: "https://checkout.stripe.com/pass" }));
+    const fetchMock = mockStripe({ url: "https://checkout.stripe.com/pass" });
     const okRes = await app.request(
       "/api/billing/checkout",
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ period: "pass_yearly" }) },
@@ -656,7 +662,7 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
     expect(okRes.status).toBe(200);
     expect(await okRes.json()).toEqual({ url: "https://checkout.stripe.com/pass" });
 
-    const form = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const form = new URLSearchParams(String((fetchMock.mock.calls.at(-1)?.[1] as RequestInit).body));
     expect(form.get("mode")).toBe("payment");
     expect(form.get("line_items[0][price]")).toBe("price_pass_549");
     expect(form.get("adaptive_pricing[enabled]")).toBe("true");
@@ -690,14 +696,19 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
   });
 
   it("webhook payment_status=paid y async_payment_succeeded activan lecta_plus por 365 días sin suscripción", async () => {
+    let storedExpiry: number | null = null;
     queryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes("FOR UPDATE")) {
+        return { rows: storedExpiry ? [{ stripe_subscription_id: null, plan_expires_at: String(storedExpiry) }] : [] };
+      }
       if (sql.includes("lecta_stripe_events")) return { rows: [{ event_id: "evt_pass" }] };
       if (sql.includes('FROM "user"')) return { rows: [{ "?column?": 1 }] };
       if (sql.includes("INSERT INTO lecta_user_plan")) return { rows: [{ user_id: "u1" }] };
       return { rows: [] };
     });
     const now = Date.now();
-    loadUserPlanMock.mockResolvedValue(plan({ plan: "free", expiresAt: now + 10 * 86_400_000 }));
+    storedExpiry = now + 10 * 86_400_000;
+    loadUserPlanMock.mockResolvedValue(plan({ plan: "free" }));
 
     // 1. Pago inmediato (tarjeta)
     const paidBody = JSON.stringify({
@@ -737,6 +748,7 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
 
     // 2. Pago diferido confirmado (OXXO/SPEI)
     queryMock.mockClear();
+    storedExpiry = null;
     loadUserPlanMock.mockResolvedValue(plan({ plan: "free", expiresAt: null }));
     const asyncBody = JSON.stringify({
       id: "evt_pass_async",
@@ -761,7 +773,6 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
     const asyncUpsert = queryMock.mock.calls.find((call) => String(call[0]).includes("INSERT INTO lecta_user_plan"));
     expect(asyncUpsert?.[1]?.[0]).toBe("u2");
     expect(asyncUpsert?.[1]?.[2]).toBeNull();
-    expect(String(asyncUpsert?.[0])).toContain("stripe_subscription_id = NULL");
     expect(Number(asyncUpsert?.[1]?.[3])).toBeGreaterThanOrEqual(now + 365 * 86_400_000 - 5000);
   });
 
@@ -803,5 +814,182 @@ describe("Pase anual único (pass_yearly: Tarjeta / SPEI / OXXO)", () => {
       passEnv,
     );
     expect(founderRes.status).toBe(409);
+  });
+});
+
+describe("suscripción vieja y compra nueva", () => {
+  const DAY = 86_400_000;
+  const now = Date.now();
+  const sec = (ms: number) => Math.floor(ms / 1000);
+  type Row = { id: string | null; expiresAt: number | null };
+  let row: Row;
+
+  beforeEach(() => {
+    loadUserPlanMock.mockImplementation(async () =>
+      plan({ plan: "free", stripeCustomerId: "cus_1", stripeSubscriptionId: row.id, expiresAt: row.expiresAt }),
+    );
+    // Fila en memoria: aplica el upsert como la base (incluido el orden de eventos).
+    let applied: number | null = 5_000_000_000_000;
+    queryMock.mockImplementation(async (sql: string, params: unknown[] = []) => {
+      if (sql.includes("lecta_stripe_events")) return { rows: [{ event_id: "e" }] };
+      if (sql.includes('FROM "user"')) return { rows: [{}] };
+      if (sql.includes("FOR UPDATE")) {
+        return {
+          rows: [
+            {
+              stripe_subscription_id: row.id,
+              plan_expires_at: row.expiresAt === null ? null : String(row.expiresAt),
+            },
+          ],
+        };
+      }
+      if (sql.includes("INSERT INTO lecta_user_plan")) {
+        const created = params[5] as number | undefined;
+        if (created !== undefined) {
+          if (applied !== null && applied > created) return { rows: [] };
+          applied = created;
+        }
+        row = {
+          id: sql.includes("stripe_subscription_id = NULL") ? null : ((params[2] as string | null) ?? row.id),
+          expiresAt: params[3] as number,
+        };
+        return { rows: [{ user_id: "u1" }] };
+      }
+      return { rows: [] };
+    });
+  });
+
+  const post = async (event: unknown) => {
+    const body = JSON.stringify(event);
+    return app.request(
+      "/api/billing/webhook",
+      { method: "POST", headers: { "stripe-signature": await sign(body) }, body },
+      env,
+    );
+  };
+  const subBody = (id: string, status: string, start: number, end: number, endedAt?: number) => ({
+    id,
+    customer: "cus_1",
+    status,
+    metadata: { user_id: "u1" },
+    ...(endedAt ? { ended_at: sec(endedAt) } : {}),
+    items: { data: [{ current_period_start: sec(start), current_period_end: sec(end) }] },
+  });
+  /** Aviso de Stripe sobre una suscripción; sin `created` no interviene el orden. */
+  const subscriptionEvent = async (sub: ReturnType<typeof subBody>, type = "updated") => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(sub));
+    expect((await post({ id: "e", type: `customer.subscription.${type}`, data: { object: sub } })).status).toBe(200);
+  };
+  const payPass = (over: Record<string, unknown> = {}) =>
+    post({
+      id: "e_pass",
+      type: "checkout.session.async_payment_succeeded",
+      created: 1000,
+      data: {
+        object: {
+          mode: "payment",
+          payment_status: "paid",
+          customer: null,
+          client_reference_id: "u1",
+          metadata: { user_id: "u1", kind: "pass_yearly" },
+        },
+      },
+      ...over,
+    });
+
+  it("con el pase pagado, ni el cobro fallido ni la baja de la suscripción vieja quitan el año", async () => {
+    const year = now + 365 * DAY;
+    row = { id: null, expiresAt: year };
+    await subscriptionEvent(subBody("sub_old", "past_due", now - 10 * DAY, now + 20 * DAY));
+    expect(row.expiresAt).toBe(year);
+    await subscriptionEvent(subBody("sub_old", "canceled", now - 10 * DAY, now + 20 * DAY, now), "deleted");
+    expect(row).toEqual({ id: null, expiresAt: year });
+  });
+
+  it("con una suscripción nueva, la baja de la vieja no la toca", async () => {
+    row = { id: "sub_new", expiresAt: now + 30 * DAY };
+    await subscriptionEvent(subBody("sub_old", "canceled", now - 10 * DAY, now + 355 * DAY, now), "deleted");
+    await subscriptionEvent(subBody("sub_old", "past_due", now - 10 * DAY, now + 355 * DAY));
+    expect(row).toEqual({ id: "sub_new", expiresAt: now + 30 * DAY });
+  });
+
+  it("la suscripción nueva reemplaza a la vieja aunque su aviso traiga un sello anterior", async () => {
+    row = { id: "sub_old", expiresAt: now - 20 * DAY };
+    const sub = subBody("sub_new", "active", now, now + 365 * DAY);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(sub));
+    await post({ id: "e", type: "customer.subscription.created", created: 1000, data: { object: sub } });
+    expect(row).toEqual({ id: "sub_new", expiresAt: sec(now + 365 * DAY) * 1000 });
+  });
+
+  it("OXXO pagado con una suscripción viva: suma el año y conserva la suscripción", async () => {
+    const end = sec(now + 30 * DAY) * 1000;
+    row = { id: "sub_live", expiresAt: end };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(subBody("sub_live", "active", now, end)),
+    );
+    expect((await payPass()).status).toBe(200);
+    const year = end + 365 * DAY;
+    expect(row).toEqual({ id: "sub_live", expiresAt: year });
+    // Ni su renovación ni su cobro fallido acortan lo pagado con el pase…
+    await subscriptionEvent(subBody("sub_live", "active", end, end + 30 * DAY));
+    await subscriptionEvent(subBody("sub_live", "past_due", end, end + 30 * DAY));
+    expect(row).toEqual({ id: "sub_live", expiresAt: year });
+    // …y al darse de baja queda solo el pase.
+    await subscriptionEvent(subBody("sub_live", "canceled", end, end + 30 * DAY, end), "deleted");
+    expect(row).toEqual({ id: null, expiresAt: year });
+  });
+
+  it("pase con la suscripción ya cancelada: suelta su id; si Stripe falla, reintenta", async () => {
+    row = { id: "sub_dead", expiresAt: now - 40 * DAY };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}, 500));
+    expect((await payPass()).status).toBe(502);
+    expect(row.id).toBe("sub_dead");
+    fetchMock.mockImplementation(async () => jsonResponse(subBody("sub_dead", "canceled", 1, 2, 2)));
+    expect((await payPass()).status).toBe(200);
+    expect(row.id).toBeNull();
+    expect(row.expiresAt).toBeGreaterThanOrEqual(now + 365 * DAY);
+  });
+
+  it("la suscripción vigente sí baja con su cobro fallido y con su cancelación", async () => {
+    const start = sec(now - DAY) * 1000;
+    row = { id: "sub_1", expiresAt: sec(now + 29 * DAY) * 1000 };
+    await subscriptionEvent(subBody("sub_1", "past_due", start, now + 29 * DAY));
+    expect(row).toEqual({ id: "sub_1", expiresAt: start });
+    row = { id: "sub_1", expiresAt: sec(now + 29 * DAY) * 1000 };
+    await subscriptionEvent(subBody("sub_1", "canceled", start, now + 29 * DAY, now), "deleted");
+    expect(row.expiresAt).toBe(sec(now) * 1000);
+  });
+
+  const buy = (period: string) =>
+    app.request(
+      "/api/billing/checkout",
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ period }) },
+      { ...env, STRIPE_PRICE_PASS_YEARLY_ID: "price_pass" },
+    );
+
+  it.each(["active", "trialing", "past_due", "unpaid", "paused"])(
+    "no vende otra vez con una suscripción %s en Stripe",
+    async (status) => {
+      row = { id: null, expiresAt: null };
+      getSessionMock.mockResolvedValue({ user: { id: "u1" } });
+      const fetchMock = mockStripe({ url: "https://checkout.stripe.com/x" }, [{ id: "sub_old", status }]);
+      for (const period of ["pass_yearly", "yearly"]) {
+        const res = await buy(period);
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "SUBSCRIPTION_ALIVE" });
+      }
+      expect(fetchMock.mock.calls.every(([url]) => String(url).includes("/subscriptions?customer=cus_1"))).toBe(true);
+    },
+  );
+
+  it("vende si no queda ninguna viva y no vende si Stripe no puede confirmarlo", async () => {
+    row = { id: "sub_old", expiresAt: 5 };
+    getSessionMock.mockResolvedValue({ user: { id: "u1" } });
+    mockStripe({ url: "https://checkout.stripe.com/x" }, [{ id: "sub_i", status: "incomplete" }]);
+    expect((await buy("yearly")).status).toBe(200);
+    vi.restoreAllMocks();
+    const failing = mockStripe({ url: "https://checkout.stripe.com/x" }, [], 500);
+    expect((await buy("yearly")).status).toBe(502);
+    expect(failing).toHaveBeenCalledTimes(1);
   });
 });
