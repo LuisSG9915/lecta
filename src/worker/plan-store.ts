@@ -186,7 +186,7 @@ export async function setStarterCoat(
 export type StripePlanPatch = {
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
-  /** En compras de pago único (`pass_yearly`), limpia cualquier `sub_...` previa. */
+  /** Olvida la `sub_...` guardada: ya terminó y lo que queda es un pase. */
   clearSubscription?: boolean;
   planExpiresAt: number | null;
   /** `event.created` de Stripe en ms: un evento más viejo que el aplicado se ignora. */
