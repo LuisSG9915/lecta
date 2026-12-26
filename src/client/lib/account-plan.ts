@@ -26,6 +26,8 @@ export type PlanSnapshot = {
   passYearlyAvailable?: boolean;
   /** `true` si la cuenta tiene suscripción recurrente en Stripe (`false` en pase único). */
   hasSubscription?: boolean;
+  /** Fin del pase de pago único (ms) si convive con una suscripción. */
+  passExpiresAt?: number | null;
 };
 
 const planKey = (userId: string) => `account:plan:v1:${userId}`;
@@ -77,6 +79,7 @@ export function planFromAccountState(body: unknown, now = Date.now()): PlanSnaps
     pastDue?: unknown;
     passYearlyAvailable?: unknown;
     hasSubscription?: unknown;
+    passExpiresAt?: unknown;
   };
   if (typeof data.plan !== "string") return null;
   const expires = Number(data.planExpiresAt);
@@ -113,6 +116,14 @@ export function planFromAccountState(body: unknown, now = Date.now()): PlanSnaps
       ? { passYearlyAvailable: data.passYearlyAvailable === true }
       : {}),
     ...("hasSubscription" in data ? { hasSubscription: data.hasSubscription === true } : {}),
+    ...("passExpiresAt" in data
+      ? {
+          passExpiresAt:
+            typeof data.passExpiresAt === "number" && Number.isFinite(data.passExpiresAt)
+              ? data.passExpiresAt
+              : null,
+        }
+      : {}),
   };
 }
 

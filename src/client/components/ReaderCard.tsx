@@ -164,17 +164,31 @@ export default function ReaderCard({
               </>
             );
           }
+          // El pase cubre más que la suscripción: esa fecha no es una renovación.
+          const passUntil =
+            plan.passExpiresAt && plan.expiresAt !== null && plan.passExpiresAt >= plan.expiresAt
+              ? plan.passExpiresAt
+              : null;
           const isPastDue = plan.pastDue === true;
           const graceEndsAt = plan.expiresAt !== null ? plan.expiresAt + PLAN_GRACE_MS : null;
           return (
             <>
               <strong className="reader-card__state">
-                {notice === "gracias" ? "Lecta+ ya está activo" : "Suscriptor Lecta+"}
+                {notice === "gracias"
+                  ? "Lecta+ ya está activo"
+                  : passUntil !== null
+                    ? "Pase anual Lecta+"
+                    : "Suscriptor Lecta+"}
               </strong>
               {isPastDue ? (
                 <p role="alert" className="status">
                   No pudimos renovar tu pago. Actualiza tu método de pago
                   {graceEndsAt ? ` antes del ${dateLabel(graceEndsAt)}` : ""} para conservar Lecta+.
+                </p>
+              ) : passUntil !== null ? (
+                <p className="reader-card__detail">
+                  Vigente hasta el {dateLabel(passUntil)}. También tienes una suscripción: si no la has
+                  cancelado, puede volver a cobrarte.
                 </p>
               ) : plan.expiresAt ? (
                 <p className="reader-card__detail">Se renueva el {dateLabel(plan.expiresAt)}.</p>

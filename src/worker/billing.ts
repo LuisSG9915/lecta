@@ -11,11 +11,11 @@ import {
   type PlanSource,
 } from "../shared/plan";
 import { runInBackground } from "./background";
-import { isMissingTableError, withClient, type WorkerEnv } from "./db";
+import { isMissingColumnError, isMissingTableError, withClient, type WorkerEnv } from "./db";
 import { recordLandingEvent, recordPlanEvent } from "./landing-events";
 import { loadUserPlan, upsertPlanFromStripe, type StripePlanPatch } from "./plan-store";
 import { getSession } from "./session";
-import { STRIPE_VERSION, stripeRequest } from "./stripe";
+import { listLiveSubscriptions, STRIPE_VERSION, stripeRequest, type StripeSubscription } from "./stripe";
 
 export { STRIPE_VERSION };
 
@@ -84,21 +84,6 @@ export async function verifyStripeSignature(
 
 // ---------- Suscripción → vencimiento ----------
 
-type StripeSubscription = {
-  id?: string;
-  customer?: string;
-  status?: string;
-  ended_at?: number | null;
-  metadata?: Record<string, string>;
-  items?: {
-    data?: Array<{
-      current_period_start?: number;
-      current_period_end?: number;
-      price?: { recurring?: { interval?: string } };
-    }>;
-  };
-};
-
 /**
  * Vencimiento a escribir según el estado; `undefined` = no escribir nada.
  * El paso a `free` lo decide getUserPlan con la gracia, nunca este mapa.
@@ -136,59 +121,118 @@ export function expiresAtForSubscription(
   }
 }
 
-type StoredPlan = { subscriptionId: string | null; expiresAt: number | null };
+type StoredPlan = {
+  subscriptionId: string | null;
+  /** Vencimiento efectivo: el mayor entre la suscripción y el pase. */
+  expiresAt: number | null;
+  passExpiresAt: number | null;
+  /** false si la 039 aún no está aplicada: el fin del pase no se puede guardar. */
+  tracksPass: boolean;
+};
 
-/** Fila vigente, bloqueada hasta el fin de la transacción; null si la cuenta no tiene. */
-async function lockStoredPlan(client: QueryClient, userId: string): Promise<StoredPlan | null> {
-  const res = (await client.query(
-    "SELECT stripe_subscription_id, plan_expires_at FROM lecta_user_plan WHERE user_id = $1 FOR UPDATE",
-    [userId],
-  )) as { rows?: Array<{ stripe_subscription_id?: string | null; plan_expires_at?: unknown }> };
-  const row = res.rows?.[0];
-  if (!row) return null;
-  // INT8 llega como texto.
-  const expiresAt = row.plan_expires_at == null ? NaN : Number(row.plan_expires_at);
+/** INT8 llega como texto. */
+const toMs = (value: unknown): number | null => {
+  const ms = value == null ? NaN : Number(value);
+  return Number.isFinite(ms) ? ms : null;
+};
+
+/** Fila vigente, bloqueada hasta el fin de la transacción (vacía si la cuenta no tiene). */
+async function lockStoredPlan(client: QueryClient, userId: string): Promise<StoredPlan> {
+  const read = async (columns: string) =>
+    (
+      (await client.query(`SELECT ${columns} FROM lecta_user_plan WHERE user_id = $1 FOR UPDATE`, [
+        userId,
+      ])) as { rows?: Array<Record<string, unknown>> }
+    ).rows?.[0];
+  let row: Record<string, unknown> | undefined;
+  let tracksPass = true;
+  await client.query("SAVEPOINT pass_column");
+  try {
+    row = await read("stripe_subscription_id, plan_expires_at, pass_expires_at");
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+    await client.query("ROLLBACK TO SAVEPOINT pass_column");
+    tracksPass = false;
+    row = await read("stripe_subscription_id, plan_expires_at");
+  }
+  const subscriptionId = (row?.stripe_subscription_id as string | null | undefined) || null;
+  const expiresAt = toMs(row?.plan_expires_at);
   return {
-    subscriptionId: row.stripe_subscription_id || null,
-    expiresAt: Number.isFinite(expiresAt) ? expiresAt : null,
+    subscriptionId,
+    expiresAt,
+    // Vencimiento sin suscripción: un pase anterior a la 039.
+    passExpiresAt: toMs(row?.pass_expires_at) ?? (subscriptionId === null ? expiresAt : null),
+    tracksPass,
   };
 }
 
 const ENDED_STATUSES = new Set(["canceled", "incomplete_expired"]);
 
+const hasEnded = (sub: StripeSubscription, event: string) =>
+  event === "customer.subscription.deleted" || ENDED_STATUSES.has(sub.status ?? "");
+
+const isPaidUp = (sub: StripeSubscription) => sub.status === "active" || sub.status === "trialing";
+
+/** La fecha más lejana; null (sin vencimiento) gana a cualquiera. */
+const latest = (own: number | null, pass: number | null) =>
+  own === null || pass === null ? own : Math.max(own, pass);
+
 /**
- * Qué escribir por el aviso de una suscripción; null = nada. La cuenta tiene un
- * solo vencimiento, así que una suscripción solo puede acortar lo que ella
- * misma pagó, nunca el año de un pase ni el de otra suscripción.
+ * Qué escribir por el aviso de una suscripción; null = nada. Una suscripción
+ * solo puede acortar lo que ella misma pagó, nunca lo que cubre un pase ni lo
+ * de otra suscripción. `successor` es otra suscripción viva de la cuenta, que
+ * ocupa el lugar de la guardada cuando esta termina.
  */
 function subscriptionPatch(
-  stored: StoredPlan | null,
+  stored: StoredPlan,
   sub: StripeSubscription,
   event: string,
   expiresAt: number | null,
   eventCreated: number | undefined,
-): Omit<StripePlanPatch, "stripeCustomerId"> | null {
+  successor: { sub: StripeSubscription; expiresAt: number | null } | null,
+): StripePlanPatch | null {
   const id = sub.id ?? null;
-  const incoming = { stripeSubscriptionId: id, planExpiresAt: expiresAt, eventCreated };
-  if (!stored || stored.expiresAt === null) return incoming;
-  const ended = event === "customer.subscription.deleted" || ENDED_STATUSES.has(sub.status ?? "");
+  const incoming = {
+    stripeCustomerId: sub.customer,
+    stripeSubscriptionId: id,
+    planExpiresAt: expiresAt,
+    eventCreated,
+  };
+  if (stored.expiresAt === null) return incoming;
+  const pass =
+    stored.passExpiresAt ?? (stored.tracksPass ? null : passBeyondPeriod(stored.expiresAt, sub));
+  const ended = hasEnded(sub, event);
   if (stored.subscriptionId === id) {
-    const periodEnd = sub.items?.data?.[0]?.current_period_end;
-    if (typeof periodEnd !== "number" || stored.expiresAt <= periodEnd * 1000) return incoming;
-    // Vence después de lo que cubre esta suscripción: lo puso un pase.
-    if ((expiresAt ?? Infinity) > stored.expiresAt) return incoming;
-    return ended ? { clearSubscription: true, planExpiresAt: stored.expiresAt, eventCreated } : null;
+    if (!ended) return { ...incoming, planExpiresAt: latest(expiresAt, pass) };
+    if (successor) {
+      return {
+        stripeCustomerId: successor.sub.customer,
+        stripeSubscriptionId: successor.sub.id,
+        planExpiresAt: latest(successor.expiresAt, pass),
+        eventCreated,
+      };
+    }
+    // Stripe cancela tras los reintentos: esa espera no se pagó.
+    const own = Math.min(expiresAt ?? stored.expiresAt, stored.expiresAt);
+    return pass !== null && pass >= own
+      ? { clearSubscription: true, planExpiresAt: pass, eventCreated }
+      : { ...incoming, planExpiresAt: own };
   }
   // Otra suscripción. `stripe_event_created` es de la guardada: no ordena a esta.
   if (ended) return null;
-  const outlasts =
-    (sub.status === "active" || sub.status === "trialing") &&
-    (expiresAt ?? Infinity) > stored.expiresAt;
-  if (outlasts) return { stripeSubscriptionId: id, planExpiresAt: expiresAt };
+  if (isPaidUp(sub) && (expiresAt ?? Infinity) > stored.expiresAt) {
+    return { ...incoming, eventCreated: undefined };
+  }
   // Sigue viva y nadie más ocupa el lugar: se recuerda para poder cancelarla.
   return stored.subscriptionId === null
-    ? { stripeSubscriptionId: id, planExpiresAt: stored.expiresAt }
+    ? { ...incoming, planExpiresAt: stored.expiresAt, eventCreated: undefined }
     : null;
+}
+
+/** Sin la 039: lo que vence después del periodo de la suscripción lo puso un pase. */
+function passBeyondPeriod(storedExpiresAt: number, sub: StripeSubscription): number | null {
+  const periodEnd = sub.items?.data?.[0]?.current_period_end;
+  return typeof periodEnd === "number" && storedExpiresAt > periodEnd * 1000 ? storedExpiresAt : null;
 }
 
 async function userExists(client: QueryClient, userId: string): Promise<boolean> {
@@ -205,9 +249,6 @@ async function userByCustomer(client: QueryClient, customer: string): Promise<st
   )) as { rows?: Array<{ user_id?: string }> };
   return res.rows?.[0]?.user_id ?? null;
 }
-
-/** Aún puede cobrarse o reactivarse. `incomplete` no: su primer pago falló y caduca sola. */
-const LIVE_STATUSES = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
 
 // ---------- Rutas ----------
 
@@ -245,14 +286,12 @@ billing.post("/api/billing/checkout", async (c) => {
   }
   // Plan vencido no significa suscripción terminada: con el cobro fallido Stripe
   // sigue reintentando y una segunda compra se cobraría además de esa.
-  if (plan.stripeCustomerId) {
-    const query = new URLSearchParams({ customer: plan.stripeCustomerId, limit: "100" });
-    const listed = await stripeRequest(c.env, "GET", `/subscriptions?${query}`);
-    if (!listed.ok) {
-      return c.json({ error: "No se pudo abrir el pago. Inténtalo de nuevo." }, 502);
-    }
-    const subscriptions = (listed.body.data ?? []) as StripeSubscription[];
-    if (subscriptions.some((sub) => LIVE_STATUSES.has(sub.status ?? ""))) {
+  if (plan.stripeCustomerId || plan.stripeSubscriptionId) {
+    const live = await listLiveSubscriptions(c.env, session.user.id, plan.stripeCustomerId).catch(
+      () => null,
+    );
+    if (!live) return c.json({ error: "No se pudo abrir el pago. Inténtalo de nuevo." }, 502);
+    if (live.length > 0) {
       return c.json(
         {
           code: "SUBSCRIPTION_ALIVE",
@@ -373,6 +412,7 @@ billing.post("/api/billing/webhook", async (c) => {
   let completeSource: PlanSource = "free";
   let expiresAt: number | null | undefined;
   let endedSubscription: string | null = null;
+  let live: StripeSubscription[] = [];
   const isPaymentCheckout =
     (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") &&
     object.mode === "payment";
@@ -447,7 +487,26 @@ billing.post("/api/billing/webhook", async (c) => {
       }
     }
     expiresAt = expiresAtForSubscription(subscription, type);
+    if (referenceUser && hasEnded(subscription, type)) {
+      try {
+        live = await listLiveSubscriptions(
+          c.env,
+          referenceUser,
+          typeof subscription.customer === "string" ? subscription.customer : null,
+        );
+      } catch {
+        return c.json({ error: "Stripe no respondió" }, 502);
+      }
+    }
   }
+  const successor =
+    live
+      .filter((sub) => sub.id !== subscription.id)
+      .flatMap((sub) => {
+        const until = expiresAtForSubscription(sub, "");
+        return until === undefined ? [] : [{ sub, expiresAt: until }];
+      })
+      .sort((a, b) => (b.expiresAt ?? Infinity) - (a.expiresAt ?? Infinity))[0] ?? null;
 
   const customer = isPaymentCheckout
     ? typeof object.customer === "string"
@@ -476,18 +535,23 @@ billing.post("/api/billing/webhook", async (c) => {
         // Sin cuenta: ROLLBACK (el evento no queda registrado) y 500 para
         // que Stripe reintente — p. ej. eventos que llegan en desorden.
         await client.query("ROLLBACK");
-        return { status: "no-account" as const };
+        // La baja de una suscripción cuya cuenta se borró no tiene qué escribir.
+        return !isPaymentCheckout && hasEnded(subscription, type)
+          ? { status: "skipped" as const }
+          : { status: "no-account" as const };
       }
       let wrote = false;
       if (isPaymentCheckout || expiresAt !== undefined) {
         const stored = await lockStoredPlan(client, userId);
         // Un pase suma tiempo pagado: sin `eventCreated`, el orden de los avisos
         // no puede descartarlo (la repetición ya la corta lecta_stripe_events).
+        const passUntil = Math.max(stored.expiresAt ?? 0, Date.now()) + PASS_YEARLY_MS;
         const patch = isPaymentCheckout
           ? {
+              stripeCustomerId: customer,
               clearSubscription:
-                endedSubscription !== null && stored?.subscriptionId === endedSubscription,
-              planExpiresAt: Math.max(stored?.expiresAt ?? 0, Date.now()) + PASS_YEARLY_MS,
+                endedSubscription !== null && stored.subscriptionId === endedSubscription,
+              planExpiresAt: passUntil,
             }
           : subscriptionPatch(
               stored,
@@ -495,9 +559,20 @@ billing.post("/api/billing/webhook", async (c) => {
               type,
               expiresAt ?? null,
               typeof event.created === "number" ? event.created * 1000 : undefined,
+              successor,
             );
         if (patch) {
-          wrote = await upsertPlanFromStripe(client, userId, { stripeCustomerId: customer, ...patch });
+          wrote = await upsertPlanFromStripe(client, userId, {
+            ...patch,
+            stripeCustomerId: patch.stripeCustomerId ?? customer,
+          });
+        }
+        const pass = isPaymentCheckout ? passUntil : stored.passExpiresAt;
+        if (wrote && pass !== null && stored.tracksPass) {
+          await client.query("UPDATE lecta_user_plan SET pass_expires_at = $2 WHERE user_id = $1", [
+            userId,
+            pass,
+          ]);
         }
       }
       await client.query("COMMIT");
