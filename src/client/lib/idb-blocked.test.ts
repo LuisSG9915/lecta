@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Apertura de IndexedDB con una versión vieja retenida por otra
 // pestaña: `blocked` no puede quedar pendiente para siempre (la
 // estantería cargaría eterno) y `blocking` debe soltar la conexión

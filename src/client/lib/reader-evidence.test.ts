@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas de la evidencia del lector (extraída de Reader.tsx): refresco del
 // perfil y exposición pasiva. Sin jsdom: son funciones sobre refs y módulos.
 import { beforeEach, describe, expect, it, vi } from "vitest";

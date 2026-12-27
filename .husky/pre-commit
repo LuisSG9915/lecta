@@ -1,1 +1,2 @@
-npx lint-staged
+pnpm exec bun lint --no-script --staged --fix
+pnpm exec bun fmt --no-script --staged "**/*.css" "**/*.json"

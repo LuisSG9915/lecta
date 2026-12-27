@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { applyRemoteReset, checkRemoteReset, startFromScratch } from "./account-reset";
 import { accountFetch } from "./account-fetch";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeKnowledgeRecords, type KnowledgeRecord, type SavedWord } from "./idb";
 import type { Card } from "./fsrs";

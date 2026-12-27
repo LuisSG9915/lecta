@@ -13,42 +13,44 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Líneas que identifican un fallo en la salida de Vitest:
-//   « ×  src/x.test.ts > suite > caso 12ms»
-//   « FAIL  src/x.test.ts > suite > caso»
-//   «Unhandled Error: …» / «Error: Worker exited unexpectedly»
-const FAIL_LINE = /^\s*(?:[×✕✗]|FAIL)\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)(?:\s+>\s+(.*))?$/;
-// Cabecera por archivo con fallos: « ❯ src/x.test.ts (29 tests | 1 failed)».
-// Es la fuente más fiable del nombre del archivo aunque el bloque FAIL se
-// corte; el reporter en modo lista no siempre repite la ruta.
-const FILE_HEADER = /^\s*[❯✗]\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)\s+\(\d+ tests?(?:\s*\|\s*(\d+) failed)?\)/;
-const FATAL_LINE = /^(?:Unhandled (?:Error|Rejection)|Error: Worker|Serialized Error)/;
+// Salida de `bun test` (sin color al ir por tubería):
+//   «src/x.test.ts:»                              cabecera del archivo
+//   «(fail) suite > caso [7.44ms]»                prueba fallida
+//   «# Unhandled error between tests»             el archivo no cargó
+//   «⊗ src/x.test.ts (worker crashed: SIGKILL)»   worker muerto
+const FILE_HEADER = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?):$/;
+const FAIL_LINE = /^\(fail\)\s+(.*?)(?:\s+\[[\d.]+m?s\])?$/;
+const CRASH_LINE = /(\S+\.(?:test|spec)\.[cm]?[jt]sx?) \((worker crashed.*)\)$/;
+const COUNT_LINE = /^\s*(\d+ (?:pass|fail|errors?))$/;
 
-export function summarizeVitestLog(text) {
+export function summarizeTestLog(text) {
   const files = new Set();
   const tests = [];
-  let counts = "";
+  const counts = [];
+  let current = "";
+
+  const failed = (file, detail) => {
+    if (file) files.add(file);
+    tests.push(file ? `${file} > ${detail}` : detail);
+  };
 
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
     const header = line.match(FILE_HEADER);
     if (header) {
-      files.add(header[1]);
+      current = header[1];
       continue;
     }
     const fail = line.match(FAIL_LINE);
-    if (fail) {
-      files.add(fail[1]);
-      const caso = (fail[2] ?? "").replace(/\s+\d+ms$/, "").trim();
-      if (caso) tests.push(`${fail[1]} > ${caso}`);
-      continue;
-    }
-    if (FATAL_LINE.test(line.trim())) tests.push(line.trim());
-    const c = line.match(/^\s*Tests\s+(.+)$/);
-    if (c && !counts) counts = c[1].trim();
+    const crash = line.match(CRASH_LINE);
+    const count = line.match(COUNT_LINE);
+    if (fail) failed(current, fail[1]);
+    else if (crash) failed(crash[1], crash[2]);
+    else if (line.startsWith("# Unhandled error")) failed(current, "error fuera de las pruebas");
+    else if (count) counts.push(count[1]);
   }
 
-  return { files: [...files], tests, counts };
+  return { files: [...files], tests, counts: counts.join(" | ") };
 }
 
 // Resumen legible para la terminal (sin ruido cuando todo va bien).
@@ -77,7 +79,7 @@ function stamp(now = new Date()) {
 }
 
 function main() {
-  const child = spawn("npx", ["vitest", "run", ...process.argv.slice(2)], {
+  const child = spawn("pnpm", ["test", ...process.argv.slice(2)], {
     stdio: ["inherit", "pipe", "pipe"],
     env: process.env,
     shell: process.platform === "win32",
@@ -97,7 +99,7 @@ function main() {
   child.on("close", (code) => {
     if (code === 0) process.exit(0);
 
-    const summary = summarizeVitestLog(captured);
+    const summary = summarizeTestLog(captured);
     const dir = join(process.cwd(), "artifacts", "test-failures");
     let logPath = null;
     try {

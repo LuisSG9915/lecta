@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { computeDailySummaries } from "./daily-summary";
 import type { ReadingEvent, SavedInterval, SavedReview } from "./idb";

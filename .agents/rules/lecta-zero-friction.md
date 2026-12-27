@@ -12,7 +12,7 @@ description: Reglas de oro de simplicidad, 1-toque y arquitectura de Kitten TTS 
    - `kittenTtsEngine.ts` y `kitten-tts.worker.ts` SE MANTIENEN como opción descargable ("Voz Neural HD Offline") almacenada en IndexedDB/CacheStorage tras consentimiento del usuario.
    - Prohibido incluir archivos `.onnx` pesados en el bundle principal del Worker de Cloudflare (< 25 MiB).
    - Implementar pre-síntesis (lookahead buffer de la oración N+1) en `kitten-tts.worker.ts` para eliminar silencios entre frases.
-5. **Verificación Continua**: Después de cada cambio en componentes o librerías, ejecuta `pnpm test` (Vitest) y verifica que no existan regresiones de tipos con TypeScript.
+5. **Verificación Continua**: Después de cada cambio en componentes o librerías, ejecuta `pnpm test` (`bun test`) y verifica que no existan regresiones de tipos con TypeScript.
 6. **Identidad Visible Limpia**: Nunca renderizar hashes, IDs o nombres de archivo técnicos como texto visible en cliente ni en Kindle; pasar siempre por `bookDisplayName` (en cliente) o fallbacks limpios en servidor (`isHashLikeIdentifier` / `humanizeFilename`).
 7. **Kindle Zero-Scroll & Pure Paging**:
    - En modo paginado (`layout=paged`, por defecto), 1 página renderizada equivale exactamente a 1 pantalla física del Kindle (≤ 650 px) sin desplazamiento vertical (`scrollHeight <= clientHeight`).

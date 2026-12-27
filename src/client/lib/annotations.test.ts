@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { BOOKMARK_ID, makeBookmark, makePassage, mergeAnnotation } from "./annotations";
 import type { SavedAnnotation } from "./idb";

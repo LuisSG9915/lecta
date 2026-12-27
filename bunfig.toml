@@ -1,0 +1,7 @@
+# `.env` apunta a producción: las pruebas no deben ver esas credenciales.
+env = false
+
+[test]
+preload = ["./scripts/test-preload.ts"]
+# e2e/ es de Playwright.
+pathIgnorePatterns = ["e2e/**", ".claude/**", "dist/**", "android/**"]

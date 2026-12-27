@@ -139,7 +139,7 @@ npx @modelcontextprotocol/inspector node mcp/dist/index.js
 
 ```sh
 pnpm mcp:build                 # compila a mcp/dist
-pnpm mcp:typecheck             # tsc --noEmit
+pnpm mcp:typecheck             # bun check
 pnpm --filter @lecta/mcp dev   # ejecuta desde TS con tsx (para el inspector)
 ```
 
@@ -172,7 +172,7 @@ La primera línea de stdout debe ser un JSON-RPC válido con
   Scripts: `build` (`tsc -p tsconfig.json` → `dist/`), `dev`
   (`tsx src/index.ts`), `start` (`node dist/index.js`), `typecheck`.
 - Desde la raíz: `pnpm mcp` (dev), `pnpm mcp:build`, `pnpm mcp:typecheck`
-  (también lo encadena `pnpm typecheck`).
+  (`pnpm check` comprueba los mismos proyectos).
 - Fuente y contrato de símbolos: [src/README.md](./src/README.md)
   (`loadConfig`, `LectaApi`, `LectaApiError`, `LectaAuthError`,
   `parseCookieHeader`, `registerTools`).

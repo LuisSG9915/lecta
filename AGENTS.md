@@ -22,10 +22,12 @@ Inspirados en las observaciones de Andrej Karpathy sobre errores típicos de LLM
 
 ## Convenciones de Testing y CI
 
-- **Aislamiento de entornos en Vitest**: `environmentMatchGlobs` asigna entorno estricto `'node'` a `src/worker/**`, `src/shared/**` y `mcp/src/**`, reservando `'jsdom'` exclusivamente para componentes y hooks de `src/client/**`. Evita fugas de memoria y emulaciones de DOM innecesarias.
-- **Pool de procesos y memoria**: `pool: 'forks'` con workers dinámicos (`process.env.CI ? 2 : 4`) para garantizar que el sistema operativo reclame la memoria tras suites pesadas y prevenir OOM en runners de 2 vCPUs.
-- **Regla de cobertura Ratchet (`pnpm coverage:ratchet`)**: Los umbrales de cobertura en `vitest.config.ts` (líneas y funciones >= 70% en `src/worker/**`) solo aumentan, jamás disminuyen. Nuevos módulos deben nacer con pruebas unitarias herméticas.
-- **CI Paralelizado en 4 Jobs (`.github/workflows/ci.yml`)**: `static` (typecheck + lint, 5m), `unit` (cobertura Vitest, 10m), `build` (compilación y check:size, 8m) corren en paralelo desde t=0; `e2e` (Playwright, 15m) descarga el artefacto `dist/` tras el build.
+- **Herramientas de Bun (2026-12-27)**: `bun test`, `bun lint`, `bun check` y `bun fmt` (Bun 1.5.0 fijado en `devDependencies`) reemplazan a Vitest, la CLI de ESLint, `tsc --noEmit` y Prettier. pnpm, Vite, Playwright y los scripts de Node no cambian. Las pruebas siguen importando de `"vitest"`: Bun sirve ese módulo con la semántica de Vitest (`vi.mock`, `vi.fn`) y sus tipos salen de `bun-types/vitest`; no pasarlas a `bun:test`, que se comporta como Jest. `bun lint` lee `eslint.config.js` (por eso siguen sus paquetes) y `bun fmt` lee `.prettierrc`.
+- **`bunfig.toml` lleva `env = false`**: Bun carga `.env` solo y ahí `DATABASE_URL` es producción. No quitarlo.
+- **Entorno de cada prueba**: `node` por defecto; toda prueba de `src/client/**` empieza con `// @vitest-environment jsdom` (o `node` si no toca el DOM). `scripts/test-preload.ts` quita el `Worker` global de Bun, que Node y jsdom no tienen.
+- **Procesos y memoria**: `pnpm test` usa `--parallel=4` (procesos aparte, cada archivo aislado) y CI `--parallel=2 --retry=1`, para no agotar la memoria en runners de 2 vCPUs. Un archivo: `pnpm test <ruta>`. `bun test` sin `--parallel` falla con la suite entera (~264 pruebas): comparte globales entre archivos y no usa el script de `package.json`.
+- **Regla de cobertura Ratchet (`pnpm coverage:ratchet`)**: los umbrales viven en `scripts/coverage-thresholds.json` y los exige `scripts/coverage-check.mjs` (`pnpm test:coverage`), porque Bun solo admite un umbral global. Solo aumentan, jamás disminuyen. Un archivo que ninguna prueba carga cuenta con 0 % de líneas. Bun no mide ramas: el `branches: 60` de `page-gesture.ts` pasó a líneas y funciones ≥ 90. Nuevos módulos deben nacer con pruebas unitarias herméticas.
+- **CI Paralelizado en 4 Jobs (`.github/workflows/ci.yml`)**: `static` (check + lint, 5m), `unit` (cobertura con `bun test`, 10m), `build` (compilación y check:size, 8m) corren en paralelo desde t=0; `e2e` (Playwright, 15m) descarga el artefacto `dist/` tras el build.
 - **Pruebas E2E y Tag `@smoke`**: `e2e/smoke-journeys.spec.ts` cubre los 3 recorridos críticos (apertura EPUB, TTS y sincronización de estado entre contextos). En CI, el proyecto WebKit ejecuta exclusivamente tests con `@smoke` (`pnpm test:e2e:smoke`), mientras Chromium corre la suite completa.
 - **Guardia de la posición del lector (`e2e/reader-position.spec.ts`)**: importa `fixtures/scroll.epub` (generado por `scripts/make-scroll-fixture.mjs`), lee a media página, espera el guardado perezoso, recarga, abre el libro **desde la estantería** y exige el mismo párrafo con el mismo desplazamiento dentro de él, dos aperturas seguidas. Reimportar el EPUB en cada reapertura era el paso frágil (parsea el zip y pega contra la API simulada del arnés), no la app: se reabre pulsando el libro. Falla con `desplazamiento dentro del párrafo: antes 229px, después 0px` si se pierde la fracción intra-párrafo.
 - **El service worker no recarga la primera visita**: `registerServiceWorker` (`src/client/lib/sw-register.ts`) sólo recarga en `controllerchange` si la página **ya estaba** controlada. `public/sw.js` hace `skipWaiting()` y `clients.claim()`, así que en la primera visita el SW tomaba el control y recargaba la página encima de la importación del libro, la primera sección o la posición restaurada (rompía `smoke-journeys` de forma intermitente). Un arnés e2e que necesite inmunidad total puede stubear `navigator.serviceWorker.register`.
@@ -35,12 +37,13 @@ Inspirados en las observaciones de Andrej Karpathy sobre errores típicos de LLM
 
 ## Verificación
 
-- `pnpm typecheck` (cliente + worker + MCP), `pnpm lint`, `pnpm test`, `pnpm build`.
+- `pnpm check` (tipos de cliente + worker + MCP; `pnpm typecheck` es un alias), `pnpm lint`, `pnpm test`, `pnpm build`.
+- `pnpm fmt` / `pnpm fmt:check`: el repo **no** está formateado entero (~850 archivos cambiarían) y el gate no lo exige. No correr `pnpm fmt` sin rutas dentro de otro cambio: mueve las líneas de `docs/auditoria/claims.json`. El pre-commit solo formatea CSS y JSON.
 - `pnpm gate` corre las pruebas con `scripts/test-trace.mjs`: si fallan, deja el log
   completo en `artifacts/test-failures/<fecha>.log` y resume en la terminal el
   archivo y la prueba. (Existe porque un fallo del gate se perdió una vez por
   filtrar la salida con un grep: un fallo sin nombre cuesta una tarde.)
-- `pnpm gate` encadena typecheck + lint + test + build + check:size: es la puerta de
+- `pnpm gate` encadena check + lint + test + build + check:size: es la puerta de
   cierre de cada fase de `docs/plan-8-fases.md`. `pnpm lint` tiene un tope duro de **0
   warnings** (bajó de 28 con la auditoría UX del 2026-10-24, que dejó de bailar el análisis
   del React Compiler y limpió los 20 que quedaban): un warning nuevo rompe el gate.
@@ -52,11 +55,11 @@ Inspirados en las observaciones de Andrej Karpathy sobre errores típicos de LLM
   preload. Falla si `calibration-bank` o `english-core-lexicon` entran al arranque. `ts-fsrs`
   tampoco debería entrar (el script no lo comprueba): el arranque usa `src/client/lib/fsrs-light.ts` (con una copia de `Rating` fijada por
   prueba); `fsrs.ts` queda para quien programa repasos.
-- La suite (`vitest.config.ts`) corre con **4 workers** y timeouts de 15 s. Son 183 archivos con
+- La suite corre con **4 workers** y timeouts de 15 s. Son 379 archivos, la mayoría con
   jsdom en un portátil de 8 GB que además corre IDE: con un worker por núcleo, un pico de memoria
   mata workers y tumba archivos que no tienen que ver con el cambio (visto el 2026-10-22: 6
-  archivos y 18 pruebas de golpe, sin reproducirse después). Con 4 workers tarda **~28 s** y
-  aguanta carga.
+  archivos y 18 pruebas de golpe, sin reproducirse después). Con 4 workers tarda **~20 s**
+  con Bun (~66 s con Vitest) y aguanta carga.
 - `pnpm smoke:auth` corre contra un server vivo y **escribe** en él (dos cuentas
   nuevas, un EPUB en R2 y vocab); `SMOKE_URL=<url>` para producción, una sola vez
   por deploy y anotando las cuentas creadas.
@@ -1016,7 +1019,7 @@ Diseño: `docs/designs/2026-11-12-planes-y-landing.md`.
    - `kittenTtsEngine.ts` y `kitten-tts.worker.ts` SE MANTIENEN como opción descargable ("Voz Neural HD Offline") almacenada en IndexedDB/CacheStorage tras consentimiento del usuario.
    - Prohibido incluir archivos `.onnx` pesados en el bundle principal del Worker de Cloudflare (< 25 MiB).
    - Implementar pre-síntesis (lookahead buffer de la oración N+1) en `kitten-tts.worker.ts` para eliminar silencios entre frases.
-5. **Verificación Continua**: Después de cada cambio en componentes o librerías, ejecuta `pnpm test` (Vitest) y verifica que no existan regresiones de tipos con TypeScript.
+5. **Verificación Continua**: Después de cada cambio en componentes o librerías, ejecuta `pnpm test` (`bun test`) y verifica que no existan regresiones de tipos con TypeScript.
 6. **Identidad Visible Limpia**: Nunca renderizar hashes, IDs o nombres de archivo técnicos como texto visible en cliente ni en Kindle; pasar siempre por `bookDisplayName` (en cliente) o fallbacks limpios en servidor (`isHashLikeIdentifier` / `humanizeFilename`).
 7. **Kindle Zero-Scroll & Pure Paging**:
    - En modo paginado (`layout=paged`, por defecto), 1 página renderizada equivale exactamente a 1 pantalla física del Kindle (≤ 650 px) sin desplazamiento vertical (`scrollHeight <= clientHeight`).
@@ -1101,7 +1104,7 @@ Diseño: `docs/designs/2026-11-12-planes-y-landing.md`.
   en el mismo commit, con un grep de esa expresión.
 - **Regla `react-hooks/immutability`**: un hook no puede asignar `ref.current` de sus
   argumentos; las escrituras a refs del lector van en un callback que define `Reader.tsx`
-  (ver `onWordsLoaded` de `useReaderVocabRefresh`). No pasar `prettier --write` a `Reader.tsx`:
+  (ver `onWordsLoaded` de `useReaderVocabRefresh`). No pasar `bun fmt` a `Reader.tsx`:
   reformatea el archivo entero.
 - **`app.ts` worker (3 731 → 220 líneas, 2026-11-23)**: es el compositor; monta sub-apps Hono
   en el mismo punto donde estaban los bloques (el orden de rutas y de `app.use` no cambió):

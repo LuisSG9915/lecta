@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Evaluación cronológica de los modelos de umbral con evidencia
 // real anonimizada (lecta, solo lectura): [zipf, conocida, fuente,
 // lote]. Los lotes cortan cuando pasan >60 s entre respuestas — cada

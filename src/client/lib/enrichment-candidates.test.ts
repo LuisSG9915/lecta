@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { selectEnrichmentCandidates } from "./enrichment-candidates";
 import type { LexiconEntry } from "./lexicon";

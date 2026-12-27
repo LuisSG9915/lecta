@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // jsdom no implementa Blob.arrayBuffer (que pide zip.js al abrir el
 // EPUB). FileReader sí existe: polyfill solo para estas pruebas.
 if (typeof Blob !== "undefined" && !Blob.prototype.arrayBuffer) {

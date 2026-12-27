@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteBook, downloadBook, listRemoteBooks, uploadBook, type RemoteBook } from "./books";
 import { downloadBookWithStatus, registerBookMeta } from "./books";

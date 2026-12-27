@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Guardia del arte del armario: la red que evita tarjetas muertas.
 //
 // El armario se llena dibujando prendas, y dibujar toca varias listas: el

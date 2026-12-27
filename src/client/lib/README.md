@@ -117,4 +117,4 @@ disk.
 ## Verification
 
 - Run: `pnpm test`
-- Targeted: `pnpm vitest run src/client/lib`
+- Targeted: `pnpm test src/client/lib`

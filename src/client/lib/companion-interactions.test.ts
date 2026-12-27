@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas del controlador de cuidado: una acción a la vez, el
 // temporizador real con cleanup, la cancelación limpia, el movimiento
 // reducido inmediato y la constancia «lastCare» — jamás un cambio de

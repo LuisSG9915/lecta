@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { formatMegabytes, planOfflineKit, type KitBook } from "./offline-kit";
 

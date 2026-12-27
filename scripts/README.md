@@ -66,7 +66,9 @@ las imágenes de la landing con el gato real de la app.
 
 | Script | Comando | Qué hace |
 | --- | --- | --- |
-| `test-trace.mjs` | parte de `pnpm gate` | Corre `npx vitest run`; si falla deja el log en `artifacts/test-failures/` y resume archivo y prueba. |
+| `test-trace.mjs` | parte de `pnpm gate` | Corre `pnpm test`; si falla deja el log en `artifacts/test-failures/` y resume archivo y prueba. |
+| `coverage-check.mjs` | `pnpm test:coverage`, `pnpm coverage:ratchet` | Corre `bun test --coverage` y exige los umbrales por carpeta de `coverage-thresholds.json`; `--ratchet` los sube a lo medido. |
+| `test-preload.ts` | `bunfig.toml` | Quita el `Worker` global de Bun antes de cada archivo de pruebas. |
 | `check-bundle-budget.mjs` | `pnpm check:size` | Suma gzip de scripts y `modulepreload` de `dist/client/index.html`: `MAX_JS_GZIP_KB = 215`, `MAX_CSS_GZIP_KB = 55`, aviso en `WARN_THRESHOLD_RATIO = 0.90`; falla si `lexicon-banks` aparece en un `modulepreload`. |
 | `symbolicate.mjs` | `pnpm symbols` | Resuelve frames con `artifacts/sourcemaps/index.json` ([`parseArgs`], [`loadIndex`], [`resolveFrame`], [`splitFrames`]); `--db [--days N] [--json]` lee `lecta_error_signatures`. |
 | `upload-model.mjs` | `pnpm model:upload` | Descarga Kitten TTS ([`DEFAULT_SOURCE_URL`]) y sube con `wrangler r2 object put` a `models/<archivo>` en `R2_BUCKET_NAME` (default `lecta-books`). [`resolveChecksumPolicy`], [`ensureModelDownloaded`], [`uploadToR2`]. |
@@ -121,7 +123,7 @@ las imágenes de la landing con el gato real de la app.
 - Archivos: `public/dict/`, `public/lexicon/`, `fixtures/*.epub`,
   `catalog-seed/`, `docs/auditoria/`, `artifacts/` (test-failures,
   kindle-bench, visual-audit), `src/shared/english-core-lexicon.generated.ts`.
-- Procesos: `test-trace` lanza `vitest`; `calibrate-kindle`, `visual-*` y
+- Procesos: `test-trace` y `coverage-check` lanzan `bun test`; `calibrate-kindle`, `visual-*` y
   `measure-open-latency` lanzan Chromium.
 
 ## Verification

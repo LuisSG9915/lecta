@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Genera cat-preview.html y cat-preview-papel.html en el directorio
 // temporal del sistema: renderiza el gato a SVG estático con
 // react-dom/server y vuelca todas las etapas/poses/humores con los
