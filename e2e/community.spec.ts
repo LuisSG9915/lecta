@@ -247,14 +247,15 @@ test.describe("Lecta — biblioteca comunitaria", () => {
 
     // --- Adjuntar: «Usar en papel» → copia con sello «Papel» ---
     await community.getByRole("button", { name: "Usar en papel" }).click();
-    const paperBook = page.locator(".shelf-book", {
+    // Recién adjuntada es el libro en curso, y no se repite en la repisa.
+    const paperBook = page.locator(".shelf-hero", {
       hasText: "Libro de la comunidad",
     });
     await expect(paperBook).toBeVisible({ timeout: 15_000 });
-    await expect(paperBook.locator(".shelf-paperonly-badge")).toBeVisible();
+    await expect(paperBook).toContainText("Papel");
 
     // Opciones del libro «solo papel»: ni «Descargar y abrir» ni compartir.
-    await paperBook.locator('.shelf-book-more[title="Opciones del libro"]').click();
+    await paperBook.locator('[title="Opciones del libro"]').click();
     await expect(
       page.getByRole("button", { name: "Descargar y abrir" }),
     ).toHaveCount(0);
@@ -264,7 +265,7 @@ test.describe("Lecta — biblioteca comunitaria", () => {
     await page.keyboard.press("Escape");
 
     // El toque en la portada abre el índice de papel — nunca el lector.
-    await paperBook.locator(".shelf-book-cover").first().click();
+    await paperBook.locator(".shelf-hero-cover").click();
     const screen = page.locator(".paper-screen");
     await expect(screen).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".reader")).toHaveCount(0);

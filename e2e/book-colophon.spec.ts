@@ -53,7 +53,7 @@ test("un capítulo final corto deja el libro terminado", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Fin del libro · Ver colofón" })).toBeVisible();
   await page.getByRole("button", { name: "Volver a la estantería" }).click();
 
-  await expect(page.getByText("100% leído", { exact: true })).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator(".shelf-hero-progress")).toContainText("100 %", { timeout: 5_000 });
   await page.locator('[title="Opciones del libro"]').first().click();
   await expect(page.getByRole("button", { name: "Ver colofón" })).toBeVisible();
 });

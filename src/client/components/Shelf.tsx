@@ -15,41 +15,26 @@ import {
   bookDisplayName,
   displayTitle,
   isHashLikeIdentifier,
-  languageName,
 } from "../../shared/book-display";
 import type { BookMeta } from "../lib/cover";
 import { normalizeSearchText } from "../lib/search-text";
 import type { CatalogBook } from "../lib/catalog";
 import {
-  coverageAffinity,
   coverageIsReliable,
   COVERAGE_UNMEASURED_LABEL,
   type RatedCoverage,
 } from "../lib/coverage-display";
-import { playCompanionSound } from "../lib/companion-audio";
 import { catMotionReduced } from "../lib/cat-motion";
-import { relativeDay } from "../lib/relative-time";
 import {
   parseReadingGoal,
   READING_GOAL_KEY,
   reconcileReadingGoal,
   serializeGoal,
-  weeklyGoalProgress,
-  type WeeklyGoalProgress,
 } from "../lib/reading-goal";
 import { dayKeyOf } from "../lib/reading-activity";
 import { loadDailyTip, type TipAction, type TipOutcome } from "../lib/tips";
 import { trackReadingEvent } from "../lib/reading-events";
-import {
-  applyReadingPreset,
-  loadActivityHidden,
-  loadReaderSettings,
-  READING_MODE_LABELS,
-  readingModeLabel,
-  readingModeView,
-  saveReaderSettings,
-  type ReadingPreset,
-} from "../lib/settings";
+import { loadReaderSettings, saveReaderSettings } from "../lib/settings";
 import { BOOK_GENRES } from "../../shared/book-genres";
 import { levelProgress } from "../lib/gamification";
 import { isReviewDueWord } from "../lib/fsrs-light";
@@ -70,13 +55,8 @@ const SHELF_FILTER_EMPTY = {
   articles: "No tienes artículos guardados.",
 } as const;
 
-// Modos visuales que la tarjeta ofrece, los mismos del dock del lector.
-// Escucha arranca la voz: en la estantería es «Continuar escuchando».
-const HERO_READING_MODES: Exclude<ReadingPreset, "custom">[] = [
-  "clean",
-  "adhd",
-  "guided",
-];
+// A partir de aquí la repisa ofrece «Ver todos»: menos libros caben a la vista.
+const SHELF_SCROLL_MIN = 3;
 const DiscoverRail = lazy(() => import("./DiscoverRail"));
 // «Más clásicos»: la búsqueda en el índice propio de Gutenberg carga
 // diferida — solo la pestaña «Libros gratuitos» la usa.
@@ -85,8 +65,6 @@ const TrialWarningNote = lazy(() => import("./TrialWarningNote"));
 const TrialStatusLine = lazy(() => import("./TrialStatusLine"));
 import Icon from "./Icon";
 import { CompanionButton } from "./CompanionButton";
-import { CompanionStage } from "./CompanionStage";
-import type { NotificationPayload } from "../lib/companionNotification";
 import { useCompanion } from "./CompanionProvider";
 const CoatChoice = lazy(() => import("./CoatChoice"));
 const Sheet = lazy(() => import("./Sheet"));
@@ -217,13 +195,6 @@ export type ShelfProps = {
 
 export type Props = ShelfProps;
 
-const DAY_MS = 86_400_000;
-const startOfDay = (ts: number) => {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
 // El saludo del gato ocurre una sola vez por sesión visible de la
 // app: la estantería se desmonta al abrir un libro, así que la marca
 // vive en el módulo — sobrevive a ese remontaje y muere con la app.
@@ -344,12 +315,13 @@ export default function Shelf({
   // Hasta el primer bootstrap no se sabe cuál es el libro destacado: se
   // muestra el esqueleto para que el hero no aparezca de golpe.
   const [bootReady, setBootReady] = useState(false);
-  const [weekDays, setWeekDays] = useState<{ day: number; read: boolean }[]>([]);
-  const [goalProgress, setGoalProgress] = useState<WeeklyGoalProgress | null>(null);
   const [shieldUsedYesterday, setShieldUsedYesterday] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [optionsBook, setOptionsBook] = useState<ShelfItem | null>(null);
   const [offlineKitOpen, setOfflineKitOpen] = useState(false);
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shelfExpanded, setShelfExpanded] = useState(false);
   // Colofón de un libro terminado, desde sus opciones.
   const [colophonBook, setColophonBook] = useState<ShelfItem | null>(null);
   // Género elegido en los chips al compartir: se siembra con el
@@ -428,15 +400,11 @@ export default function Shelf({
       onOpen(book);
     }
   };
-  // La preferencia se lee una vez: cambiarla en el Cuaderno se aplica
-  // la próxima vez que la estantería se monta.
-  const [activityHidden] = useState(() => loadActivityHidden());
   // Consejo diario local (reglas y plantillas, sin IA): a lo más uno
   // por día en este dispositivo (la cadencia vive en tips.ts). Se
   // calcula al montar la estantería —breakpoint de inicio de sesión—
   // y queda registrado con tip_shown/tip_accepted.
   const [tip, setTip] = useState<TipOutcome | null>(null);
-  const [todayKey, setTodayKey] = useState<string>("");
   // Compañero del proveedor único: la tarjeta compacta muestra su
   // etapa, ropa equipada, nombre y nivel, y su botón abre la hoja de
   // cuidado compartida — nada se carga aquí.
@@ -471,7 +439,6 @@ export default function Shelf({
         positions: positionList,
         savedWords: words,
         latestHash: hash,
-        readingDays: readDayList,
         intervals: intervalList,
         rawGoal,
       }) => {
@@ -491,22 +458,10 @@ export default function Shelf({
         setDueWordsCount(dueTotal);
         setLatestHash(hash);
         setBootReady(true);
-        // Días donde hubo lectura real (registrada al guardar posición),
-        // no deducidos de la última posición de cada libro.
-        const readDays = new Set(readDayList);
         const now = Date.now();
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        setTodayKey(dayKeyOf(now, tz));
-        const today = startOfDay(now);
-        setWeekDays(
-          Array.from({ length: 7 }, (_, i) => {
-            const day = today - (6 - i) * DAY_MS;
-            return { day, read: readDays.has(day) };
-          }),
-        );
-        // La meta semanal se deriva de los intervalos (locales + los
-        // que llegaron por sync); «readingDays» sigue siendo solo el
-        // registro histórico de los puntos de arriba.
+        // La meta semanal se concilia con los intervalos (locales + los
+        // que llegaron por sync); quien la pinta es Camino.
         const parsedGoal = parseReadingGoal(rawGoal);
         let goal = parsedGoal;
         if (parsedGoal) {
@@ -522,17 +477,6 @@ export default function Shelf({
         const [gy, gm, gd] = dayKeyOf(now, tz).split("-").map(Number);
         setShieldUsedYesterday(
           goal?.lastShieldUsedDay === dayKeyOf(Date.UTC(gy, gm - 1, gd - 1, 12), tz),
-        );
-        setGoalProgress(
-          goal?.daysPerWeek != null
-            ? weeklyGoalProgress(
-                intervalList,
-                now,
-                tz,
-                goal.daysPerWeek,
-                goal.dailyGoalMs,
-              )
-            : null,
         );
         void loadSessionValue(CALIBRATION_DONE_KEY, scope)
           .then((val) => {
@@ -741,7 +685,6 @@ export default function Shelf({
     !book.mediaKind;
   const landingOf = (book: ShelfItem) =>
     currentTtsLanding(book.hash, positionByHash.get(book.hash)?.updatedAt);
-  const currentLanding = current ? landingOf(current) : null;
   // Todo lo que exige un gesto del usuario va aquí, antes de abrir el libro.
   // Tocar «Escuchar» ya es pedir la voz: se da por aceptada la del dispositivo
   // y el lector cuenta lo que decía el aviso previo.
@@ -755,24 +698,16 @@ export default function Shelf({
     onResumeAudio?.(book, { landing: landingOf(book), firstListen });
   };
 
-  const [habitReminder, setHabitReminder] = useState<NotificationPayload | null>(null);
-
+  // Tras dos días sin leer se marca el icono de la app; abrir el libro la quita.
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
-      if (cancelled) return;
-      if (!current) {
-        setHabitReminder(null);
-        return;
-      }
+      if (cancelled || !current) return;
       const pos = positions.find((p) => p.bookHash === current.hash);
       const lastOpened = pos?.updatedAt ?? current.addedAt ?? 0;
       const nowMs = Date.now();
       const daysSince = (nowMs - lastOpened) / (24 * 3600 * 1000);
-      if (daysSince < 2) {
-        setHabitReminder(null);
-        return;
-      }
+      if (daysSince < 2) return;
 
       void import("../lib/localNotificationScheduler").then(({ evaluateHabitReminder, updateAppBadge }) => {
       if (cancelled) return;
@@ -790,12 +725,7 @@ export default function Shelf({
         },
       );
 
-      if (res.eligible && res.payload) {
-        void updateAppBadge(true);
-        setHabitReminder(res.payload);
-      } else {
-        setHabitReminder(null);
-      }
+      if (res.eligible && res.payload) void updateAppBadge(true);
       });
     });
 
@@ -835,9 +765,6 @@ export default function Shelf({
     return () => clearTimeout(timer);
   }, []);
 
-  // Sube al elegir un modo en la tarjeta: relee los ajustes guardados.
-  const [heroModeVersion, setHeroModeVersion] = useState(0);
-  const [catPetQuote, setCatPetQuote] = useState<string | null>(null);
   type ShelfFilter = "all" | "reading" | "unread" | "finished" | "articles";
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>("all");
   const articleCount = useMemo(
@@ -854,20 +781,6 @@ export default function Shelf({
   const [freeQuery, setFreeQuery] = useState("");
   const [catalogQuery, setCatalogQuery] = useState("");
   const [sortBy, setSortBy] = useState<ShelfSortBy>("recent");
-
-  // Modo de lectura del libro de la tarjeta, con los mismos nombres y
-  // ajustes que el dock del lector: el que está activo de verdad (Papel
-  // si no se eligió otro), nunca uno supuesto.
-  const heroMode = useMemo(() => {
-    if (!current) return null;
-    // heroModeVersion obliga a releer tras elegir un modo aquí.
-    void heroModeVersion;
-    const settings = loadReaderSettings(current.hash);
-    return {
-      active: readingModeView(settings).active,
-      label: readingModeLabel(settings),
-    };
-  }, [heroModeVersion, current]);
 
   const filteredLibrary = useMemo(() => {
     let result = library;
@@ -999,11 +912,6 @@ export default function Shelf({
   }
 
   const heroPosition = current ? positionByHash.get(current.hash) : undefined;
-  const heroCoverage = current ? bookCoverages.get(current.hash) : undefined;
-  const heroAffinity = heroCoverage
-    ? coverageAffinity(heroCoverage.percent, heroCoverage.confidence)
-    : null;
-
   const isFirstTimeReader =
     library.length === 0 ||
     (library.length === 1 &&
@@ -1012,10 +920,57 @@ export default function Shelf({
           positionByHash.get(library[0].hash),
           library[0].sectionCount,
         ) === 0));
+  const heroBook = current && !isFirstTimeReader ? current : null;
+  const heroTitle = heroBook ? displayTitle(heroBook.name, heroBook.title) : "";
+  const heroPercent = Math.round(progressOf(heroPosition, heroBook?.sectionCount) * 100);
+  const heroLanding = heroBook ? landingOf(heroBook) : null;
+  // El libro de arriba no se repite en la repisa mientras se ve entera.
+  const shelfBooks =
+    heroBook && library.length > 1 && effectiveFilter === "all" && !searchQuery.trim()
+      ? filteredLibrary.filter((book) => book.hash !== heroBook.hash)
+      : filteredLibrary;
+  const practiceCount = Math.min(5, effectiveDueWordsCount || learnPendingCount);
+  const practiceLabel =
+    effectiveDueWordsCount > 0
+      ? practiceCount === 1
+        ? "1 palabra para repasar"
+        : `${practiceCount} palabras para repasar · 2 min`
+      : practiceCount === 1
+        ? "1 palabra por aprender"
+        : `${practiceCount} palabras por aprender`;
+  const optionsCoverage = optionsBook ? bookCoverages.get(optionsBook.hash) : undefined;
+  const optionsWordCount = optionsBook ? (wordCounts.get(optionsBook.hash) ?? 0) : 0;
+  const toggleSearch = () => {
+    // Cerrar el buscador también suelta la búsqueda: nada queda filtrado a ciegas.
+    if (searchOpen) setSearchQuery("");
+    setSearchOpen(!searchOpen);
+  };
 
   return (
-    <div className="shelf shelf-main shelf-enter" onDragOver={(e) => e.preventDefault()}>
-      <h1 className="visually-hidden">Biblioteca</h1>
+    <div className="shelf shelf-main shelf-enter" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <div className="shelf-heading">
+        <h1 className="shelf-heading-title">Biblioteca</h1>
+        {library.length > 0 ? (
+          <button
+            type="button"
+            className="shelf-icon-btn"
+            aria-label="Buscar en tu estantería"
+            aria-expanded={searchOpen}
+            aria-controls="shelf-search-panel"
+            onClick={toggleSearch}
+          >
+            <Icon name={searchOpen ? "close" : "search"} size={22} />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="shelf-icon-btn shelf-icon-btn--add"
+          aria-label="Añadir libro"
+          onClick={() => (onImportArticle ? setAddSheetOpen(true) : pickFile())}
+        >
+          <span className="add-slot-mark" aria-hidden="true" />
+        </button>
+      </div>
       <input
         ref={fileInputRef}
         className="visually-hidden"
@@ -1095,6 +1050,16 @@ export default function Shelf({
                 >
                   Empezar «{displayTitle(library[0].name, library[0].title)}»
                 </button>
+                {canListen(library[0]) ? (
+                  <button
+                    type="button"
+                    className="btn shelf-welcome-hero-btn-secondary"
+                    aria-label={`Escuchar ${displayTitle(library[0].name, library[0].title)}`}
+                    onClick={() => listenTo(library[0])}
+                  >
+                    Escuchar
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn shelf-welcome-hero-btn-secondary"
@@ -1208,7 +1173,6 @@ export default function Shelf({
                 setDragging(true);
               }}
               onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
               data-dragging={dragging || undefined}
             >
               <span className="add-slot-mark" aria-hidden="true" />
@@ -1254,351 +1218,134 @@ export default function Shelf({
               </div>
             </section>
           ) : null}
-          {current && !isFirstTimeReader ? (
-            <section className="shelf-hero shelf-reading-table shelf__desk-hero" aria-label="Tu Mesa de Lectura">
-              <div className="shelf-hero-left">
+          {heroBook ? (
+            <section className="shelf-hero" aria-label="Libro en curso">
+              <button
+                type="button"
+                className="shelf-hero-cover"
+                onClick={() => {
+                  triggerHaptic(10);
+                  handleBookClick(heroBook);
+                }}
+                aria-label={`Continuar ${heroTitle}`}
+              >
+                <BookCover book={heroBook} showRibbon={false} />
+              </button>
+              <div className="shelf-hero-info">
                 <button
                   type="button"
-                  className="shelf-hero-cover shelf-book-spine"
+                  className="shelf-icon-btn shelf-hero-more"
+                  aria-label={`Opciones de ${heroTitle}`}
+                  title="Opciones del libro"
+                  onClick={() => openOptions(heroBook)}
+                >
+                  <Icon name="more" size={20} />
+                </button>
+                <h2 className="shelf-hero-title">{heroTitle}</h2>
+                {heroBook.author ? <p className="shelf-hero-author">{heroBook.author}</p> : null}
+                {heroPosition ? (
+                  <p className="meta shelf-hero-progress">
+                    {heroBook.sectionCount
+                      ? `${chapterPlaceText(heroBook.hash, heroPosition, heroBook.sectionCount)} · ${heroPercent} %`
+                      : "Lectura en curso"}
+                  </p>
+                ) : heroBook.paperOnly ? (
+                  <p className="meta shelf-hero-progress">Papel</p>
+                ) : null}
+                {heroBook.sectionCount && heroPosition ? (
+                  <div
+                    className="thread shelf-hero-thread"
+                    role="progressbar"
+                    aria-label="Avance del libro"
+                    aria-valuenow={heroPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="thread-fill"
+                      style={{ "--thread-value": `${heroPercent}%` } as CSSProperties}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              <div className="shelf-hero-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--hero-continue"
                   onClick={() => {
                     triggerHaptic(10);
-                    handleBookClick(current);
+                    handleBookClick(heroBook);
                   }}
-                  aria-label={`Continuar ${displayTitle(current.name, current.title)}`}
                 >
-                  <BookCover
-                    book={current}
-                    progress={progressOf(heroPosition, current.sectionCount)}
-                    showRibbon={Boolean(heroPosition)}
-                  />
-                  <span className="shelf-lang-badge" title={`Idioma: ${languageName(current.language || "es")}`}>
-                    {(current.language || "es").toUpperCase()}
-                  </span>
+                  Seguir leyendo
                 </button>
-                <div className="shelf-hero-info">
-                  <div className="shelf-hero-summary">
-                    <div className="shelf-hero-eyebrow-row">
-                      <p className="eyebrow">Tu Mesa de Lectura</p>
-                      {heroCoverage ? (
-                        coverageIsReliable(heroCoverage) ? (
-                          <span
-                            className={`shelf-affinity-badge${heroAffinity ? ` shelf-affinity-badge--${heroAffinity.tier}` : ""}`}
-                            title={`Afinidad léxica: ${heroCoverage.percent}%${
-                              heroCoverage.reencuentrosCount
-                                ? ` · Repite ${heroCoverage.reencuentrosCount} de tu Herbario`
-                                : ""
-                            }`}
-                          >
-                            {heroCoverage.percent}% vocabulario conocido
-                          </span>
-                        ) : (
-                          <span
-                            className="shelf-affinity-badge"
-                            title="El catálogo aún no puede medir la mayoría de las palabras de este libro"
-                          >
-                            {COVERAGE_UNMEASURED_LABEL}
-                          </span>
-                        )
-                      ) : null}
-                    </div>
-                    <h2 className="shelf-hero-title">{displayTitle(current.name, current.title)}</h2>
-                    {current.author ? <p className="meta">{current.author}</p> : null}
-                    {habitReminder && (
-                      <div
-                        className="shelf-companion-habit-card"
-                        role="region"
-                        aria-label="Recordatorio respetuoso del compañero"
-                      >
-                        <div className="shelf-companion-habit-head">
-                          <strong className="shelf-companion-habit-title">
-                            {habitReminder.title}
-                          </strong>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void import("../lib/localNotificationScheduler").then((m) => m.updateAppBadge(false));
-                              onOpen(current);
-                            }}
-                            className="btn btn--primary shelf-companion-habit-cta"
-                          >
-                            Leer 3 min
-                          </button>
-                        </div>
-                        <p className="shelf-companion-habit-body">
-                          {habitReminder.body}
-                        </p>
-                        {habitReminder.subtitle && (
-                          <span className="shelf-companion-habit-subtitle">
-                            {habitReminder.subtitle}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {heroPosition ? (
-                      <p className="meta shelf-hero-progress">
-                        {current.sectionCount
-                          ? `${chapterPlaceText(current.hash, heroPosition, current.sectionCount)} · ${Math.round(progressOf(heroPosition, current.sectionCount) * 100)}% leído`
-                          : "Lectura en curso"}
-                        {" · "}
-                        te quedaste aquí {relativeDay(heroPosition.updatedAt)}
-                      </p>
-                    ) : null}
-                    {current.sectionCount && heroPosition ? (
-                      <div
-                        className="thread shelf-hero-thread"
-                        role="progressbar"
-                        aria-valuenow={Math.round(progressOf(heroPosition, current.sectionCount) * 100)}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div
-                          className="thread-fill"
-                          style={
-                            {
-                              "--thread-value": `${progressOf(heroPosition, current.sectionCount) * 100}%`,
-                            } as CSSProperties
-                          }
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Selector Rápido de Estrategia en la Tarjeta */}
-                  <div className="shelf-strategy-selector shelf-hero-strategies" role="group" aria-label="Estrategia para entrar hoy">
-                    {HERO_READING_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`shelf-strategy-pill${heroMode?.active === mode ? " shelf-strategy-pill--active" : ""}`}
-                        aria-pressed={heroMode?.active === mode}
-                        onClick={() => {
-                          triggerHaptic(8);
-                          const curSettings = loadReaderSettings(current.hash);
-                          saveReaderSettings(applyReadingPreset(curSettings, mode), current.hash);
-                          setHeroModeVersion((v) => v + 1);
-                        }}
-                      >
-                        {READING_MODE_LABELS[mode]}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="actions shelf-hero-actions">
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--hero-continue"
-                      onClick={() => {
-                        triggerHaptic(10);
-                        handleBookClick(current);
-                      }}
-                    >
-                      Continuar leyendo{heroMode ? ` · ${heroMode.label}` : ""}
-                    </button>
-                    {canListen(current) ? (
-                      <button
-                        type="button"
-                        className="btn btn--quiet btn--resume-audio"
-                        onClick={() => listenTo(current)}
-                      >
-                        {!currentLanding
-                          ? "Escuchar"
-                          : currentLanding.chapterLabel
-                            ? `Continuar escuchando · ${currentLanding.chapterLabel}`
-                            : "Continuar escuchando"}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn btn--quiet btn--pre-train"
-                      onClick={() => {
-                        triggerHaptic(10);
-                        if (onPrepareChapter && !current.paperOnly) onPrepareChapter(current);
-                        else handleBookClick(current);
-                      }}
-                    >
-                      Preparar el capítulo
-                    </button>
-                    {(wordCounts.get(current.hash) ?? 0) > 0 ? (
-                      <span className="meta">
-                        {wordCounts.get(current.hash) === 1
-                          ? "1 palabra de este libro en tu Herbario"
-                          : `${wordCounts.get(current.hash)} palabras de este libro en tu Herbario`}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              <div className="shelf-hero-right">
-                {showCompanion && companion.state ? (
-                  <>
-                    <div
-                      className="shelf-hero-companion shelf__desk-companion"
-                      onClick={() => {
-                        triggerHaptic(12);
-                        playCompanionSound("purr");
-                        setCatPetQuote("¡Nos quedamos en la mejor parte del capítulo! ¿Leemos 5 minutos?");
-                        window.setTimeout(() => setCatPetQuote(null), 6000);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          triggerHaptic(12);
-                          playCompanionSound("purr");
-                          setCatPetQuote("¡Nos quedamos en la mejor parte del capítulo! ¿Leemos 5 minutos?");
-                          window.setTimeout(() => setCatPetQuote(null), 6000);
-                        }
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Acariciar a ${companion.name}`}
-                    >
-                      <CompanionStage
-                        name={companion.name}
-                        stage={companion.stage}
-                        mood={companion.mood}
-                        accessories={companion.accessories}
-                        activeCare={companion.activeCare}
-                        onCare={(k) => void companion.care(k)}
-                        reducedMotion={companion.reducedMotion}
-                        streakDays={companion.state.stats.streakDays ?? 0}
-                        hasReadToday={
-                          Boolean(todayKey) &&
-                          companion.state.stats.lastDayKey === todayKey
-                        }
-                        greetingText={catPetQuote ?? (greeting ? timeOfDayGreeting() : null)}
-                        careStatusText={null}
-                        tryOnArticle={null}
-                        tryOnLevel={null}
-                        onClearTryOn={() => {}}
-                        bookTitle={displayTitle(current.name, current.title)}
-                      />
-                    </div>
-                    <div className="shelf-hero-companion-bar">
-                      <span className="shelf-hero-companion-name">{companion.name}</span>
-                      <button
-                        type="button"
-                        className="btn--quiet shelf-companion-customize-btn"
-                        aria-label={`Personalizar a ${companion.name}`}
-                        onClick={() => {
-                          triggerHaptic(10);
-                          companion.openPanel("closet");
-                        }}
-                      >
-                        <Icon name="shirt" size={14} />
-                        <span>Personalizar</span>
-                      </button>
-                    </div>
-                  </>
+                {canListen(heroBook) ? (
+                  <button
+                    type="button"
+                    className="btn btn--resume-audio"
+                    aria-label={`Escuchar ${heroTitle}${
+                      heroLanding?.chapterLabel ? ` desde ${heroLanding.chapterLabel}` : ""
+                    }`}
+                    onClick={() => listenTo(heroBook)}
+                  >
+                    Escuchar
+                  </button>
                 ) : null}
-
-                <div className="shelf-hero-activity-bar">
-                  {goalProgress ? (
-                    <div
-                      className="shelf-goal-ring-widget progress-ring"
-                      role="progressbar"
-                      aria-label="Meta de lectura semanal"
-                      aria-valuenow={Math.min(100, Math.round((goalProgress.readDays / Math.max(1, goalProgress.target)) * 100))}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      title={`Meta semanal: ${goalProgress.readDays} de ${goalProgress.target} días cumplidos`}
-                    >
-                      <svg className="shelf-goal-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
-                        <path
-                          className="goal-ring-bg"
-                          d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                        />
-                        <path
-                          className="goal-ring-fill"
-                          strokeDasharray={`${Math.min(100, Math.round((goalProgress.readDays / Math.max(1, goalProgress.target)) * 100))}, 100`}
-                          d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                        />
-                      </svg>
-                      <div className="shelf-goal-ring-info">
-                        <div className="shelf-goal-ring-counts">
-                          <strong>{goalProgress.readDays}/{goalProgress.target}</strong>
-                          <span>días</span>
-                        </div>
-                        <span className="meta">{goalProgress.met ? "Meta cumplida" : "Meta semanal"}</span>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {effectiveDueWordsCount > 0 || learnPendingCount > 0 ? (
-                    <button
-                      type="button"
-                      className="btn btn--quick-practice"
-                      onClick={() => {
-                        triggerHaptic(12);
-                        if (onOpenPractice) onOpenPractice();
-                        else if (onOpenJourney) onOpenJourney();
-                      }}
-                    >
-                      <Icon name="notebook" size={15} />
-                      <span>
-                        {effectiveDueWordsCount === 0
-                          ? learnPendingCount === 1
-                            ? "Herbario · Aprender 1 palabra"
-                            : `Herbario · Aprender ${Math.min(5, learnPendingCount)} palabras`
-                          : effectiveDueWordsCount > 5
-                          ? "Herbario · Repasar 5 palabras (~2 min)"
-                          : effectiveDueWordsCount === 1
-                            ? "Herbario · Repasar 1 palabra"
-                            : `Herbario · Repasar ${effectiveDueWordsCount} palabras (~2 min)`}
-                      </span>
-                    </button>
-                  ) : null}
-                </div>
               </div>
+              {effectiveDueWordsCount > 0 || learnPendingCount > 0 ? (
+                <button
+                  type="button"
+                  className="btn--quick-practice"
+                  onClick={() => {
+                    triggerHaptic(12);
+                    if (onOpenPractice) onOpenPractice();
+                    else if (onOpenJourney) onOpenJourney();
+                  }}
+                >
+                  <span>{practiceLabel}</span>
+                  <Icon name="chevron-right" size={18} />
+                </button>
+              ) : null}
             </section>
           ) : null}
 
-          {/* Banner de Calibración Voluntaria (Opt-in - Zero-Friction) */}
-          {!(hasCalibrated ?? calibrationDone) &&
-            !calibrationDismissed &&
-            !isFirstTimeReader &&
-            (onStartCalibration ?? onRequestCalibration) && (
-              <section
-                className="shelf-calibration-callout"
-                aria-label="Personalización de vocabulario"
-              >
-                <div className="shelf-calibration-callout-copy">
-                  <span className="shelf-kicker">Personalización opcional · 15 s</span>
-                  <p className="shelf-calibration-callout-title">
-                    Ajusta Lecta a tu vocabulario para que sólo subraye las palabras que realmente son nuevas para ti.
-                  </p>
-                </div>
-                <div className="shelf-calibration-callout-actions">
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    onClick={() => {
-                      const targetLang =
-                        (current?.language || library[0]?.language || "es")
-                          .trim()
-                          .slice(0, 2)
-                          .toLowerCase() || "es";
-                      (onStartCalibration ?? onRequestCalibration)?.(targetLang);
-                    }}
-                  >
-                    Personalizar mi nivel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn--quiet"
-                    onClick={dismissCalibrationBanner}
-                    aria-label="Ocultar sugerencia de personalización"
-                  >
-                    Ahora no
-                  </button>
-                </div>
-              </section>
-            )}
-
           <section aria-label="Tu estantería">
-            <h2 className="eyebrow shelf-eyebrow">Tu estantería</h2>
-            <div className="shelf-toolbar">
+            <div className="shelf-section-head">
+              <h2 className="shelf-section-title">Tu estantería</h2>
+              {shelfBooks.length > SHELF_SCROLL_MIN ? (
+                <button
+                  type="button"
+                  className="btn--quiet shelf-expand"
+                  aria-expanded={shelfExpanded}
+                  onClick={() => setShelfExpanded((prev) => !prev)}
+                >
+                  {shelfExpanded ? "Ver menos" : `Ver todos (${shelfBooks.length})`}
+                </button>
+              ) : null}
+            </div>
+            {searchOpen ? (
+              <div id="shelf-search-panel" className="shelf-search-panel">
+                <input
+                  type="search"
+                  className="shelf-search-input"
+                  placeholder="Título o autor"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Buscar libros por título o autor"
+                  autoFocus
+                />
+                <select
+                  className="shelf-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as ShelfSortBy)}
+                  aria-label="Ordenar estantería"
+                >
+                  <option value="recent">Recientes</option>
+                  <option value="title">Título</option>
+                  <option value="progress">Progreso</option>
+                </select>
+              </div>
+            ) : null}
               <div className="shelf-filters" role="tablist" aria-label="Filtrar libros">
                 <button
                   type="button"
@@ -1607,7 +1354,7 @@ export default function Shelf({
                   role="tab"
                   aria-selected={effectiveFilter === "all"}
                 >
-                  Todos ({library.length})
+                  Todos
                 </button>
                 <button
                   type="button"
@@ -1616,7 +1363,7 @@ export default function Shelf({
                   role="tab"
                   aria-selected={effectiveFilter === "reading"}
                 >
-                  Leyendo ahora
+                  Leyendo
                 </button>
                 <button
                   type="button"
@@ -1649,56 +1396,6 @@ export default function Shelf({
                 ) : null}
               </div>
 
-              <div className="shelf-toolbar-right">
-                <div className="shelf-search-wrap">
-                  <svg
-                    className="shelf-search-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="m20 20-3.5-3.5" />
-                  </svg>
-                  <input
-                    type="search"
-                    className="shelf-search-input"
-                    placeholder="Buscar por título o autor…"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Buscar libros por título o autor"
-                  />
-                </div>
-                <div className="shelf-sort-wrap">
-                  <label htmlFor="shelf-sort-select" className="shelf-sort-label">
-                    Ordenar:
-                  </label>
-                  <select
-                    id="shelf-sort-select"
-                    className="shelf-sort-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as ShelfSortBy)}
-                    aria-label="Ordenar estantería"
-                  >
-                    <option value="recent">Recientes</option>
-                    <option value="title">Título</option>
-                    <option value="progress">Progreso</option>
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  className="shelf-import-btn"
-                  onClick={pickFile}
-                >
-                  + Importar EPUB
-                </button>
-              </div>
-            </div>
-
             {filteredLibrary.length === 0 && searchQuery.trim() ? (
               <p className="shelf-empty-search">
                 No se encontraron libros que coincidan con «{searchQuery}».
@@ -1709,14 +1406,34 @@ export default function Shelf({
               </p>
             ) : null}
 
-            <ul className="shelf-row">
-              {filteredLibrary.map((book) => {
+            <ul className="shelf-row" data-expanded={shelfExpanded || undefined}>
+              {shelfBooks.map((book) => {
                 const position = positionByHash.get(book.hash);
                 const total = book.sectionCount ?? 0;
-                const chapter = position ? position.sectionIndex : -1;
                 const isDownloading = downloadingHash === book.hash;
                 const cov = bookCoverages.get(book.hash);
                 const bookTitle = bookDisplayName(book);
+                // Lo que antes iba encima de la portada se dice debajo.
+                const kind =
+                  book.mediaKind === "tv"
+                    ? "Serie"
+                    : book.mediaKind
+                      ? "Película"
+                      : book.paperOnly
+                        ? "Papel"
+                        : book.localOnly
+                          ? "Artículo"
+                          : book.remoteOnly
+                            ? "En la nube"
+                            : null;
+                const detail =
+                  position && total
+                    ? `${Math.round(progressOf(position, total) * 100)} %`
+                    : book.localOnly && book.estimatedMinutes
+                      ? `~${book.estimatedMinutes} min`
+                      : kind
+                        ? null
+                        : "Sin empezar";
                 const coverTooltip =
                   cov && coverageIsReliable(cov)
                     ? `${bookTitle} · ~${cov.percent}% vocabulario conocido`
@@ -1735,165 +1452,95 @@ export default function Shelf({
                       aria-label={`Abrir ${bookTitle}`}
                       title={coverTooltip}
                     >
-                      <BookCover
-                        book={book}
-                        progress={progressOf(position, total)}
-                        showRibbon={Boolean(position && progressOf(position, total) > 0)}
-                      />
-                      <span className="shelf-lang-badge" title={`Idioma: ${languageName(book.language || "es")}`}>
-                        {(book.language || "es").toUpperCase()}
-                      </span>
-                      {book.mediaKind ? (
-                        <span
-                          className="shelf-paperonly-badge"
-                          title={
-                            book.mediaKind === "tv"
-                              ? "Serie · Vocabulario por episodio"
-                              : "Película · Vocabulario"
-                          }
-                          aria-label={
-                            book.mediaKind === "tv" ? "Serie" : "Película"
-                          }
-                        >
-                          {book.mediaKind === "tv" ? "Serie" : "Película"}
-                        </span>
-                      ) : book.paperOnly ? (
-                        <span
-                          className="shelf-paperonly-badge"
-                          title="Libro de la comunidad · Solo lectura en papel"
-                          aria-label="Solo papel"
-                        >
-                          Papel
-                        </span>
-                      ) : book.localOnly ? (
-                        <span
-                          className="shelf-paperonly-badge"
-                          title="Artículo web guardado solo en este dispositivo"
-                          aria-label="Artículo"
-                        >
-                          Artículo
-                        </span>
-                      ) : book.remoteOnly ? (
-                        <span
-                          className={`shelf-cloud-badge${isDownloading ? " shelf-cloud-badge--loading" : ""}`}
-                          title={isDownloading ? "Descargando libro…" : "Disponible en la nube · Toca para descargar"}
-                          aria-label={isDownloading ? "Descargando" : "En la nube"}
-                        >
-                          <Icon name={isDownloading ? "clock" : "cloud"} size={13} />
-                        </span>
-                      ) : null}
+                      <BookCover book={book} showRibbon={false} />
                     </button>
-                    <p className="shelf-book-title" title={bookTitle}>
-                      {bookTitle}
-                    </p>
-                    {total > 0 && total <= 8 ? (
-                      <span className="dots shelf-book-dots" aria-hidden="true">
-                        {Array.from({ length: total }, (_, i) => (
-                          <span
-                            key={i}
-                            className={`dot${i < chapter ? " dot--done" : i === chapter ? " dot--current" : ""}`}
-                          />
-                        ))}
-                      </span>
-                    ) : total > 0 ? (
-                      <span className="thread shelf-book-thread" aria-hidden="true">
-                        <span
-                          className="thread-fill"
-                          style={
-                            {
-                              "--thread-value": `${Math.round(progressOf(position, total) * 100)}%`,
-                            } as React.CSSProperties
-                          }
-                        />
-                      </span>
-                    ) : null}
-                    <div className="shelf-book-footer">
-                      <span className={`shelf-book-meta meta${isDownloading ? " shelf-book-meta--downloading" : ""}`}>
-                        {isDownloading
-                          ? "Descargando…"
-                          : book.paperOnly
-                            ? "Toca para ver capítulos"
-                            : book.remoteOnly
-                            ? "Toca para descargar"
-                            : `${
-                                position && total
-                                  ? `${Math.round(progressOf(position, total) * 100)}% leído${
-                                      book.localOnly && book.estimatedMinutes
-                                        ? ` · ~${book.estimatedMinutes} min`
-                                        : ""
-                                    }`
-                                  : book.localOnly && book.estimatedMinutes
-                                    ? `~${book.estimatedMinutes} min`
-                                    : "Sin empezar"
-                              }${book.pendingUpload ? " · Subiendo…" : ""}`}
-                      </span>
-                      {canListen(book) ? (
+                    <div className="shelf-book-text">
+                      <p className="shelf-book-title" title={bookTitle}>
+                        {bookTitle}
+                      </p>
+                      <div className="shelf-book-footer">
+                        <span className={`shelf-book-meta meta${isDownloading ? " shelf-book-meta--downloading" : ""}`}>
+                          {isDownloading ? (
+                            "Descargando…"
+                          ) : (
+                            <>
+                              {kind ? <span className="shelf-paperonly-badge">{kind}</span> : null}
+                              {kind && detail ? " · " : null}
+                              {detail}
+                              {book.pendingUpload ? " · Subiendo…" : null}
+                            </>
+                          )}
+                        </span>
                         <button
                           type="button"
                           className="btn--quiet shelf-book-more"
-                          aria-label={`Escuchar ${bookTitle}`}
-                          title="Escuchar"
-                          onClick={() => listenTo(book)}
+                          disabled={isDownloading}
+                          aria-label={`Opciones de ${bookTitle}`}
+                          title="Opciones del libro"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openOptions(book);
+                          }}
                         >
-                          <Icon name="headphones" size={18} />
+                          <Icon name="more" size={18} />
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="btn--quiet shelf-book-more"
-                        disabled={isDownloading}
-                        aria-label={`Opciones de ${bookTitle}`}
-                        title="Opciones del libro"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openOptions(book);
-                        }}
-                      >
-                        ⋯
-                      </button>
+                      </div>
                     </div>
                   </li>
                 );
               })}
-              <li>
-                <button
-                  type="button"
-                  className="add-slot"
-                  onClick={pickFile}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={onDrop}
-                  data-dragging={dragging || undefined}
-                >
-                  <span className="add-slot-mark" aria-hidden="true" />
-                  Añadir libro
-                </button>
-              </li>
             </ul>
-            <div className="shelf-utility-actions" aria-label="Acciones de biblioteca">
-              {onImportArticle ? (
-                <button
-                  type="button"
-                  className="btn shelf-utility-btn"
-                  onClick={() => setArticleSheetOpen(true)}
-                >
-                  <Icon name="book" size={15} />
-                  <span>Leer artículo por enlace</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="btn shelf-utility-btn"
-                onClick={() => setOfflineKitOpen(true)}
-              >
-                <Icon name="download" size={15} />
-                <span>Preparar para leer sin conexión</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn--quiet shelf-offline-link"
+              onClick={() => setOfflineKitOpen(true)}
+            >
+              <Icon name="download" size={16} />
+              <span>Preparar para leer sin conexión</span>
+            </button>
           </section>
+
+          {/* Banner de Calibración Voluntaria (Opt-in - Zero-Friction) */}
+          {!(hasCalibrated ?? calibrationDone) &&
+            !calibrationDismissed &&
+            !isFirstTimeReader &&
+            (onStartCalibration ?? onRequestCalibration) && (
+              <section
+                className="shelf-calibration-callout"
+                aria-label="Personalización de vocabulario"
+              >
+                <div className="shelf-calibration-callout-copy">
+                  <span className="shelf-kicker">Personalización opcional · 15 s</span>
+                  <p className="shelf-calibration-callout-title">
+                    Ajusta Lecta a tu vocabulario para que sólo subraye las palabras que realmente son nuevas para ti.
+                  </p>
+                </div>
+                <div className="shelf-calibration-callout-actions">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      const targetLang =
+                        (current?.language || library[0]?.language || "es")
+                          .trim()
+                          .slice(0, 2)
+                          .toLowerCase() || "es";
+                      (onStartCalibration ?? onRequestCalibration)?.(targetLang);
+                    }}
+                  >
+                    Personalizar mi nivel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn--quiet"
+                    onClick={dismissCalibrationBanner}
+                    aria-label="Ocultar sugerencia de personalización"
+                  >
+                    Ahora no
+                  </button>
+                </div>
+              </section>
+            )}
 
           {optionsBook ? (
             <Suspense fallback={null}>
@@ -1944,8 +1591,54 @@ export default function Shelf({
                               : "Sin empezar";
                           })()}
                     </p>
+                    {optionsCoverage ? (
+                      <p className="meta shelf-options-coverage">
+                        {coverageIsReliable(optionsCoverage)
+                          ? `Conoces cerca del ${optionsCoverage.percent} % de su vocabulario`
+                          : COVERAGE_UNMEASURED_LABEL}
+                      </p>
+                    ) : null}
+                    {optionsWordCount > 0 ? (
+                      <p className="meta">
+                        {optionsWordCount === 1
+                          ? "1 palabra en tu Herbario"
+                          : `${optionsWordCount} palabras en tu Herbario`}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
+
+                {canListen(optionsBook) || (onPrepareChapter && !optionsBook.paperOnly && !optionsBook.remoteOnly && !optionsBook.mediaKind) ? (
+                  <div className="shelf-options-section shelf-options-quick">
+                    {canListen(optionsBook) ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          const target = optionsBook;
+                          setOptionsBook(null);
+                          listenTo(target);
+                        }}
+                      >
+                        Escuchar
+                      </button>
+                    ) : null}
+                    {onPrepareChapter && !optionsBook.paperOnly && !optionsBook.remoteOnly && !optionsBook.mediaKind ? (
+                      <button
+                        type="button"
+                        className="btn btn--pre-train"
+                        onClick={() => {
+                          const target = optionsBook;
+                          setOptionsBook(null);
+                          triggerHaptic(10);
+                          onPrepareChapter(target);
+                        }}
+                      >
+                        Preparar el capítulo
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {!optionsBook.paperOnly &&
                 progressOf(positionByHash.get(optionsBook.hash), optionsBook.sectionCount) >= 0.99 ? (
@@ -2122,40 +1815,6 @@ export default function Shelf({
             </Suspense>
           ) : null}
 
-          {activityHidden ? null : (
-          <section aria-label="Días con lectura esta semana">
-            <h2 className="eyebrow shelf-eyebrow">Días con lectura</h2>
-            <div className="dots shelf-week">
-              {weekDays.map(({ day, read }) => (
-                <span
-                  key={day}
-                  className={`dot dot--day${read ? " dot--done" : ""}`}
-                  title={new Date(day).toLocaleDateString("es-MX", { weekday: "long" })}
-                  aria-label={`${new Date(day).toLocaleDateString("es-MX", { weekday: "long" })}: ${read ? "con lectura" : "sin lectura"}`}
-                  role="img"
-                />
-              ))}
-            </div>
-            {goalProgress ? (
-              <p className="meta shelf-goal">
-                Meta de la semana: {goalProgress.readDays} de{" "}
-                {goalProgress.target} días
-                {goalProgress.met ? " · cumplida" : ""}
-              </p>
-            ) : null}
-            {onOpenJourney ? (
-              <div className="shelf-journey-access" style={{ marginTop: "var(--s-2)" }}>
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={onOpenJourney}
-                >
-                  Ver tu Camino completo…
-                </button>
-              </div>
-            ) : null}
-          </section>
-          )}
         </>
       )}
 
@@ -2168,7 +1827,7 @@ export default function Shelf({
         <Suspense
           fallback={
             <section className="shelf-explore" aria-busy="true">
-              <h2 className="eyebrow shelf-eyebrow">Explora</h2>
+              <h2 className="shelf-section-title">Explora</h2>
             </section>
           }
         >
@@ -2250,6 +1909,41 @@ export default function Shelf({
               ) : undefined
             }
           />
+        </Suspense>
+      ) : null}
+
+      {addSheetOpen ? (
+        <Suspense fallback={null}>
+          <Sheet label="Añadir a tu biblioteca" onClose={() => setAddSheetOpen(false)}>
+            <div className="sheet-head">
+              <strong className="sheet-title">Añadir a tu biblioteca</strong>
+              <button type="button" className="btn--quiet" onClick={() => setAddSheetOpen(false)}>
+                Cerrar
+              </button>
+            </div>
+            <div className="shelf-add-options">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setAddSheetOpen(false);
+                  pickFile();
+                }}
+              >
+                Elegir un archivo EPUB
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setAddSheetOpen(false);
+                  setArticleSheetOpen(true);
+                }}
+              >
+                Leer artículo por enlace
+              </button>
+            </div>
+          </Sheet>
         </Suspense>
       ) : null}
 

@@ -19,6 +19,13 @@
   transition: margin-left var(--dur-2) var(--ease-out);
 }
 
+/* La Biblioteca trae su propio título con buscar y añadir. */
+@media (max-width: 63.99rem) {
+  .app[data-nav="shelf"] .app-header {
+    display: none;
+  }
+}
+
 .app-header .brand {
   font-family: var(--font-book);
   font-size: 1.375rem;
@@ -196,6 +203,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* En móvil la franja solo ocupa sitio cuando hay algo que contar; sincronizado
+   o a medias queda para el lector de pantalla. */
+@media (max-width: 63.99rem) {
+  .app-nav-sync-indicator:has(.is-synced, .is-pending) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+  }
 }
 
 .app-nav-sync-dot {

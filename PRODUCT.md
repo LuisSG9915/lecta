@@ -182,10 +182,9 @@ OWN-WORLD TOKENS (`src/client/styles/tokens.css`):
      «Suscribirme a Lecta+» en el Carné de Lector).
 
 VIEW-BY-VIEW EXECUTION:
-- **Biblioteca (`Shelf.tsx` / `shelf.css`)**: El libro activo destaca arriba con
-  el gato compañero posado sobre el filete separador; el resto de libros
-  descansa sobre repisas editoriales trazadas con filetes horizontales
-  continuos.
+- **Biblioteca (`Shelf.tsx` / `shelf.css`)**: El libro en curso va arriba con una
+  sola acción principal; el resto descansa sobre una repisa, una línea continua de
+  borde a borde. El gato vive en `Camino` y `Tú`, no en esta vista.
 - **Lector y Ficha de Palabra (`Reader.tsx` / `WordPanel.tsx` / `components.css`)**:
   La ficha `.sheet` emerge como papeleta encartada con doble filete superior.
   Al guardar una palabra (`★ Guardar`), el icono del Herbario confirma con un

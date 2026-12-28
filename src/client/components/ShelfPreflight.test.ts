@@ -97,10 +97,6 @@ vi.mock("./DiscoverRail", () => ({
   default: () => null,
 }));
 
-vi.mock("./CompanionStage", () => ({
-  CompanionStage: () => h("div", { "data-testid": "companion-stage" }, "CompanionStage"),
-}));
-
 const mockBook: ShelfItem = {
   hash: "h-test-1",
   name: "Cien Años de Soledad",
@@ -128,7 +124,7 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
     host.remove();
   });
 
-  it("el destacado muestra «% vocabulario conocido» sin botón de activar ayudas", async () => {
+  it("las opciones del libro dicen cuánto vocabulario conoces, sin botón de activar ayudas", async () => {
     await act(async () => {
       root.render(
         h(Shelf, {
@@ -145,9 +141,14 @@ describe("Cobertura de vocabulario en Estantería (sin escrituras ocultas)", () 
 
     // La cobertura se mide tras imports dinámicos (coverage, catalog, book-vocab):
     // unas microtareas no alcanzan, hay que esperar a que aparezca.
-    await vi.waitFor(() => expect(host.querySelector(".shelf-affinity-badge")).not.toBeNull());
-    const badge = host.querySelector(".shelf-affinity-badge");
-    expect(badge?.textContent).toContain("92% vocabulario conocido");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".shelf-hero-more")!.click();
+    });
+    await vi.waitFor(() =>
+      expect(document.body.querySelector(".shelf-options-coverage")?.textContent).toBe(
+        "Conoces cerca del 92 % de su vocabulario",
+      ),
+    );
 
     // El pre-vuelo con escrituras al Cuaderno ya no existe: no hay
     // botón de «Activar ayudas» ni texto de «palabras nuevas».

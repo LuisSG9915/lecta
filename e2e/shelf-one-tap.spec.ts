@@ -166,10 +166,11 @@ test("«Repasar» abre la sesión con la primera tarjeta", async ({ page }) => {
   );
   await page.goto("/");
   const listen = page.getByRole("button", { name: `Escuchar ${BOOK_TITLE}` });
+  await expect(page.locator(".shelf-hero")).toBeVisible();
   const box = await listen.boundingBox();
   expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: test.info().outputPath("estanteria.png"), fullPage: true });
-  await page.getByRole("button", { name: /Repasar 2 palabras/ }).click();
+  await page.getByRole("button", { name: /2 palabras para repasar/ }).click();
   await expect(page.locator(".nb-practice")).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: test.info().outputPath("repasar.png") });
 });
@@ -200,7 +201,7 @@ test("sin vencidas, «Aprender» abre la ficha de las palabras pendientes", asyn
     TEST_DB_NAME,
   );
   await page.goto("/");
-  const learn = page.getByRole("button", { name: "Herbario · Aprender 5 palabras" });
+  const learn = page.getByRole("button", { name: "5 palabras por aprender" });
   await learn.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("aprender-estanteria.png") });
   await learn.click();
