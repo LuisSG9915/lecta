@@ -37,7 +37,8 @@ logic lives in [../lib](../lib/README.md) and the stateful reader and notebook l
 - [Vocabulary.tsx:Vocabulary] Cuaderno composer (see [notebook](./notebook/README.md)). It
   re-exports `findEpisodicHighlightRange`, `renderHighlightedContext`,
   `getStabilitySegments` and `safeStability`, which tests import from here.
-- [Journey.tsx:Journey] (default) «Tu recorrido». It uses
+- [Journey.tsx:Journey] (default) «Camino»: a page (`presentation="page"`), or a sheet
+  over an open book. Rows open its detail views. It uses
   [JourneyFold.tsx:JourneyFold] (collapsible on mobile, always open at ≥64rem) and
   [JourneyInsights.tsx:JourneyInsights].
 - [Account.tsx:Account] (default) «Tú»: the account cards, and the lazy-loaded

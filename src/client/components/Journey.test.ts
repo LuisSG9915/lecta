@@ -91,7 +91,7 @@ vi.mock("../lib/account-plan", () => ({
   useUserPlan: vi.fn(() => mockUserPlan),
 }));
 
-describe("Journey (Camino — Anillos y Píldoras)", () => {
+describe("Journey (Camino)", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
@@ -179,253 +179,147 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     },
   ];
 
-  const clickPill = async (label: string) => {
-    const tabs = Array.from(
-      container?.querySelectorAll<HTMLButtonElement>(".journey-pill-dock [role='tab']") ?? [],
+  // Abre el detalle desde su fila; si ya hay otro abierto, vuelve antes.
+  const openRow = async (label: string) => {
+    const press = (btn?: HTMLButtonElement | null) =>
+      act(async () => {
+        btn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await Promise.resolve();
+      });
+    const back = container?.querySelector<HTMLButtonElement>("button[aria-label='Volver a Camino']");
+    if (back) await press(back);
+    const target = [...(container?.querySelectorAll<HTMLButtonElement>(".journey-row") ?? [])].find(
+      (btn) => btn.firstChild?.textContent === label,
     );
-    const target = tabs.find((btn) => btn.textContent?.trim() === label);
-    expect(target, `No se encontró la píldora «${label}»`).toBeTruthy();
+    expect(target, `No se encontró la fila «${label}»`).toBeTruthy();
+    await press(target);
+  };
+  const render = async (props: Partial<Parameters<typeof Journey>[0]> = {}) => {
     await act(async () => {
-      target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks, ...props }));
     });
     await act(async () => {
-      await Promise.resolve();
+      for (let i = 0; i < 6; i++) await Promise.resolve();
     });
   };
+  const text = () => container?.textContent ?? "";
 
-  it("muestra en vista inicial Hoy: Seguir leyendo, anillos Hoy y 7 mini-anillos Esta semana", async () => {
+  it("la portada dice lo de hoy, la semana, dos cifras y las filas de detalle", async () => {
     mockSession[READING_GOAL_KEY] = serializeReadingGoal(5, Date.now(), 1, null, 15 * 60_000);
-    mockPositions = [
-      {
-        bookHash: "book-active",
-        sectionIndex: 4,
-        progress: 0.64,
-        scrollTop: 0,
-        updatedAt: Date.now(),
-      },
-      {
-        bookHash: "book-second",
-        sectionIndex: 2,
-        progress: 0.28,
-        scrollTop: 0,
-        updatedAt: Date.now() - 10_000,
-      },
-    ];
+    const noon = new Date();
+    noon.setHours(0, 0, 0, 0);
     mockIntervals = [
-      {
-        id: "int-today",
-        bookHash: "book-active",
-        startedAt: Date.now() - 12 * 60_000,
-        endedAt: Date.now(),
-      },
-    ];
+      { id: "hoy", bookHash: "book-1", startedAt: noon.getTime(), endedAt: noon.getTime() + 9 * 60_000 },
+    ] as SavedInterval[];
+    mockReviews = ["casa", "casa", "perro"].map((form, i) => ({
+      id: `r${i}`,
+      language: "es",
+      form,
+      kind: "word",
+      rating: "good",
+      hints: 0,
+      createdAt: Date.now(),
+    })) as unknown as SavedReview[];
+    await render({ presentation: "page" });
 
-    const booksWithActive: typeof sampleBooks = [
-      ...sampleBooks,
-      {
-        hash: "book-active",
-        name: "great-gatsby.epub",
-        title: "The Great Gatsby",
-        author: "F. Scott Fitzgerald",
-        language: "en",
-      },
-      {
-        hash: "book-second",
-        name: "soledad.epub",
-        title: "Cien años de soledad",
-        author: "Gabriel García Márquez",
-        language: "es",
-      },
-    ];
-
-    await act(async () => {
-      root?.render(h(Journey, { onClose: vi.fn(), books: booksWithActive }));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    // Barra inferior de 5 píldoras con «Hoy» activa por defecto
-    const dockTabs = Array.from(
-      container?.querySelectorAll(".journey-pill-dock [role='tab']") ?? [],
+    expect(text()).toContain("9 de 15 min");
+    expect(container?.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("60");
+    // 9 minutos no llegan a la meta de 15: el día queda empezado, no cumplido.
+    expect(text()).toContain("0 de 5 días");
+    const days = [...container!.querySelectorAll(".journey-day")];
+    expect(days.map((d) => d.firstChild?.textContent)).toEqual(["L", "M", "X", "J", "V", "S", "D"]);
+    expect(container?.querySelectorAll('.journey-day[data-state="some"]')).toHaveLength(1);
+    expect(container?.querySelector(".journey-day[aria-current='date']")?.textContent).toContain("9 min");
+    expect(container?.querySelector(".journey-stats")?.textContent).toBe(
+      "2palabras guardadas1libro terminado",
     );
-    expect(dockTabs.map((t) => t.textContent?.trim())).toEqual([
-      "Hoy",
-      "Mes y ritmo",
+    // La misma palabra repasada dos veces cuenta una.
+    expect(text()).toContain("Leíste 9 min en 1 día y repasaste 2 palabras.");
+    expect(text()).toContain("Escudo de Ronroneo");
+    expect([...container!.querySelectorAll(".journey-row")].map((b) => b.textContent)).toEqual([
+      "Ritmo del mes",
       "Vocabulario",
-      "Libros",
-      "Compañero",
+      "Libros terminados",
     ]);
-    expect(dockTabs[0]?.getAttribute("aria-selected")).toBe("true");
-
-    // Tarjeta 1: Seguir leyendo + alternador 1/2
-    const continueCard = container?.querySelector(".journey-continue-card");
-    expect(continueCard?.textContent).toContain("Seguir leyendo");
-    expect(continueCard?.textContent).toContain("The Great Gatsby");
-    expect(continueCard?.textContent).toContain("64%");
-    expect(continueCard?.textContent).toContain("1/2");
-
-    // Alternar al segundo libro en curso
-    const nextBookBtn = container?.querySelector("button[aria-label='Siguiente libro en curso']");
-    await act(async () => {
-      nextBookBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(continueCard?.textContent).toContain("Cien años de soledad");
-    expect(continueCard?.textContent).toContain("2/2");
-
-    // Tarjeta 2: Hoy con anillos concéntricos SVG
-    const todayCard = container?.querySelector(".journey-today");
-    expect(todayCard?.querySelector(".journey-rings-svg")).toBeTruthy();
-    expect(todayCard?.textContent).toContain("Meta: 15 min");
-    expect(todayCard?.textContent).toContain("Lectura");
-    expect(todayCard?.textContent).toContain("Herbario");
-    expect(todayCard?.textContent).toContain("Racha");
-
-    // Tarjeta 3: Esta semana con 7 mini-anillos L M X J V S D y Escudo de Ronroneo
-    const weekCard = container?.querySelector(".journey-week-card");
-    const dayLabels = Array.from(weekCard?.querySelectorAll(".journey-day-label") ?? []).map(
-      (el) => el.textContent?.trim(),
-    );
-    expect(dayLabels).toEqual(["L", "M", "X", "J", "V", "S", "D"]);
-    expect(weekCard?.querySelectorAll(".journey-mini-ring").length).toBe(7);
-    expect(weekCard?.textContent).toContain("Escudo de Ronroneo");
-    expect(weekCard?.textContent).toContain("de 5 días");
-    expect(weekCard?.textContent).toContain("Media");
+    expect(text()).not.toContain("Seguir leyendo");
   });
 
-  it("navega entre las 5 píldoras y muestra el contenido correcto en cada una", async () => {
+  it("como página no es una ventana: ni diálogo, ni botón «Cerrar»", async () => {
+    await render({ presentation: "page" });
+    expect(container?.querySelector("[role='dialog']")).toBeNull();
+    expect(container?.querySelector("button[aria-label='Cerrar camino']")).toBeNull();
+  });
+
+  it("una cuenta sin lectura ni palabras ve la invitación en vez de ceros", async () => {
+    mockIntervals = [];
+    mockWords = [];
+    mockPositions = [];
+    mockReviews = [];
+    const onClose = vi.fn();
+    await render({ presentation: "page", onClose });
+    expect(text()).toContain("Lee unos minutos y aquí verás tu camino.");
+    expect(container?.querySelector("[data-pane='today']")).toBeNull();
+    const pick = [...container!.querySelectorAll("button")].find((b) => b.textContent === "Elegir un libro");
+    await act(async () => pick?.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("cada fila abre su detalle y «atrás» vuelve a la portada con el foco en ella", async () => {
     mockUserPlan = { plan: "free" };
-    const baseState = emptyGameState();
     mockCompanionContext = {
       enabled: true,
       name: "Michi",
       stage: 2,
       mood: "awake",
-      state: { ...baseState, xp: 120 },
+      state: { ...emptyGameState(), xp: 120 },
     };
+    await render();
 
-    await act(async () => {
-      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(container?.querySelector("[data-pane='today']")).toBeTruthy();
-    expect(container?.querySelector("[data-pane='month']")).toBeNull();
-
-    // Mes y ritmo
-    await clickPill("Mes y ritmo");
-    expect(container?.querySelector("[data-pane='month']")).toBeTruthy();
+    await openRow("Ritmo del mes");
+    expect(container?.querySelector("[data-pane='today']")).toBeNull();
+    expect(container?.querySelector(".journey-title")?.textContent).toBe("Ritmo del mes");
     expect(container?.querySelector("[data-testid='journey-insights']")).toBeTruthy();
-    expect(container?.textContent).toContain("Récords personales");
+    expect(text()).toContain("Récords personales");
     expect(container?.querySelector("[data-testid='journey-plus-note']")).toBeTruthy();
+    await act(async () => userBack());
+    expect(container?.querySelector("[data-pane='today']")).toBeTruthy();
+    expect(document.activeElement?.id).toBe("journey-row-month");
 
-    // Vocabulario
-    await clickPill("Vocabulario");
-    expect(container?.querySelector("[data-pane='vocab']")).toBeTruthy();
-    expect(container?.textContent).toContain("Vocabulario por etapas");
-    expect(container?.textContent).toContain("Asentada");
-    expect(container?.textContent).toContain("Aprendiendo");
-    expect(container?.textContent).toContain("Nueva");
+    await openRow("Vocabulario");
+    expect(text()).toContain("Vocabulario por etapas");
     expect(container?.querySelector("[data-testid='flowing-words-evidence']")).toBeTruthy();
-    expect(container?.textContent).not.toContain("repasos vencidos");
+    expect(text()).not.toContain("repasos vencidos");
 
-    // Libros
-    await clickPill("Libros");
-    expect(container?.querySelector("[data-pane='books']")).toBeTruthy();
-    expect(container?.textContent).toContain("Tiempo leído");
-    expect(container?.textContent).toContain("Libro terminado");
-    expect(container?.textContent).toContain("Libros concluidos");
-    expect(container?.textContent).toContain("Don Quijote");
+    await openRow("Libros terminados");
+    expect(text()).toContain("Tiempo leído");
+    expect(text()).toContain("Libros concluidos");
+    expect(text()).toContain("Don Quijote");
 
-    // Compañero
-    await clickPill("Compañero");
-    expect(container?.querySelector("[data-pane='companion']")).toBeTruthy();
-    expect(container?.textContent).toContain("Compañero · Michi");
-    expect(container?.textContent).toContain("Pasaporte de Sellos");
+    await openRow("Tu gato");
+    expect(text()).toContain("Compañero · Michi");
+    expect(text()).toContain("Pasaporte de Sellos");
   });
 
-  it("ejecuta 1-toque en Continuar (onOpenBook) y Repasar (onOpenVocab)", async () => {
+  it("abre el Herbario y un libro en curso desde los detalles", async () => {
     const onOpenBook = vi.fn();
     const onOpenVocab = vi.fn();
-
     mockPositions = [
-      {
-        bookHash: "book-active",
-        sectionIndex: 3,
-        progress: 0.42,
-        scrollTop: 0,
-        updatedAt: Date.now(),
-      },
-    ];
-    mockWords = [
-      {
-        key: "es:alba",
-        form: "alba",
-        lemma: "alba",
-        language: "es",
-        card: { state: 2, reps: 1, lapses: 0, stability: 2, difficulty: 5, due: 1, last_review: 1 },
-        savedAt: 1_000,
-        bookHash: "book-active",
-      } as unknown as SavedWord,
-    ];
-
-    const booksWithActive: typeof sampleBooks = [
-      {
-        hash: "book-active",
-        name: "pedro-paramo.epub",
-        title: "Pedro Páramo",
-        author: "Juan Rulfo",
-        language: "es",
-      },
-    ];
-
-    await act(async () => {
-      root?.render(
-        h(Journey, {
-          onClose: vi.fn(),
-          books: booksWithActive,
-          onOpenBook,
-          onOpenVocab,
-        }),
+      { bookHash: "book-1", sectionIndex: 3, progress: 0.42, scrollTop: 0, updatedAt: Date.now() },
+    ] as unknown as SavedBookPosition[];
+    await render({ onOpenBook, onOpenVocab });
+    const press = (label: string) =>
+      act(async () =>
+        [...container!.querySelectorAll("button")].find((b) => b.textContent?.trim() === label)?.click(),
       );
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const continueBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent?.trim() === "Continuar",
-    );
-    expect(continueBtn).toBeTruthy();
-    await act(async () => {
-      continueBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(onOpenBook).toHaveBeenCalledWith("book-active");
-
-    const reviewBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent?.trim() === "Repasar",
-    );
-    expect(reviewBtn).toBeTruthy();
-    await act(async () => {
-      reviewBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    await openRow("Vocabulario");
+    await press("Abrir Herbario");
     expect(onOpenVocab).toHaveBeenCalledTimes(1);
-
-    // También desde la píldora Libros
-    await clickPill("Libros");
-    const booksContinueBtn = Array.from(container?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent?.trim() === "Continuar",
-    );
-    await act(async () => {
-      booksContinueBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(onOpenBook).toHaveBeenCalledTimes(2);
-    expect(onOpenBook).toHaveBeenLastCalledWith("book-active");
+    await openRow("Libros terminados");
+    await press("Continuar");
+    expect(onOpenBook).toHaveBeenCalledWith("book-1");
   });
 
-  it("acota la dosis de hoy a 5 palabras (~2 min) cuando hay backlog grande", async () => {
+  it("acota la dosis a 5 palabras cuando hay muchas vencidas", async () => {
     mockWords = Array.from({ length: 24 }, (_, idx) => ({
       key: `es:w${idx}`,
       form: `palabra${idx}`,
@@ -435,18 +329,10 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
       savedAt: 1_000 + idx,
       bookHash: "book-1",
     })) as unknown as SavedWord[];
-
-    await act(async () => {
-      root?.render(h(Journey, { onClose: vi.fn(), books: sampleBooks }));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const todayBlock = container?.querySelector(".journey-today")?.textContent ?? "";
-    expect(todayBlock).toContain("Dosis diaria amable: 5 palabras (~2 min)");
-    expect(todayBlock).toContain("El resto se reparte con calma");
-    expect(todayBlock).not.toContain("24 repasos vencidos");
+    await render();
+    await openRow("Vocabulario");
+    expect(text()).toContain("5 palabras listas para repasar");
+    expect(text()).not.toContain("24 repasos vencidos");
   });
 
   it("termina la carga y ofrece reintentar cuando una lectura no responde", async () => {
@@ -490,7 +376,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("respeta companionEnabled = false (oculta nota en Hoy y Santuario en Compañero)", async () => {
+  it("con el compañero apagado no se pinta el gato ni su fila", async () => {
     mockCompanionContext = {
       enabled: false,
       name: "Michi",
@@ -506,15 +392,9 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
       await Promise.resolve();
     });
 
-    // En Hoy no hay nota del compañero
-    expect(container?.querySelector(".journey-cat-strip")).toBeNull();
+    expect(container?.querySelector(".journey-cat")).toBeNull();
+    expect(container?.querySelector("#journey-row-companion")).toBeNull();
     expect(container?.textContent).not.toContain("Michi");
-
-    // En Compañero no se renderiza santuario ni sellos
-    await clickPill("Compañero");
-    expect(container?.textContent).not.toContain("Compañero · Michi");
-    expect(container?.querySelector(".journey-sanctuary")).toBeNull();
-    expect(container?.querySelector(".journey-companion-section")).toBeNull();
   });
 
   it("muestra la sección del compañero con nivel y sellos sin duplicar Sendero de Tinta", async () => {
@@ -542,8 +422,9 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
       await Promise.resolve();
     });
 
-    // Nota discreta en Hoy lleva a la píldora Compañero
-    const catStrip = container?.querySelector(".journey-cat-strip");
+    // El gato de la portada lleva a su detalle.
+    const catStrip = container?.querySelector(".journey-cat");
+    expect(catStrip?.textContent).toContain("Nivel");
     expect(catStrip).toBeTruthy();
     await act(async () => {
       catStrip?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -575,7 +456,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      await clickPill("Compañero");
+      await openRow("Tu gato");
       return container?.querySelector(".journey-sanctuary-sun") ?? null;
     };
 
@@ -628,7 +509,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Vocabulario");
+    await openRow("Vocabulario");
 
     const flowing = container?.querySelector("[data-testid='flowing-words-evidence']");
     expect(flowing?.textContent).toContain("Antes te detuvo, hoy fluye");
@@ -658,7 +539,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
-    await clickPill("Vocabulario");
+    await openRow("Vocabulario");
 
     expect(container?.textContent).toContain("Seguiste el hilo en 1 de 2 capítulos (50%)");
     expect(container?.querySelector("[data-testid='real-lookup-trend']")?.textContent).toContain(
@@ -703,7 +584,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Vocabulario");
+    await openRow("Vocabulario");
 
     const pills = container?.querySelectorAll(".journey-lang-pill");
     expect(pills?.length).toBeGreaterThanOrEqual(2);
@@ -736,7 +617,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Compañero");
+    await openRow("Tu gato");
 
     const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
     expect(inboxBtn).toBeTruthy();
@@ -768,7 +649,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Compañero");
+    await openRow("Tu gato");
 
     const inboxBtn = container?.querySelector("button[aria-label^='Buzón del Gato']");
     await act(async () => {
@@ -787,7 +668,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Libros");
+    await openRow("Libros terminados");
 
     const colophonBtn = [...(container?.querySelectorAll("button.exlibris-action-btn") ?? [])].find((b) =>
       b.textContent?.includes("Ver colofón"),
@@ -847,7 +728,7 @@ describe("Journey (Camino — Anillos y Píldoras)", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    await clickPill("Compañero");
+    await openRow("Tu gato");
 
     const seal = container?.querySelector<HTMLButtonElement>("button.journey-seal-item");
     expect(seal).toBeTruthy();

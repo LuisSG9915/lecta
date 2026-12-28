@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useModalBehavior } from "../lib/modal";
 import Dialog from "./Dialog";
 import { defaultLevelTheta, inputsForCoverage, levelThetaOf } from "../lib/coverage";
@@ -56,6 +56,8 @@ const CoachCard = lazy(() => import("./CoachCard"));
 const ExlibrisModal = lazy(() => import("./ExlibrisModal"));
 const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
 import PlanNote from "./PlanNote";
+import { Companion } from "./Companion";
+import { useCloseOnBack } from "../hooks/useCloseOnBack";
 import { useUserPlan } from "../lib/account-plan";
 import {
   activeDayKeysFromIntervals,
@@ -80,6 +82,8 @@ import {
 } from "../lib/companion-inbox";
 
 export interface JourneyProps {
+  /** «page»: destino de la barra. «overlay»: hoja sobre el libro abierto. */
+  presentation?: "page" | "overlay";
   onClose: () => void;
   books: Pick<
     StoredBook,
@@ -89,17 +93,26 @@ export interface JourneyProps {
   onOpenVocab?: () => void;
 }
 
-type JourneyTab = "today" | "month" | "vocab" | "books" | "companion";
+type JourneyDetail = "month" | "vocab" | "books" | "companion";
+type JourneyView = "today" | JourneyDetail;
 
-const JOURNEY_TABS: readonly { id: JourneyTab; label: string }[] = [
-  { id: "today", label: "Hoy" },
-  { id: "month", label: "Mes y ritmo" },
-  { id: "vocab", label: "Vocabulario" },
-  { id: "books", label: "Libros" },
-  { id: "companion", label: "Compañero" },
-];
+const DETAIL_TITLES: Record<JourneyDetail, string> = {
+  month: "Ritmo del mes",
+  vocab: "Vocabulario",
+  books: "Libros terminados",
+  companion: "Tu gato",
+};
 
 const WEEKDAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"] as const;
+const WEEKDAY_NAMES = [
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado",
+  "Domingo",
+] as const;
 const DAILY_DOSE_LIMIT = 5;
 const DEFAULT_DAILY_GOAL_MIN = 15;
 const DEFAULT_WEEKLY_TARGET = 5;
@@ -168,155 +181,8 @@ function withDeadline<T>(
   });
 }
 
-function ConcentricRings({
-  readPct,
-  vocabPct,
-}: {
-  readPct: number;
-  vocabPct: number;
-}) {
-  const rOuter = 34;
-  const cOuter = 2 * Math.PI * rOuter;
-  const offOuter = cOuter * (1 - Math.min(1, Math.max(0, readPct)));
-
-  const rInner = 23;
-  const cInner = 2 * Math.PI * rInner;
-  const offInner = cInner * (1 - Math.min(1, Math.max(0, vocabPct)));
-
-  return (
-    <svg
-      className="journey-rings-svg"
-      width="86"
-      height="86"
-      viewBox="0 0 86 86"
-      aria-hidden="true"
-    >
-      <circle
-        cx="43"
-        cy="43"
-        r={rOuter}
-        fill="none"
-        className="journey-ring-track-outer"
-        strokeWidth="7.5"
-      />
-      <circle
-        cx="43"
-        cy="43"
-        r={rOuter}
-        fill="none"
-        className="journey-ring-fill-outer"
-        strokeWidth="7.5"
-        strokeDasharray={cOuter.toFixed(1)}
-        strokeDashoffset={offOuter.toFixed(1)}
-        strokeLinecap="round"
-        transform="rotate(-90 43 43)"
-      />
-      <circle
-        cx="43"
-        cy="43"
-        r={rInner}
-        fill="none"
-        className="journey-ring-track-inner"
-        strokeWidth="7"
-      />
-      <circle
-        cx="43"
-        cy="43"
-        r={rInner}
-        fill="none"
-        className="journey-ring-fill-inner"
-        strokeWidth="7"
-        strokeDasharray={cInner.toFixed(1)}
-        strokeDashoffset={offInner.toFixed(1)}
-        strokeLinecap="round"
-        transform="rotate(-90 43 43)"
-      />
-      <text
-        x="43"
-        y="47"
-        textAnchor="middle"
-        className="journey-rings-pct"
-      >
-        {Math.round(Math.min(1, Math.max(0, readPct)) * 100)}%
-      </text>
-    </svg>
-  );
-}
-
-function MiniDayRing({
-  label,
-  minutes,
-  pct,
-  isToday,
-  isFuture,
-}: {
-  label: string;
-  minutes: number;
-  pct: number;
-  isToday: boolean;
-  isFuture: boolean;
-}) {
-  const clamped = Math.min(1, Math.max(0, pct));
-  const r = 11;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - clamped);
-  const done = clamped >= 1;
-  const strokeClass = isToday
-    ? "journey-mini-stroke--today"
-    : done
-      ? "journey-mini-stroke--done"
-      : clamped > 0
-        ? "journey-mini-stroke--partial"
-        : "";
-
-  return (
-    <svg
-      className="journey-mini-ring"
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      role="img"
-      aria-label={`${label}: ${minutes} min`}
-    >
-      <circle
-        cx="14"
-        cy="14"
-        r={r}
-        className={`journey-mini-track ${isFuture ? "journey-mini-track--future" : ""} ${done ? "journey-mini-track--done" : ""}`}
-        strokeWidth="3.2"
-      />
-      {clamped > 0 ? (
-        <circle
-          cx="14"
-          cy="14"
-          r={r}
-          fill="none"
-          className={strokeClass}
-          strokeWidth="3.2"
-          strokeDasharray={c.toFixed(1)}
-          strokeDashoffset={offset.toFixed(1)}
-          strokeLinecap="round"
-          transform="rotate(-90 14 14)"
-        />
-      ) : null}
-      {done && !isToday ? (
-        <path
-          d="M10.5 14.3 L12.9 16.6 L17.6 11.7"
-          className="journey-mini-check"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      ) : null}
-      {isToday ? (
-        <circle cx="14" cy="14" r="2.5" className="journey-mini-today-dot" />
-      ) : null}
-    </svg>
-  );
-}
-
 export default function Journey({
+  presentation = "overlay",
   onClose,
   books,
   onOpenBook,
@@ -327,12 +193,17 @@ export default function Journey({
   // oculto y sin trampa de foco: al cerrar el panel (botón o «atrás») el
   // lector vuelve a Camino donde estaba, sin apilar dos capas modales.
   const companionPanelOpen = useCompanionSafe()?.open === true;
-  useModalBehavior(ref, onClose, { enabled: !companionPanelOpen });
+  const isPage = presentation === "page";
+  const covered = !isPage && companionPanelOpen;
+  useModalBehavior(ref, onClose, { enabled: !isPage && !companionPanelOpen });
   // Free con plan conocido: una sola nota de Lecta+ agrupa coach, plan y predicción.
   const isFreePlan = useUserPlan()?.plan === "free";
 
-  const [activeTab, setActiveTab] = useState<JourneyTab>("today");
-  const [activeBookIdx, setActiveBookIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState<JourneyView>("today");
+  // Portada: dónde estaba el desplazamiento al abrir un detalle, para volver ahí.
+  const homeScroll = useRef(0);
+  const lastDetail = useRef<JourneyDetail | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadIssue, setLoadIssue] = useState(false);
@@ -359,10 +230,25 @@ export default function Journey({
   const companion = useCompanionSafe();
   const companionEnabled = Boolean(companion?.enabled && companion?.state);
 
-  const selectTab = (tab: JourneyTab) => {
-    setActiveTab(tab);
-    if (ref.current) ref.current.scrollTop = 0;
+  const openDetail = (view: JourneyDetail) => {
+    homeScroll.current = isPage ? window.scrollY : (ref.current?.scrollTop ?? 0);
+    setActiveTab(view);
   };
+  const backToHome = () => setActiveTab("today");
+  useCloseOnBack(activeTab !== "today", backToHome);
+  useLayoutEffect(() => {
+    if (activeTab === "today" && !lastDetail.current) return;
+    const top = activeTab === "today" ? homeScroll.current : 0;
+    if (isPage) window.scrollTo(0, top);
+    else if (ref.current) ref.current.scrollTop = top;
+    if (activeTab === "today") {
+      document.getElementById(`journey-row-${lastDetail.current}`)?.focus({ preventScroll: true });
+      lastDetail.current = null;
+    } else {
+      lastDetail.current = activeTab;
+      backRef.current?.focus({ preventScroll: true });
+    }
+  }, [activeTab, isPage]);
 
   const retryLoad = () => {
     setLoadIssue(false);
@@ -489,6 +375,12 @@ export default function Journey({
     () => finishedBookHashes(positions, companion?.state?.finishedBooks),
     [positions, companion?.state?.finishedBooks],
   );
+  // Cuenta sin nada que contar todavía: una invitación en vez de ceros.
+  const isNewReader =
+    !loadIssue &&
+    intervals.length === 0 &&
+    words.length === 0 &&
+    finishedHashes.length === 0;
   const weeks = useMemo(
     () => weeksHistory(intervals, 8, timeZone, nowMs),
     [intervals, timeZone, nowMs],
@@ -512,13 +404,6 @@ export default function Journey({
     () => booksInProgress(intervals, positions, books, 12),
     [intervals, positions, books],
   );
-  const safeBookIdx =
-    inProgressBooks.length > 0 ? activeBookIdx % inProgressBooks.length : 0;
-  const featuredBook = inProgressBooks[safeBookIdx] ?? null;
-  const featuredStoredBook = featuredBook
-    ? booksByHash.get(featuredBook.bookHash)
-    : undefined;
-
   // Tiempo por día y progreso de Hoy / Esta semana
   const dayMsMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -539,16 +424,6 @@ export default function Journey({
   const todayMs = dayMsMap.get(todayKey) ?? 0;
   const todayMinutes = Math.round(todayMs / 60_000);
   const todayReadPct = Math.min(1, todayMs / effectiveDailyGoalMs);
-
-  const reviewsToday = useMemo(
-    () => reviews.filter((r) => r.kind !== "reencounter" && dayKeyOf(r.createdAt, timeZone) === todayKey).length,
-    [reviews, timeZone, todayKey],
-  );
-  const todayVocabPct = useMemo(() => {
-    if (doseToday === 0) return stages.total > 0 ? 1 : 0;
-    const target = Math.min(DAILY_DOSE_LIMIT, reviewsToday + doseToday);
-    return target > 0 ? Math.min(1, reviewsToday / target) : 0;
-  }, [doseToday, stages.total, reviewsToday]);
 
   const weeklyTarget = readingGoal?.daysPerWeek ?? DEFAULT_WEEKLY_TARGET;
   const weeklyThresholdMs = readingGoal?.dailyGoalMs ?? DAY_GOAL_MS;
@@ -571,27 +446,45 @@ export default function Journey({
         const minutes = Math.round(ms / 60_000);
         const isToday = d.dayKey === todayKey;
         const isFuture = d.dayKey > todayKey;
-        const pct = d.read ? 1 : Math.min(1, ms / effectiveDailyGoalMs);
         return {
           dayKey: d.dayKey,
           label: WEEKDAY_LABELS[idx] ?? "",
+          name: WEEKDAY_NAMES[idx] ?? "",
           ms,
           minutes,
           read: d.read,
           isToday,
           isFuture,
-          pct,
         };
       }),
-    [weeklyProgress.days, dayMsMap, todayKey, effectiveDailyGoalMs],
+    [weeklyProgress.days, dayMsMap, todayKey],
   );
 
-  const weekAvgMinutes = useMemo(() => {
-    const active = weekDaysDetail.filter((d) => d.ms > 0);
-    if (active.length === 0) return 0;
-    const sumMin = active.reduce((acc, d) => acc + d.minutes, 0);
-    return Math.round(sumMin / active.length);
-  }, [weekDaysDetail]);
+  // «Tu semana» en una frase: minutos y días con lectura, y palabras repasadas.
+  const weekSummary = useMemo(() => {
+    const read = weekDaysDetail.filter((d) => d.ms > 0);
+    const minutes = Math.round(read.reduce((acc, d) => acc + d.ms, 0) / 60_000);
+    const days = new Set(weekDaysDetail.map((d) => d.dayKey));
+    const reviewed = new Set(
+      reviews
+        .filter(
+          (r) =>
+            r.kind !== "reencounter" &&
+            r.kind !== "declared" &&
+            days.has(dayKeyOf(r.createdAt, timeZone)),
+        )
+        .map((r) => `${r.language}:${r.form}`),
+    ).size;
+    const parts = [
+      read.length > 0
+        ? `leíste ${minutes > 0 ? formatMinutes(minutes) : "menos de un minuto"} en ${read.length} ${read.length === 1 ? "día" : "días"}`
+        : "",
+      reviewed > 0 ? `repasaste ${reviewed} ${reviewed === 1 ? "palabra" : "palabras"}` : "",
+    ].filter(Boolean);
+    if (parts.length === 0) return "Aún no has leído esta semana. Unos minutos bastan para empezar.";
+    const text = parts.join(" y ");
+    return `${text[0].toUpperCase()}${text.slice(1)}.`;
+  }, [weekDaysDetail, reviews, timeZone]);
 
   const hasPurrShield = (readingGoal?.streakShields ?? 0) > 0;
 
@@ -835,35 +728,60 @@ export default function Journey({
   return (
     <div
       ref={ref}
-      className="journey-sheet"
-      role="dialog"
-      aria-modal={companionPanelOpen ? undefined : "true"}
-      aria-hidden={companionPanelOpen ? true : undefined}
-      style={companionPanelOpen ? { visibility: "hidden" } : undefined}
-      aria-label="Camino"
+      className={isPage ? "journey-page" : "journey-sheet"}
+      role={isPage ? undefined : "dialog"}
+      aria-modal={isPage || covered ? undefined : "true"}
+      aria-hidden={covered ? true : undefined}
+      style={covered ? { visibility: "hidden" } : undefined}
+      aria-label={isPage ? undefined : "Camino"}
     >
       <header className="journey-head">
-        <div>
-          <p className="eyebrow">Lectura y palabras</p>
-          <h1 className="journey-title">Camino</h1>
+        {activeTab !== "today" ? (
+          <button
+            ref={backRef}
+            type="button"
+            className="btn--quiet journey-back"
+            onClick={backToHome}
+            aria-label="Volver a Camino"
+          >
+            <Icon name="back" size={18} /> Camino
+          </button>
+        ) : !isPage ? (
+          <button
+            type="button"
+            className="btn--quiet journey-back"
+            onClick={onClose}
+            aria-label="Cerrar camino"
+            data-autofocus
+          >
+            Cerrar
+          </button>
+        ) : null}
+        <div className="journey-head-row">
+          <h1 className="journey-title">
+            {activeTab === "today" ? "Camino" : DETAIL_TITLES[activeTab]}
+          </h1>
+          {activeTab === "today" && !isNewReader && companionEnabled && companion && companionLevel ? (
+            <button
+              type="button"
+              className="journey-cat"
+              onClick={() => openDetail("companion")}
+              aria-label={`${companion.name}, nivel ${companionLevel.level + 1}. Ver tu gato`}
+            >
+              <Companion
+                stage={companion.stage}
+                mood={companion.mood}
+                accessories={companion.accessories ?? []}
+                name={companion.name}
+                pose="idle"
+              />
+              <span className="meta">Nivel {companionLevel.level + 1}</span>
+            </button>
+          ) : null}
         </div>
-        <button
-          type="button"
-          className="btn--quiet"
-          onClick={onClose}
-          aria-label="Cerrar camino"
-          data-autofocus
-        >
-          Cerrar
-        </button>
       </header>
 
-      <main
-        className="journey-content journey-content--pilled"
-        role="tabpanel"
-        id={`journey-panel-${activeTab}`}
-        aria-labelledby={`journey-tab-${activeTab}`}
-      >
+      <div className="journey-content">
         {loading ? (
           <p className="meta" role="status">
             Cargando tu camino…
@@ -880,305 +798,145 @@ export default function Journey({
             ) : null}
 
             {/* ======================================================== */}
-            {/* PÍLDORA 1 — HOY                                          */}
+            {/* PORTADA                                                  */}
             {/* ======================================================== */}
-            {activeTab === "today" ? (
-              <div className="journey-pane" data-pane="today">
-                {/* Tarjeta 1: Seguir leyendo */}
-                <section
-                  className="journey-card journey-continue-card"
-                  aria-label="Seguir leyendo"
-                >
-                  <div className="journey-card-head">
-                    <p className="eyebrow journey-card-eyebrow">Seguir leyendo</p>
-                    {inProgressBooks.length > 1 ? (
-                      <div className="journey-book-pager">
-                        <button
-                          type="button"
-                          className="journey-pager-btn"
-                          onClick={() =>
-                            setActiveBookIdx(
-                              (idx) =>
-                                (idx - 1 + inProgressBooks.length) %
-                                inProgressBooks.length,
-                            )
-                          }
-                          aria-label="Libro anterior en curso"
-                        >
-                          <Icon name="back" size={14} />
-                        </button>
-                        <span className="journey-pager-count">
-                          {safeBookIdx + 1}/{inProgressBooks.length}
-                        </span>
-                        <button
-                          type="button"
-                          className="journey-pager-btn"
-                          onClick={() =>
-                            setActiveBookIdx(
-                              (idx) => (idx + 1) % inProgressBooks.length,
-                            )
-                          }
-                          aria-label="Siguiente libro en curso"
-                        >
-                          <Icon name="chevron-right" size={14} />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {featuredBook ? (
-                    (() => {
-                      const pct = Math.round(featuredBook.progress * 100);
-                      const title = bookDisplayName(
-                        featuredStoredBook ?? {
-                          name: featuredBook.title,
-                          title: featuredBook.title,
-                        },
-                      );
-                      return (
-                        <div className="journey-book-row">
-                          <div className="journey-book-cover">
-                            {featuredStoredBook ? (
-                              <BookCover book={featuredStoredBook} />
-                            ) : (
-                              <div
-                                className="journey-book-cover-fallback"
-                                aria-hidden="true"
-                              >
-                                <Icon name="book" size={24} />
-                              </div>
-                            )}
-                          </div>
-                          <div className="journey-book-meta">
-                            <h2 className="journey-book-title" title={title}>
-                              {title}
-                            </h2>
-                            {featuredBook.author ? (
-                              <p className="journey-book-author">
-                                {featuredBook.author}
-                              </p>
-                            ) : null}
-                            <div
-                              className="journey-progress-bar"
-                              role="progressbar"
-                              aria-valuenow={pct}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-label={`Avance de ${title}: ${pct}%`}
-                            >
-                              <div
-                                className="journey-progress-fill"
-                                style={{ inlineSize: `${pct}%` }}
-                              />
-                            </div>
-                            <div className="journey-book-stats">
-                              <span>
-                                <strong>{pct}%</strong>
-                              </span>
-                              <span>
-                                {featuredBook.minutes > 0
-                                  ? `${formatMinutes(featuredBook.minutes)} leídos`
-                                  : "Recién empezado"}
-                              </span>
-                              {featuredBook.remainingMin != null ? (
-                                <span>
-                                  Quedan ~{formatMinutes(featuredBook.remainingMin)}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="journey-book-cta">
-                              <button
-                                type="button"
-                                className="btn journey-btn-primary"
-                                onClick={() => onOpenBook?.(featuredBook.bookHash)}
-                              >
-                                Continuar
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div className="journey-empty-continue">
-                      <p className="meta">
-                        Aún no tienes un libro en curso. Abre uno desde tu
-                        estantería y aparecerá aquí para retomarlo en un toque.
-                      </p>
-                    </div>
-                  )}
-                </section>
-
-                {/* Tarjetas 2 y 3: Hoy (anillos) + Esta semana (7 mini-anillos) */}
-                <div className="journey-today-pair">
-                  {/* Tarjeta 2: Hoy */}
-                  <section
-                    className="journey-card journey-today"
-                    aria-label="Hoy"
-                  >
-                    <div className="journey-card-head">
-                      <p className="eyebrow journey-card-eyebrow">Hoy</p>
-                      <button
-                        type="button"
-                        className="journey-link-btn"
-                        onClick={() => setIsGoalModalOpen(true)}
-                        aria-label="Ajustar meta de lectura diaria"
-                      >
-                        Meta: {dailyGoalMinutes} min
-                      </button>
-                    </div>
-
-                    <div className="journey-rings-layout">
-                      <ConcentricRings
-                        readPct={todayReadPct}
-                        vocabPct={todayVocabPct}
-                      />
-                      <div className="journey-ring-legend">
-                        <div className="journey-ring-stat">
-                          <span className="journey-ring-stat-label">
-                            <span
-                              className="journey-ring-dot journey-ring-dot--read"
-                              aria-hidden="true"
-                            />
-                            Lectura
-                          </span>
-                          <strong>
-                            {todayMinutes}/{dailyGoalMinutes} min
-                          </strong>
-                        </div>
-                        <div className="journey-ring-stat">
-                          <span className="journey-ring-stat-label">
-                            <span
-                              className="journey-ring-dot journey-ring-dot--vocab"
-                              aria-hidden="true"
-                            />
-                            Herbario
-                          </span>
-                          <strong>
-                            {doseToday > 0
-                              ? `${doseToday} ${doseToday === 1 ? "lista" : "listas"}`
-                              : "Al día"}
-                          </strong>
-                        </div>
-                        <div className="journey-ring-stat">
-                          <span className="journey-ring-stat-label meta">
-                            Racha
-                          </span>
-                          <strong>
-                            {streakDays} {streakDays === 1 ? "día" : "días"}
-                          </strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="journey-today-footer">
-                      <p className="meta journey-today-hint">
-                        {dueCount > DAILY_DOSE_LIMIT
-                          ? `Dosis diaria amable: ${DAILY_DOSE_LIMIT} palabras (~2 min). El resto se reparte con calma.`
-                          : dueCount > 0
-                            ? `Dosis diaria amable: ${dueCount} ${dueCount === 1 ? "palabra" : "palabras"} (~2 min).`
-                            : stages.total > 0
-                              ? "Herbario al día. Lee a tu ritmo."
-                              : "Toca una palabra al leer para estrenar tu Herbario."}
-                      </p>
-                      {doseToday > 0 ? (
-                        <button
-                          type="button"
-                          className="journey-btn-sage"
-                          onClick={() => onOpenVocab?.()}
-                        >
-                          Repasar
-                        </button>
-                      ) : null}
-                    </div>
-                  </section>
-
-                  {/* Tarjeta 3: Esta semana */}
-                  <section
-                    className="journey-card journey-week-card"
-                    aria-label="Esta semana"
-                  >
-                    <div className="journey-card-head">
-                      <p className="eyebrow journey-card-eyebrow">Esta semana</p>
-                      {hasPurrShield ? (
-                        <span className="journey-shield-pill">
-                          <Icon name="shield" size={12} /> Escudo de Ronroneo
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div
-                      className="journey-week-rings"
-                      role="list"
-                      aria-label="Días de esta semana"
-                    >
-                      {weekDaysDetail.map((d) => (
-                        <div
-                          key={d.dayKey}
-                          className="journey-day-cell"
-                          role="listitem"
-                        >
-                          <MiniDayRing
-                            label={d.label}
-                            minutes={d.minutes}
-                            pct={d.pct}
-                            isToday={d.isToday}
-                            isFuture={d.isFuture}
-                          />
-                          <span
-                            className={`journey-day-label ${d.isToday ? "journey-day-label--today" : ""}`}
-                          >
-                            {d.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="journey-week-summary">
-                      <strong className="journey-week-days-count">
-                        {weeklyProgress.readDays} de {weeklyProgress.target} días
-                      </strong>
-                      <span className="meta">
-                        Media {weekAvgMinutes} min/día
-                      </span>
-                    </div>
-                    <p className="meta journey-week-note">
-                      {weeklyProgress.met
-                        ? "Meta semanal cumplida · sin presión si descansas mañana."
-                        : weeklyProgress.readDays > 0
-                          ? "A tu ritmo: cada rato de lectura suma."
-                          : "Unos minutos bastan para estrenar tu semana."}
-                    </p>
-                  </section>
-                </div>
-
-                {/* Nota discreta de 1 línea del gato compañero */}
-                {companionEnabled && companion?.state ? (
+            {activeTab === "today" && isNewReader ? (
+              <div className="journey-empty">
+                {companionEnabled && companion ? (
                   <button
                     type="button"
-                    className="journey-cat-strip"
-                    onClick={() => selectTab("companion")}
-                    aria-label={`Ver a ${companion.name} y tus sellos`}
+                    className="journey-cat journey-empty-cat"
+                    onClick={() => openDetail("companion")}
+                    aria-label={`${companion.name}. Ver tu gato`}
                   >
-                    <span className="journey-cat-strip-icon" aria-hidden="true">
-                      <Icon name="cat" size={18} />
-                    </span>
-                    <span className="journey-cat-strip-text">
-                      <strong>
-                        {companion.name} · Nivel {(companionLevel?.level ?? 0) + 1}
-                      </strong>{" "}
-                      · «{sanctuaryGreeting}»
-                    </span>
-                    <span className="journey-cat-strip-cta">
-                      Sellos <Icon name="chevron-right" size={14} />
-                    </span>
+                    <Companion
+                      stage={companion.stage}
+                      mood={companion.mood}
+                      accessories={companion.accessories ?? []}
+                      name={companion.name}
+                      pose="idle"
+                    />
                   </button>
                 ) : null}
+                <p className="journey-empty-text">Lee unos minutos y aquí verás tu camino.</p>
+                <button type="button" className="btn btn--primary" onClick={onClose}>
+                  {isPage ? "Elegir un libro" : "Seguir leyendo"}
+                </button>
+              </div>
+            ) : null}
+            {activeTab === "today" && !isNewReader ? (
+              <div data-pane="today">
+                <section className="journey-block" aria-label="Hoy">
+                  <div className="journey-block-head">
+                    <h2 className="journey-block-title">Hoy</h2>
+                    <button
+                      type="button"
+                      className="journey-link-btn"
+                      onClick={() => setIsGoalModalOpen(true)}
+                      aria-label="Ajustar meta de lectura diaria"
+                    >
+                      Cambiar meta
+                    </button>
+                  </div>
+                  <p className="journey-figure">
+                    {todayMinutes} de {dailyGoalMinutes} min
+                  </p>
+                  <div
+                    className="journey-goal-track"
+                    role="progressbar"
+                    aria-label="Lectura de hoy"
+                    aria-valuenow={Math.round(todayReadPct * 100)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <span style={{ inlineSize: `${todayReadPct * 100}%` }} />
+                  </div>
+                </section>
+
+                <section className="journey-block" aria-label="Esta semana">
+                  <div className="journey-block-head">
+                    <h2 className="journey-block-title">Esta semana</h2>
+                    <span className="meta">
+                      {weeklyProgress.readDays > weeklyProgress.target
+                        ? `${weeklyProgress.readDays} días`
+                        : `${weeklyProgress.readDays} de ${weeklyProgress.target} días`}
+                    </span>
+                  </div>
+                  <ul className="journey-days" aria-label="Días de esta semana">
+                    {weekDaysDetail.map((d) => (
+                      <li
+                        key={d.dayKey}
+                        className="journey-day"
+                        data-state={d.read ? "goal" : d.ms > 0 ? "some" : undefined}
+                        aria-current={d.isToday ? "date" : undefined}
+                      >
+                        <span aria-hidden="true">{d.label}</span>
+                        <span className="visually-hidden">
+                          {d.name}: {d.isFuture ? "por venir" : `${d.minutes} min`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                <section className="journey-block journey-stats" aria-label="En total">
+                  <p>
+                    <strong className="journey-figure">{words.length}</strong>
+                    <span className="meta">
+                      {words.length === 1 ? "palabra guardada" : "palabras guardadas"}
+                    </span>
+                  </p>
+                  <p>
+                    <strong className="journey-figure">{finishedHashes.length}</strong>
+                    <span className="meta">
+                      {finishedHashes.length === 1 ? "libro terminado" : "libros terminados"}
+                    </span>
+                  </p>
+                </section>
+
+                <section className="journey-block" aria-label="Tu semana">
+                  <h2 className="journey-block-title">Tu semana</h2>
+                  <p className="journey-week-text">{weekSummary}</p>
+                  {streakDays > 1 || hasPurrShield ? (
+                    <p className="meta journey-week-streak">
+                      {[
+                        streakDays > 1 ? `Racha de ${streakDays} días` : "",
+                        hasPurrShield ? "Escudo de Ronroneo" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  ) : null}
+                </section>
+
+                <nav className="journey-rows" aria-label="Más de Camino">
+                  {(Object.keys(DETAIL_TITLES) as JourneyDetail[])
+                    .filter((view) => view !== "companion" || companionEnabled)
+                    .map((view) => (
+                      <button
+                        key={view}
+                        id={`journey-row-${view}`}
+                        type="button"
+                        className="journey-row"
+                        onClick={() => openDetail(view)}
+                      >
+                        {DETAIL_TITLES[view]}
+                        {view === "companion" && unreadLettersCount > 0 ? (
+                          <span className="meta journey-row-note">
+                            {unreadLettersCount === 1
+                              ? "1 carta nueva"
+                              : `${unreadLettersCount} cartas nuevas`}
+                          </span>
+                        ) : null}
+                        <Icon name="chevron-right" size={18} />
+                      </button>
+                    ))}
+                </nav>
               </div>
             ) : null}
 
             {/* ======================================================== */}
-            {/* PÍLDORA 2 — MES Y RITMO                                  */}
+            {/* DETALLE — RITMO DEL MES                                   */}
             {/* ======================================================== */}
             {activeTab === "month" ? (
               <div className="journey-pane" data-pane="month">
@@ -1284,7 +1042,7 @@ export default function Journey({
             ) : null}
 
             {/* ======================================================== */}
-            {/* PÍLDORA 3 — VOCABULARIO                                  */}
+            {/* DETALLE — VOCABULARIO                                    */}
             {/* ======================================================== */}
             {activeTab === "vocab" ? (
               <div className="journey-pane" data-pane="vocab">
@@ -1615,7 +1373,7 @@ export default function Journey({
             ) : null}
 
             {/* ======================================================== */}
-            {/* PÍLDORA 4 — LIBROS                                       */}
+            {/* DETALLE — LIBROS                                         */}
             {/* ======================================================== */}
             {activeTab === "books" ? (
               <div className="journey-pane" data-pane="books">
@@ -1645,87 +1403,6 @@ export default function Journey({
                         : "Libros terminados"}
                     </span>
                   </div>
-                </section>
-
-                {/* Libros en curso */}
-                <section
-                  className="journey-card journey-section"
-                  aria-label="Libros en curso"
-                >
-                  <div className="journey-section-head">
-                    <h2 className="journey-section-title">En curso</h2>
-                    <span className="meta">{inProgressBooks.length}</span>
-                  </div>
-                  {inProgressBooks.length === 0 ? (
-                    <p className="meta">
-                      No tienes libros a medias ahora mismo.
-                    </p>
-                  ) : (
-                    <div className="journey-books-list">
-                      {inProgressBooks.map((item) => {
-                        const stored = booksByHash.get(item.bookHash);
-                        const pct = Math.round(item.progress * 100);
-                        const title = bookDisplayName(
-                          stored ?? { name: item.title, title: item.title },
-                        );
-                        return (
-                          <article
-                            key={item.bookHash}
-                            className="journey-book-row journey-book-row--compact"
-                          >
-                            <div className="journey-book-cover journey-book-cover--sm">
-                              {stored ? (
-                                <BookCover book={stored} />
-                              ) : (
-                                <div
-                                  className="journey-book-cover-fallback"
-                                  aria-hidden="true"
-                                >
-                                  <Icon name="book" size={20} />
-                                </div>
-                              )}
-                            </div>
-                            <div className="journey-book-meta">
-                              <h3 className="journey-book-title" title={title}>
-                                {title}
-                              </h3>
-                              {item.author ? (
-                                <p className="journey-book-author">
-                                  {item.author}
-                                </p>
-                              ) : null}
-                              <div className="journey-progress-bar">
-                                <div
-                                  className="journey-progress-fill"
-                                  style={{ inlineSize: `${pct}%` }}
-                                />
-                              </div>
-                              <div className="journey-book-stats">
-                                <span>
-                                  <strong>{pct}%</strong>
-                                </span>
-                                {item.minutes > 0 ? (
-                                  <span>{formatMinutes(item.minutes)}</span>
-                                ) : null}
-                                {item.remainingMin != null ? (
-                                  <span>
-                                    Quedan ~{formatMinutes(item.remainingMin)}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn journey-btn-primary journey-btn-sm"
-                              onClick={() => onOpenBook?.(item.bookHash)}
-                            >
-                              Continuar
-                            </button>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
                 </section>
 
                 {/* Libros concluidos */}
@@ -1816,11 +1493,92 @@ export default function Journey({
                     </div>
                   )}
                 </section>
+
+                {/* Libros en curso */}
+                <section
+                  className="journey-card journey-section"
+                  aria-label="Libros en curso"
+                >
+                  <div className="journey-section-head">
+                    <h2 className="journey-section-title">En curso</h2>
+                    <span className="meta">{inProgressBooks.length}</span>
+                  </div>
+                  {inProgressBooks.length === 0 ? (
+                    <p className="meta">
+                      No tienes libros a medias ahora mismo.
+                    </p>
+                  ) : (
+                    <div className="journey-books-list">
+                      {inProgressBooks.map((item) => {
+                        const stored = booksByHash.get(item.bookHash);
+                        const pct = Math.round(item.progress * 100);
+                        const title = bookDisplayName(
+                          stored ?? { name: item.title, title: item.title },
+                        );
+                        return (
+                          <article
+                            key={item.bookHash}
+                            className="journey-book-row journey-book-row--compact"
+                          >
+                            <div className="journey-book-cover journey-book-cover--sm">
+                              {stored ? (
+                                <BookCover book={stored} />
+                              ) : (
+                                <div
+                                  className="journey-book-cover-fallback"
+                                  aria-hidden="true"
+                                >
+                                  <Icon name="book" size={20} />
+                                </div>
+                              )}
+                            </div>
+                            <div className="journey-book-meta">
+                              <h3 className="journey-book-title" title={title}>
+                                {title}
+                              </h3>
+                              {item.author ? (
+                                <p className="journey-book-author">
+                                  {item.author}
+                                </p>
+                              ) : null}
+                              <div className="journey-progress-bar">
+                                <div
+                                  className="journey-progress-fill"
+                                  style={{ inlineSize: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="journey-book-stats">
+                                <span>
+                                  <strong>{pct}%</strong>
+                                </span>
+                                {item.minutes > 0 ? (
+                                  <span>{formatMinutes(item.minutes)}</span>
+                                ) : null}
+                                {item.remainingMin != null ? (
+                                  <span>
+                                    Quedan ~{formatMinutes(item.remainingMin)}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn journey-btn-sm"
+                              onClick={() => onOpenBook?.(item.bookHash)}
+                            >
+                              Continuar
+                            </button>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </div>
             ) : null}
 
             {/* ======================================================== */}
-            {/* PÍLDORA 5 — COMPAÑERO                                    */}
+            {/* DETALLE — TU GATO                                        */}
             {/* ======================================================== */}
             {activeTab === "companion" ? (
               <div className="journey-pane" data-pane="companion">
@@ -2011,53 +1769,12 @@ export default function Journey({
                       </div>
                     </section>
                   </>
-                ) : (
-                  <section
-                    className="journey-card"
-                    aria-label="Compañero desactivado"
-                  >
-                    <p className="eyebrow journey-card-eyebrow">Compañero</p>
-                    <p className="meta" style={{ margin: 0 }}>
-                      El compañero lector está desactivado en este dispositivo.
-                      Puedes activarlo cuando quieras desde Cuenta.
-                    </p>
-                  </section>
-                )}
+                ) : null}
               </div>
             ) : null}
           </>
         )}
-      </main>
-
-      {/* ======================================================== */}
-      {/* BARRA INFERIOR DE 5 PÍLDORAS                             */}
-      {/* ======================================================== */}
-      <nav
-        className="journey-pill-dock"
-        role="tablist"
-        aria-label="Secciones de Camino"
-      >
-        {JOURNEY_TABS.map((tab) => {
-          const isSelected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              id={`journey-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={`journey-panel-${tab.id}`}
-              className={`journey-dock-pill ${isSelected ? "journey-dock-pill--active" : ""}`}
-              onClick={() => selectTab(tab.id)}
-            >
-              {tab.label}
-              {tab.id === "companion" && companionEnabled && unreadLettersCount > 0 ? (
-                <span className="journey-dock-dot" aria-hidden="true" />
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
+      </div>
 
       {/* ======================================================== */}
       {/* MODALES                                                  */}
