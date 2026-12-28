@@ -328,6 +328,14 @@ Figura SVG con paleta propia (`--cat-fur`, `--cat-fur-light`, `--cat-outline`,
 `--cat-nose`) que se ajusta por tema. Sus animaciones usan solo `transform` y
 `opacity`, y la persona puede reducirlas aparte del resto de la app.
 
+### Repisa (Biblioteca)
+Las portadas se apoyan en una línea de 2 px (`rule-strong`) que cruza la
+pantalla de borde a borde; debajo van título y avance. Sobre la portada no se
+pone nada: idioma, estado y afinidad se leen debajo o en las opciones del libro.
+En móvil es una fila que se desliza, con «Ver todos» para desplegarla; desde
+64rem se despliega sola. El libro en curso va encima, con «Seguir leyendo» como
+único relleno sólido de la vista, y no se repite en la repisa.
+
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);
 palabras previstas con subrayado punteado sin fondo. El texto nunca cambia de

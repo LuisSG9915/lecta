@@ -21,7 +21,7 @@ describe("puntos de referencia", () => {
 
   it("la estantería tiene encabezado de nivel 1", () => {
     expect(read("src/client/components/Shelf.tsx")).toContain(
-      '<h1 className="visually-hidden">Biblioteca</h1>',
+      '<h1 className="shelf-heading-title">Biblioteca</h1>',
     );
   });
 });

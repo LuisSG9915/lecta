@@ -145,11 +145,6 @@ vi.mock("./GutenbergSearch", () => ({
     ),
 }));
 
-vi.mock("./CompanionStage", () => ({
-  CompanionStage: () =>
-    h("div", { "data-testid": "companion-stage" }, "CompanionStage"),
-}));
-
 const mockLibrary: ShelfItem[] = [
   {
     hash: "h-test-1",
@@ -271,8 +266,8 @@ describe("Shelf - consejo del día", () => {
   });
 });
 
-describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
-  it("renderiza la sección Tu Mesa de Lectura con lomo de libro, modo de lectura y compañero", async () => {
+describe("Shelf - Libro en curso y repisa", () => {
+  it("el libro en curso tiene una sola acción principal; lo demás baja a sus opciones", async () => {
     const onOpen = vi.fn();
     const onOpenPractice = vi.fn();
     const onPrepareChapter = vi.fn();
@@ -296,120 +291,47 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
 
-    // Sección Tu Mesa de Lectura
-    const heroSection = host.querySelector(".shelf-hero.shelf-reading-table");
-    expect(heroSection).toBeTruthy();
-    expect(heroSection?.getAttribute("aria-label")).toBe("Tu Mesa de Lectura");
+    const hero = host.querySelector(".shelf-hero");
+    expect(hero?.getAttribute("aria-label")).toBe("Libro en curso");
+    expect(hero?.textContent).toContain("Don Quijote de la Mancha");
+    expect(hero?.textContent).toContain("Capítulo 3 de 10 · 45 %");
 
-    // Lomo de libro realista
-    const coverBtn = host.querySelector(".shelf-hero-cover.shelf-book-spine");
-    expect(coverBtn).toBeTruthy();
-
-    // Título del libro
-    expect(heroSection?.textContent).toContain("Don Quijote de la Mancha");
-    expect(heroSection?.textContent).toContain("Capítulo 3 de 10 · 45% leído");
-    expect(heroSection?.textContent).not.toContain("Quedan ~5 min");
-
-    // Botón continuar con el modo que de verdad está activo: sin elegir
-    // ninguno es Papel (los ajustes por defecto), nunca uno supuesto.
-    const continueBtn = host.querySelector(".btn--hero-continue") as HTMLButtonElement;
-    expect(continueBtn).toBeTruthy();
-    expect(continueBtn.textContent).toContain("Continuar leyendo · Papel");
-    const pillLabels = Array.from(host.querySelectorAll(".shelf-strategy-pill")).map(
-      (btn) => btn.textContent,
+    const primary = [...host.querySelectorAll(".btn--primary")];
+    expect(primary.map((btn) => btn.textContent)).toEqual(["Seguir leyendo"]);
+    await act(async () => (primary[0] as HTMLButtonElement).click());
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: mockLibrary[0].hash }),
     );
-    expect(pillLabels).toEqual(["Papel", "Enfoque", "Cadencia"]);
 
-    // CompanionStage en el lado derecho
-    expect(host.querySelector("[data-testid='companion-stage']")).toBeTruthy();
-
-    // Widget de meta semanal
-    const goalWidget = host.querySelector(".shelf-goal-ring-widget");
-    expect(goalWidget).toBeTruthy();
-    expect(goalWidget?.textContent).toContain("3/5");
-
-    // Botón de práctica rápida de 1 clic para palabras pendientes
-    const quickPracticeBtn = host.querySelector(".btn--quick-practice") as HTMLButtonElement;
-    expect(quickPracticeBtn).toBeTruthy();
-    expect(quickPracticeBtn.textContent).toContain("Repasar 1 palabra");
-
-    // Al pulsar práctica rápida, ejecuta onOpenPractice
-    await act(async () => {
-      quickPracticeBtn.click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
-    });
+    // El repaso se ofrece una vez, en una línea.
+    const practice = host.querySelector(".btn--quick-practice") as HTMLButtonElement;
+    expect(practice.textContent).toBe("1 palabra para repasar");
+    await act(async () => practice.click());
     expect(onOpenPractice).toHaveBeenCalledTimes(1);
 
-    // Selector rápido: Cadencia aplica los mismos ajustes que el dock.
-    const guidedPill = Array.from(host.querySelectorAll(".shelf-strategy-pill")).find(
-      (btn) => btn.textContent === "Cadencia",
-    ) as HTMLButtonElement;
-    expect(guidedPill).toBeTruthy();
-
+    // «Preparar el capítulo» sigue ahí, en las opciones de ESTE libro.
+    expect(host.querySelector(".btn--pre-train")).toBeNull();
     await act(async () => {
-      guidedPill.click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
+      host.querySelector<HTMLButtonElement>(".shelf-hero-more")!.click();
     });
-
-    const { applyReadingPreset, READER_DEFAULTS, saveReaderSettings } = await import(
-      "../lib/settings"
+    await vi.waitFor(() =>
+      expect(document.body.querySelector(".btn--pre-train")).not.toBeNull(),
     );
-    expect(saveReaderSettings).toHaveBeenLastCalledWith(
-      applyReadingPreset(READER_DEFAULTS, "guided"),
-      expect.any(String),
-    );
-    expect(continueBtn.textContent).toContain("Continuar leyendo · Cadencia");
-    expect(guidedPill.getAttribute("aria-pressed")).toBe("true");
-
-    // «Preparar el capítulo»: abre ESTE libro con la intención de
-    // preparar, nunca el Herbario general ni un número inventado.
-    const preTrainBtn = host.querySelector(".btn--pre-train") as HTMLButtonElement;
-    expect(preTrainBtn).toBeTruthy();
-    expect(preTrainBtn.textContent).toBe("Preparar el capítulo");
-
     await act(async () => {
-      preTrainBtn.click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
+      document.body.querySelector<HTMLButtonElement>(".btn--pre-train")!.click();
     });
     expect(onPrepareChapter).toHaveBeenCalledTimes(1);
     expect(onPrepareChapter.mock.calls[0][0].hash).toBe(mockLibrary[0].hash);
-    expect(onOpenPractice).toHaveBeenCalledTimes(1);
-
-    // Rincón del gato e interactividad al acariciar (el aviso de Herbario vive fusionado en el botón de repaso)
-    const catContainer = host.querySelector(".shelf-hero-companion") as HTMLDivElement;
-    expect(catContainer).toBeTruthy();
-    expect(host.querySelector(".shelf-cat-pending-note")).toBeNull();
-    expect(quickPracticeBtn.textContent).toContain("Herbario");
-
-    mockOpenPanel.mockClear();
-    await act(async () => {
-      catContainer.click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
-    });
-    expect(mockOpenPanel).not.toHaveBeenCalled();
-
-    const customizeBtn = host.querySelector<HTMLButtonElement>(".shelf-companion-customize-btn");
-    expect(customizeBtn).toBeTruthy();
-    await act(async () => {
-      customizeBtn!.click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
-    });
-    expect(mockOpenPanel).toHaveBeenCalledWith("closet");
-
-    // Clases semánticas de biblioteca móvil
-    expect(host.querySelector(".shelf__desk-hero")).toBeTruthy();
-    expect(host.querySelector(".shelf-hero-strategies")).toBeTruthy();
-    expect(host.querySelector(".shelf__desk-companion")).toBeTruthy();
 
     // Filtros de estantería
     const filterPills = Array.from(host.querySelectorAll(".shelf-filter-pill"));
     expect(filterPills.length).toBeGreaterThanOrEqual(4);
-    const readingPill = filterPills.find((p) => p.textContent?.includes("Leyendo ahora")) as HTMLButtonElement;
+    const readingPill = filterPills.find((p) => p.textContent === "Leyendo") as HTMLButtonElement;
     const finishedPill = filterPills.find((p) => p.textContent?.includes("Terminados")) as HTMLButtonElement;
     expect(readingPill).toBeTruthy();
     expect(finishedPill).toBeTruthy();
 
-    // Actualmente Don Quijote está en progreso (0.45), debe estar en Leyendo ahora
+    // Actualmente Don Quijote está en progreso (0.45), debe estar en Leyendo
     await act(async () => {
       readingPill.click();
       for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -428,37 +350,50 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
     );
   });
 
-  it("muestra la insignia de idioma EN para libros en inglés", async () => {
-    const englishLibrary: ShelfItem[] = [
-      {
-        hash: "h-en-1",
-        name: "Red Queen",
-        title: "Red Queen",
-        author: "Victoria Aveyard",
-        addedAt: 1,
-        sectionCount: 70,
-        language: "en",
-      },
-    ];
-
+  it("la repisa no repite el libro de arriba y deja las portadas limpias", async () => {
+    const cloud: ShelfItem = {
+      hash: "h-cloud",
+      name: "Red Queen",
+      title: "Red Queen",
+      author: "Victoria Aveyard",
+      addedAt: 1,
+      sectionCount: 70,
+      language: "en",
+      remoteOnly: true,
+    };
     await act(async () => {
       root.render(
-        h(Shelf, {
-          library: englishLibrary,
-          checking: false,
-          onOpen: vi.fn(),
-          onRemove: vi.fn(),
-          onAdd: vi.fn(),
-          onLibraryChange: vi.fn(),
-        }),
+        h(Shelf, { library: [...mockLibrary, cloud], checking: false, onOpen: vi.fn() }),
       );
-      for (let i = 0; i < 4; i++) await Promise.resolve();
+      for (let i = 0; i < 6; i++) await Promise.resolve();
     });
 
-    const badge = host.querySelector(".shelf-lang-badge");
-    expect(badge).toBeTruthy();
-    expect(badge?.textContent?.trim()).toBe("EN");
-    expect(badge?.getAttribute("title")).toBe("Idioma: Inglés");
+    const books = [...host.querySelectorAll(".shelf-row .shelf-book")];
+    expect(books.map((b) => b.querySelector(".shelf-book-title")?.textContent)).toEqual([
+      "Red Queen",
+    ]);
+    // El estado se lee debajo; sobre la portada no va nada.
+    expect(books[0].querySelector(".shelf-book-cover [class*='badge']")).toBeNull();
+    expect(books[0].querySelector(".shelf-book-text")?.textContent).toContain("En la nube");
+  });
+
+  it("«Ver todos» despliega la repisa cuando hay más libros de los que caben", async () => {
+    const many = Array.from({ length: 5 }, (_, i): ShelfItem => ({
+      hash: `h-many-${i}`,
+      name: `Libro ${i}`,
+      title: `Libro ${i}`,
+      addedAt: i,
+      sectionCount: 3,
+    }));
+    await act(async () => {
+      root.render(h(Shelf, { library: many, checking: false, onOpen: vi.fn() }));
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+    const toggle = host.querySelector<HTMLButtonElement>(".shelf-expand")!;
+    expect(toggle.textContent).toBe("Ver todos (5)");
+    await act(async () => toggle.click());
+    expect(host.querySelector(".shelf-row")?.hasAttribute("data-expanded")).toBe(true);
+    expect(toggle.textContent).toBe("Ver menos");
   });
 
   it("muestra el Banner de Primera Lectura en 1 Clic cuando no hay libros (Fase 1)", async () => {
@@ -717,6 +652,11 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
         for (let i = 0; i < 4; i++) await Promise.resolve();
       });
 
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>('[aria-label="Buscar en tu estantería"]')!
+          .click();
+      });
       const searchInput = host.querySelector<HTMLInputElement>(".shelf-search-input");
       expect(searchInput).toBeTruthy();
 
@@ -769,6 +709,15 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
       const emptyMsg = host.querySelector(".shelf-empty-search");
       expect(emptyMsg).toBeTruthy();
       expect(emptyMsg?.textContent).toContain("inexistente xyz");
+
+      // Cerrar el buscador suelta la búsqueda: vuelven todos los libros.
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>('[aria-label="Buscar en tu estantería"]')!
+          .click();
+      });
+      expect(host.querySelector(".shelf-empty-search")).toBeNull();
+      expect(host.querySelectorAll(".shelf-row .shelf-book").length).toBeGreaterThan(1);
     });
 
     it("ordena libros por título, progreso y recientes", async () => {
@@ -786,6 +735,11 @@ describe("Shelf - Tu Mesa de Lectura (Fase 5.2)", () => {
         for (let i = 0; i < 4; i++) await Promise.resolve();
       });
 
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>('[aria-label="Buscar en tu estantería"]')!
+          .click();
+      });
       const sortSelect = host.querySelector<HTMLSelectElement>(".shelf-sort-select");
       expect(sortSelect).toBeTruthy();
 
@@ -959,7 +913,9 @@ describe("Shelf - Continuar escuchando", () => {
     const onResumeAudio = vi.fn();
     await mount(onResumeAudio);
     const btn = host.querySelector(".btn--resume-audio") as HTMLButtonElement;
-    expect(btn.textContent).toBe("Continuar escuchando · Cap. 3");
+    expect(btn.getAttribute("aria-label")).toBe(
+      "Escuchar Don Quijote de la Mancha desde Cap. 3",
+    );
     await act(async () => btn.click());
     expect(onResumeAudio).toHaveBeenCalledWith(
       expect.objectContaining({ hash: "h-test-1" }),
@@ -1051,8 +1007,11 @@ describe("Shelf - Continuar escuchando", () => {
     const closeOpts = document.body.querySelector<HTMLButtonElement>('[aria-label="Cerrar opciones"]');
     await act(async () => closeOpts?.click());
 
-    // Al pulsar "Leer artículo por enlace" carga lazy ArticleImportSheet
-    const articleBtn = [...host.querySelectorAll("button")].find((b) =>
+    // «Añadir libro» ofrece el artículo por enlace, que carga lazy ArticleImportSheet
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Añadir libro"]')!.click(),
+    );
+    const articleBtn = [...document.body.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Leer artículo por enlace"),
     );
     expect(articleBtn).toBeTruthy();
@@ -1195,10 +1154,8 @@ describe("Shelf - Continuar escuchando", () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
 
-    const note = host.querySelector(".shelf-cat-pending-note");
     const cta = host.querySelector(".btn--quick-practice");
-    expect(note).toBeNull();
-    expect(cta?.textContent).toContain("Herbario · Repasar 5 palabras (~2 min)");
+    expect(cta?.textContent).toBe("5 palabras para repasar · 2 min");
     expect(cta?.textContent).not.toContain("38");
   });
 
@@ -1232,7 +1189,7 @@ describe("Shelf - Continuar escuchando", () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
     const cta = host.querySelector<HTMLButtonElement>(".btn--quick-practice");
-    expect(cta?.textContent).toContain("Herbario · Aprender 5 palabras");
+    expect(cta?.textContent).toBe("5 palabras por aprender");
     act(() => cta!.click());
     expect(onOpenPractice).toHaveBeenCalledOnce();
   });

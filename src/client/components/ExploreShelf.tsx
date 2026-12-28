@@ -212,7 +212,7 @@ export default function ExploreShelf({
 
   return (
     <section className="shelf-explore" aria-label="Explora">
-      <h2 className="eyebrow shelf-eyebrow">Explora</h2>
+      <h2 className="shelf-section-title">Explora</h2>
       <div
         className="shelf-explore-tabs"
         role="tablist"

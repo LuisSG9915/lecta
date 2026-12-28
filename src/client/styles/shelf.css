@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
-  gap: var(--s-7);
+  gap: var(--s-6);
   padding-block-start: var(--s-4);
   padding-block-end: var(--s-5);
   animation: fade-in var(--dur-3) var(--ease-out);
@@ -128,300 +128,186 @@
   overflow: hidden;
 }
 
-/* ---------- Seguir leyendo (Tu Mesa de Lectura) ---------- */
+/* ---------- Cabecera de la Biblioteca ---------- */
+
+.shelf-heading {
+  margin-block-end: calc(-1 * var(--s-4));
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.shelf-heading-title {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.125;
+  letter-spacing: -0.01em;
+}
+
+.shelf-icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.shelf-icon-btn:active {
+  background: var(--chip-active-bg);
+}
+
+/* El último icono alinea su trazo, no su caja, con el margen. */
+.shelf-icon-btn--add {
+  margin-inline-end: calc(-1 * var(--s-3));
+}
+
+.shelf-icon-btn .add-slot-mark {
+  color: inherit;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.shelf-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 2.75rem;
+}
+
+/* Botones de solo texto: el texto, no su relleno, sigue el margen. */
+.shelf-expand {
+  margin-inline-end: calc(-1 * var(--s-3));
+}
+
+.shelf-section-title {
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* ---------- Libro en curso ---------- */
 
 .shelf-hero {
-  display: flex;
-  gap: var(--s-6);
-  align-items: end;
-}
-
-.shelf-reading-table {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr);
-  gap: var(--s-6);
-  align-items: center;
-  background: linear-gradient(180deg, var(--paper-raised) 0%, var(--paper) 100%);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  box-shadow: var(--shadow-1);
-  padding: var(--s-5);
-  margin-block-end: var(--s-5);
-}
-
-.shelf-hero-left {
-  display: flex;
-  gap: var(--s-5);
-  align-items: center;
-  min-inline-size: 0;
+  grid-template-columns: 7.75rem minmax(0, 1fr);
+  gap: var(--s-5) 1.25rem;
+  padding-block-end: var(--s-4);
+  border-block-end: 1px solid var(--rule);
 }
 
 .shelf-hero-cover {
-  flex: none;
-  inline-size: 7.5rem;
-  block-size: 11.25rem;
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
-  border-radius: 2px 6px 6px 2px;
-  position: relative;
+  cursor: pointer;
   touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition:
-    transform var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out);
-}
-
-/* Contenedor de portada encuadernada con elevación táctil (el pliegue vive solo en .cover-spine-fold). */
-.shelf-book-spine {
-  position: relative;
-  box-shadow: var(--shadow-book, var(--shadow-2));
-  border-radius: 2px 6px 6px 2px;
-  overflow: hidden;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-book-spine:hover {
-    transform: translateY(-3px) scale(1.015);
-    box-shadow: var(--shadow-book, var(--shadow-2)), var(--shadow-2);
-  }
+  transition: transform var(--dur-1) var(--ease-out);
 }
 
 .shelf-hero-info {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
   min-inline-size: 0;
-  justify-content: center;
 }
 
-.shelf-hero-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
+.shelf-hero-more {
+  align-self: flex-end;
+  margin-block: calc(-1 * var(--s-2)) auto;
+  margin-inline-end: calc(-1 * var(--s-3));
+  color: var(--ink-soft);
 }
 
 .shelf-hero-title {
-  font-size: 1.56rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
   margin: 0;
-  line-height: 1.18;
+  font-family: var(--font-book);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.shelf-hero-author {
+  margin: 0;
+  color: var(--ink-soft);
 }
 
 .shelf-hero-progress {
-  margin-block-start: var(--s-1);
-  font-size: var(--fs-xs);
+  margin: var(--s-3) 0 var(--s-2);
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .shelf-hero-thread {
-  max-inline-size: 24rem;
-  block-size: 5px;
+  inline-size: 100%;
+  block-size: 4px;
   border-radius: var(--r-pill);
-  background: var(--paper-sunken);
-  overflow: hidden;
-  margin-block: var(--s-1) var(--s-2);
 }
 
-.shelf-hero-thread .thread-fill {
-  border-radius: inherit;
-  background: var(--vermilion);
-}
-
-.shelf-hero-eyebrow-row {
+.shelf-hero-actions {
+  grid-column: 1 / -1;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--s-3);
 }
 
-.shelf-hero-eyebrow-row .eyebrow {
-  margin: 0;
-  color: var(--vermilion);
-  font-weight: 600;
-}
-
-.shelf-affinity-badge {
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  padding: 0.15rem 0.5rem;
-  border-radius: var(--r-pill);
-  white-space: nowrap;
-  line-height: 1.2;
-}
-
-.shelf-affinity-badge--fluida {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success);
-  border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
-}
-
-.shelf-affinity-badge--reto {
-  background: color-mix(in srgb, var(--vermilion) 14%, transparent);
-  color: var(--vermilion);
-  border: 1px solid color-mix(in srgb, var(--vermilion) 28%, transparent);
-}
-
-.shelf-affinity-badge--apoyo {
-  background: color-mix(in srgb, var(--chroma-blue) 14%, transparent);
-  color: var(--chroma-blue);
-  border: 1px solid color-mix(in srgb, var(--chroma-blue) 28%, transparent);
-}
-
-.shelf-strategy-selector {
-  display: flex;
-  gap: var(--s-1);
-  flex-wrap: wrap;
-  margin-block: var(--s-1);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overscroll-behavior-inline: contain;
-}
-
-.shelf-strategy-pill {
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  padding: 0.25rem 0.6rem;
+.shelf-hero-actions .btn {
+  min-block-size: 3.25rem;
   border-radius: var(--r-2);
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-strategy-pill:hover {
-    background: var(--paper-raised);
-    color: var(--ink);
-    border-color: var(--vermilion);
-  }
-}
-
-.shelf-strategy-pill:active {
-  transform: scale(0.98);
-}
-
-/* El modo elegido se marca con el tono translúcido de ficha —
-   el color sólido de acento queda reservado al botón principal
-   «Continuar leyendo», que antes competía con «Lectura Limpia». */
-.shelf-strategy-pill--active {
-  background: var(--vermilion-wash);
-  color: var(--vermilion);
-  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
-}
-
-.shelf-strategy-pill--active:hover {
-  background: var(--vermilion-wash);
-  color: var(--vermilion);
-}
-
-.shelf-hero-info .actions {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  margin-block-start: var(--s-1);
-}
-
-.btn--pre-train {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  padding: 0.35rem 0.65rem;
-  border-radius: var(--r-2);
-  color: var(--ink-soft);
-}
-
-.btn--pre-train:hover {
-  color: var(--ink);
 }
 
 .btn--hero-continue {
-  padding: 0.65rem 1.25rem;
-  font-weight: 700;
-  font-size: var(--fs-sm);
-  border-radius: var(--r-2);
-  background: var(--vermilion);
-  color: var(--on-accent);
-  border: none;
-  box-shadow: none;
-  touch-action: manipulation;
-  transition:
-    transform var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
+  flex: 1;
+  font-weight: 600;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .btn--hero-continue:hover {
-    background: color-mix(in srgb, var(--vermilion) 88%, var(--ink));
-    transform: translateY(-1px);
-  }
+.btn--resume-audio {
+  padding-inline: 1.25rem;
 }
 
-.btn--hero-continue:active {
-  transform: scale(0.98);
-}
-
-/* Lado derecho: compañero + barra de actividad */
-.shelf-hero-right {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--s-3);
-  min-inline-size: 0;
-  border-inline-start: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
-  padding-inline-start: var(--s-5);
-}
-
-.shelf-hero-companion {
-  display: flex;
-  justify-content: center;
-  min-block-size: 130px;
-  cursor: pointer;
-  align-items: flex-end;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  transition: transform var(--dur-1) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-hero-companion:hover {
-    transform: scale(1.02);
-  }
-}
-
-.shelf-hero-companion:active {
-  transform: scale(0.98);
-}
-
-.shelf-hero-companion-bar {
+/* Repaso del día: una línea tocable, sin caja ni segundo botón sólido. */
+.btn--quick-practice {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--s-2);
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 2.75rem;
+  margin-block-start: calc(-1 * var(--s-3));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.shelf-hero-companion-name {
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--ink-soft);
+.btn--quick-practice:active {
+  color: var(--ink);
 }
 
 .shelf-companion-customize-btn {
@@ -435,184 +321,45 @@
   flex-shrink: 0;
 }
 
-/* Nota «Tienes N palabras listas»: es información, no una zona de
-   adición — lleva borde sólido tintado, no punteado. */
-.shelf-cat-pending-note {
+/* ---------- Repisa ---------- */
+
+.shelf-search-panel {
   display: flex;
-  align-items: center;
   gap: var(--s-2);
-  background: var(--action-tint-bg);
-  padding: 0.35rem 0.65rem;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-xs);
+  margin-block-start: var(--s-2);
+}
+
+.shelf-search-input,
+.shelf-sort-select {
+  min-block-size: 2.75rem;
+  padding: var(--s-2) var(--s-3);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
   color: var(--ink);
-  border: 1px solid var(--action-tint-border);
-}
-
-.cat-note-icon {
-  font-size: 0.9rem;
-}
-
-.cat-note-text {
-  font-weight: 500;
-}
-
-.shelf-hero-companion .companion-stage {
-  margin-block-end: 0;
-  inline-size: 100%;
-}
-
-/* El gato de la mesa se posa sobre el filete (Bloque 3): el suelo del
-   escenario se vuelve el filete firme de la repisa. */
-.shelf-hero-companion .companion-stage-line {
-  background: var(--rule-strong);
-}
-
-.shelf-hero-activity-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
-}
-
-.shelf-hero-activity-bar:empty {
-  display: none;
-}
-
-.shelf-goal-ring-widget {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.shelf-goal-ring-svg {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  transform: rotate(-90deg);
-  flex: none;
-}
-
-.goal-ring-bg {
-  fill: none;
-  stroke: var(--rule, rgba(120, 95, 70, 0.15));
-  stroke-width: 3.5;
-}
-
-.goal-ring-fill {
-  fill: none;
-  stroke: var(--vermilion);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-  transition: stroke-dasharray var(--dur-3) var(--ease-spring);
-}
-
-.shelf-goal-ring-info {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.shelf-goal-ring-counts {
-  display: flex;
-  align-items: baseline;
-  gap: 0.2rem;
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-
-.shelf-goal-ring-counts strong {
-  font-weight: 700;
-}
-
-.shelf-goal-ring-info .meta {
-  font-size: var(--fs-xs);
-  color: var(--ink-soft);
-}
-
-.btn--quick-practice {
-  background: var(--paper-sunken);
-  color: var(--ink);
-  border: 1px solid var(--rule);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  min-height: 2.75rem;
-  padding: 0.4rem 0.85rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--r-2);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .btn--quick-practice:hover {
-    background: var(--paper-raised);
-    border-color: var(--vermilion);
-    color: var(--vermilion);
-    transform: translateY(-1px);
-  }
-}
-
-.btn--quick-practice:active {
-  transform: scale(0.98);
-}
-
-/* ---------- Repisa (Toolbar unificada + rejilla Folio Editorial) ---------- */
-
-.shelf-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3) var(--s-4);
-  margin-block-end: var(--s-4);
-}
-
-.shelf-toolbar-right {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  flex: 1 1 18rem;
-  justify-content: flex-end;
+.shelf-search-input {
+  flex: 1;
   min-inline-size: 0;
+}
+
+.shelf-search-input:focus,
+.shelf-sort-select:focus {
+  border-color: var(--vermilion);
+  box-shadow: 0 0 0 3px var(--vermilion-wash);
+  outline: none;
 }
 
 .shelf-filters {
   display: flex;
-  gap: var(--s-1);
+  gap: 0;
+  margin-block: var(--s-2) var(--s-5);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
-  align-items: center;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  padding-inline-end: 24px;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    black 0%,
-    black calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%);
-}
-
-@media (min-width: 48rem) {
-  .shelf-filters {
-    padding-inline-end: 0;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
 }
 
 .shelf-filters::-webkit-scrollbar {
@@ -620,217 +367,115 @@
 }
 
 .shelf-filter-pill {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  padding: 0 0.85rem;
-  min-height: 2.75rem;
-  border-radius: var(--r-2);
-  border: 1px solid var(--rule);
+  flex: none;
+  min-block-size: 2.75rem;
+  padding-inline: var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--ink-soft);
-  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-filter-pill:hover {
-    background: var(--paper-raised);
-    color: var(--ink);
-  }
-}
-
-.shelf-filter-pill:active {
-  transform: scale(0.97);
+  transition: color var(--dur-1) var(--ease-out);
 }
 
 .shelf-filter-pill--active {
-  background: var(--vermilion-wash);
-  color: var(--vermilion);
-  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
-}
-
-.shelf-filter-pill--active:hover {
-  background: var(--vermilion-wash);
-  color: var(--vermilion);
-}
-
-.shelf-import-btn {
-  appearance: none;
-  border: 1px solid var(--rule);
-  background: var(--paper-raised);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  min-height: 2.75rem;
-  padding: 0 0.85rem;
-  border-radius: var(--r-2);
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-import-btn:hover {
-    border-color: var(--vermilion);
-    color: var(--vermilion);
-  }
-}
-
-.shelf-import-btn:active {
-  transform: scale(0.97);
-}
-
-.shelf-eyebrow {
-  margin-block-end: var(--s-3);
-}
-
-.shelf-search-wrap {
-  position: relative;
-  flex: 1 1 12rem;
-  max-inline-size: 18rem;
-  min-inline-size: 0;
-}
-
-.shelf-search-icon {
-  position: absolute;
-  inset-inline-start: 0.75rem;
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  inline-size: 0.95rem;
-  block-size: 0.95rem;
-  color: var(--ink-faint);
-  pointer-events: none;
-}
-
-.shelf-search-input {
-  inline-size: 100%;
-  min-height: 2.75rem;
-  padding: var(--s-2) var(--s-3) var(--s-2) 2.25rem;
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  color: var(--ink);
-  background: var(--paper-raised);
-  border: var(--border);
-  border-radius: var(--r-2);
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
-}
-
-.shelf-search-input:focus {
-  border-color: var(--vermilion);
-  box-shadow: 0 0 0 3px var(--vermilion-wash);
-  outline: none;
-}
-
-.shelf-sort-wrap {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  color: var(--ink-soft);
-}
-
-.shelf-sort-label {
-  font-size: var(--fs-xs);
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.shelf-sort-select {
-  min-height: 2.75rem;
-  padding: var(--s-1) var(--s-3);
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  color: var(--ink);
-  background: var(--paper-raised);
-  border: var(--border);
-  border-radius: var(--r-2);
-  cursor: pointer;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
-}
-
-.shelf-sort-select:focus {
-  border-color: var(--vermilion);
-  box-shadow: 0 0 0 3px var(--vermilion-wash);
-  outline: none;
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
 }
 
 .shelf-empty-search {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  color: var(--ink-soft);
-  font-style: italic;
-  padding: var(--s-4) 0;
   margin: 0;
+  padding-block: var(--s-4);
+  color: var(--ink-soft);
 }
 
+/* Las portadas se apoyan en una línea de borde a borde. La dibuja cada
+   libro bajo su base y la prolonga por el margen: así cruza la pantalla
+   sin depender de cuántos libros haya ni de la columna en que caigan. */
 .shelf-row {
+  --shelf-bleed: 1.25rem;
+  --shelf-gap: var(--s-4);
+  --shelf-stand: 11.75rem;
   list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: var(--s-5) var(--s-4);
-  align-items: start;
-  /* Repisa de imprenta (Bloque 3): filete firme bajo los lomos. */
-  border-block-end: 1px solid var(--rule-strong);
-  padding-block-end: var(--s-5);
+  margin-block: 0;
+  margin-inline: calc(-1 * var(--shelf-bleed));
+  padding-block: var(--s-1) 0;
+  padding-inline: var(--shelf-bleed);
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline proximity;
+  scroll-padding-inline: var(--shelf-bleed);
+  scrollbar-width: none;
+}
+
+.shelf-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Con pocos libros la repisa sigue hasta el borde. */
+.shelf-row::after {
+  content: "";
+  flex: 1 0 0;
+  block-size: var(--shelf-stand);
+  border-block-end: 2px solid var(--rule-strong);
+  margin-inline-end: calc(-1 * var(--shelf-bleed));
 }
 
 .shelf-book {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-2);
-  inline-size: 100%;
-  min-inline-size: 0;
-  justify-items: start;
+  position: relative;
+  flex: none;
+  inline-size: calc(7.75rem + var(--shelf-gap));
+  padding-block-start: var(--shelf-stand);
+  scroll-snap-align: start;
+}
+
+.shelf-book::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--shelf-stand) - 2px);
+  inset-inline: calc(-1 * var(--shelf-bleed)) 0;
+  block-size: 2px;
+  background: var(--rule-strong);
 }
 
 .shelf-book-cover {
-  inline-size: 100%;
-  block-size: auto;
+  position: absolute;
+  inset-block-end: calc(100% - var(--shelf-stand) + 2px);
+  inset-inline-start: 0;
+  inline-size: calc(100% - var(--shelf-gap));
   aspect-ratio: 2 / 3;
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
-  border-radius: 2px 6px 6px 2px;
-  box-shadow: var(--shadow-book, var(--shadow-2));
-  position: relative;
+  cursor: pointer;
+  transform-origin: bottom center;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition:
-    transform var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
-/* Elevación táctil solo en dispositivos con cursor fino: evita hover pegajoso en móvil. */
+/* Tamaños algo distintos, como en un estante de verdad. */
+.shelf-book:nth-child(3n + 2) .shelf-book-cover {
+  inline-size: calc((100% - var(--shelf-gap)) * 0.88);
+}
+
+.shelf-book:nth-child(3n + 3) .shelf-book-cover {
+  inline-size: calc((100% - var(--shelf-gap)) * 0.95);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .shelf-book-cover:hover,
-  .shelf-book:hover .shelf-book-cover {
-    transform: translateY(-4px) rotate(-0.75deg);
-    box-shadow: var(--shadow-book, var(--shadow-2)), var(--shadow-2);
+  .shelf-book-cover:hover {
+    transform: translateY(-4px);
   }
 }
 
@@ -840,11 +485,21 @@
   transition-duration: var(--dur-1);
 }
 
+.shelf-book[data-downloading] .shelf-book-cover {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.shelf-book-text {
+  padding-block-start: var(--s-3);
+  padding-inline-end: var(--shelf-gap);
+}
+
 .shelf-book-title {
   margin: 0;
-  inline-size: 100%;
+  min-block-size: 2.5em;
   font-family: var(--font-book);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-base);
   font-weight: 500;
   line-height: 1.25;
   color: var(--ink);
@@ -852,59 +507,120 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  text-wrap: balance;
-}
-
-.shelf-book-dots {
-  max-inline-size: 100%;
-  overflow: hidden;
-}
-
-.shelf-book-meta {
-  font-variant-numeric: tabular-nums;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .shelf-book-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  inline-size: 100%;
-  gap: var(--s-1);
   min-inline-size: 0;
 }
 
-.shelf-book-footer .shelf-book-meta {
-  flex: 1;
+.shelf-book-meta {
   min-inline-size: 0;
-  white-space: normal;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .shelf-book-more {
   flex: none;
-  inline-size: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
   display: grid;
   place-items: center;
-  font-family: var(--font-ui);
-  font-size: var(--fs-md);
-  font-weight: 700;
-  line-height: 1;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  margin-inline-end: calc(-1 * var(--s-3));
+  padding: 0;
   color: var(--ink-soft);
-  border-radius: var(--r-1);
   cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out);
 }
 
-.shelf-book-more:hover {
-  color: var(--ink);
-  background: var(--paper-raised);
+/* «Ver todos» y escritorio: las mismas repisas, una debajo de otra. */
+.shelf-row[data-expanded] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
+  column-gap: 0;
+  row-gap: var(--s-4);
+  overflow: hidden;
+}
+
+.shelf-row[data-expanded]::after {
+  content: none;
+}
+
+.shelf-row[data-expanded] .shelf-book {
+  inline-size: auto;
+}
+
+/* La última fila puede quedar a medias: su línea llega igual al borde. */
+.shelf-row[data-expanded] .shelf-book::before {
+  inset-inline-end: calc(-1 * var(--shelf-bleed));
+}
+
+.shelf-row[data-expanded] .shelf-book:last-child::before {
+  inset-inline-end: -100vw;
+}
+
+.shelf-offline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block-start: var(--s-3);
+  margin-inline-start: calc(-1 * var(--s-3));
+}
+
+.shelf-add-options,
+.shelf-options-quick {
+  display: grid;
+  gap: var(--s-2);
+}
+
+@media (min-width: 64rem) {
+  .shelf-hero {
+    grid-template-columns: 9.5rem minmax(0, 24rem) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+    row-gap: var(--s-4);
+    column-gap: var(--s-6);
+  }
+
+  .shelf-hero-cover {
+    grid-row: 1 / -1;
+  }
+
+  .shelf-hero-actions,
+  .btn--quick-practice {
+    grid-column: 2;
+  }
+
+  .shelf-row {
+    --shelf-bleed: 0rem;
+    --shelf-stand: 14.5rem;
+    --shelf-gap: var(--s-5);
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    row-gap: var(--s-5);
+    overflow: hidden;
+  }
+
+  .shelf-row[data-expanded] {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  }
+
+  .shelf-row::after,
+  .shelf-expand {
+    display: none;
+  }
+
+  .shelf-book {
+    inline-size: auto;
+  }
+
+  .shelf-book-cover {
+    max-inline-size: 9.25rem;
+  }
+
+  .shelf-book:last-child::before {
+    inset-inline-end: -100vw;
+  }
 }
 
 /* «Quitar» queda siempre visible: esconderla tras hover pedía descubrir
@@ -915,76 +631,6 @@
   padding: 0;
   font-size: var(--fs-sm);
   white-space: nowrap;
-}
-
-.shelf-lang-badge {
-  position: absolute;
-  inset-block-start: 8px;
-  inset-inline-start: 14px;
-  padding: 2px 5px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--night) 68%, transparent);
-  color: var(--night-ink);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  font-family: var(--font-ui);
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  line-height: 1.2;
-  text-transform: uppercase;
-  z-index: 3;
-}
-
-.shelf-cloud-badge {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-end: 8px;
-  inline-size: 22px;
-  block-size: 22px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--night) 70%, transparent);
-  color: var(--night-ink);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  z-index: 4;
-}
-
-.shelf-book[data-downloading] .shelf-book-cover {
-  opacity: 0.7;
-  cursor: wait;
-}
-
-.shelf-cloud-badge--loading {
-  animation: pulse-badge 0.9s infinite alternate ease-in-out;
-  color: var(--moon);
-  background: color-mix(in srgb, var(--night) 82%, transparent);
-}
-
-/* Sello de estado (Papel / Artículo / Serie / Película): esquina inferior
-   derecha translúcida para limitar la portada a 2 esquinas limpias. */
-.shelf-paperonly-badge {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-end: 8px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--night) 74%, transparent);
-  color: var(--night-ink);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  font-family: var(--font-ui);
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.2;
-  text-transform: uppercase;
-  z-index: 4;
 }
 
 /* --- Sección «Comunidad» de la estantería --- */
@@ -1220,6 +866,7 @@
 }
 
 .shelf-explore-tabs {
+  margin-block-start: var(--s-3);
   display: flex;
   gap: var(--s-4);
   border-bottom: 1px solid var(--rule);
@@ -1290,17 +937,6 @@
 
 .shelf-explore [role="tabpanel"] .discover {
   margin-block-start: 0;
-}
-
-@keyframes pulse-badge {
-  from {
-    transform: scale(0.92);
-    opacity: 0.6;
-  }
-  to {
-    transform: scale(1.15);
-    opacity: 1;
-  }
 }
 
 .shelf-book-meta--downloading {
@@ -1420,10 +1056,6 @@
   gap: var(--s-2);
 }
 
-.shelf-book-thread {
-  inline-size: 100%;
-}
-
 /* Solo en la nube: la tarjeta va atenuada y la portada con borde
    discontinuo (el mismo trazo del hueco para añadir) hasta que el
    libro se descarga al dispositivo. */
@@ -1503,44 +1135,6 @@
   font-size: var(--fs-md);
 }
 
-/* Barra compacta de acciones secundarias bajo la repisa (enlaces y modo offline). */
-.shelf-utility-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-block-start: var(--s-3);
-}
-
-.shelf-utility-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: 2.75rem;
-  padding: var(--s-1) var(--s-3);
-  border-radius: var(--r-pill);
-  border: var(--border);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  touch-action: manipulation;
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .shelf-utility-btn:hover {
-    border-color: var(--vermilion);
-    color: var(--ink);
-  }
-}
-
-.shelf-utility-btn:active {
-  transform: scale(0.98);
-}
-
 /* ---------- Vacío / Bienvenida ---------- */
 
 .shelf-empty {
@@ -1604,17 +1198,6 @@
   align-items: center;
   justify-content: center;
   gap: var(--s-3);
-}
-
-/* ---------- Días con lectura ---------- */
-
-.shelf-week .dot--day {
-  inline-size: 7px;
-  block-size: 7px;
-}
-
-.shelf-goal {
-  margin-block-start: var(--s-2);
 }
 
 /* ---------- Tarjeta del compañero (fase 5) ----------
@@ -1873,6 +1456,52 @@
   scroll-snap-align: start;
 }
 
+/* El riel es otra repisa: portadas limpias sobre una línea de borde a borde.
+   Los datos y «Obtener» esperan en la vista previa y en «Ver todos». */
+.discover .discover-rail:not(.discover-rail--grid) {
+  --shelf-bleed: 1.25rem;
+  gap: 0;
+  margin-inline: calc(-1 * var(--shelf-bleed));
+  padding-inline: var(--shelf-bleed);
+  scroll-padding-inline: var(--shelf-bleed);
+  scrollbar-width: none;
+}
+
+.discover .discover-rail:not(.discover-rail--grid) .discover-book {
+  position: relative;
+  box-sizing: content-box;
+  inline-size: 7rem;
+  padding-inline-end: var(--s-4);
+  gap: var(--s-3);
+}
+
+.discover .discover-rail:not(.discover-rail--grid) .discover-cover {
+  inline-size: 7rem;
+  block-size: 10.5rem;
+}
+
+.discover .discover-rail:not(.discover-rail--grid) .discover-book::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 10.5rem;
+  inset-inline: calc(-1 * var(--shelf-bleed));
+  block-size: 2px;
+  background: var(--rule-strong);
+}
+
+.discover
+  .discover-rail:not(.discover-rail--grid)
+  :is(.discover-badge, .discover-action, .book-affinity-pill, .discover-meta .meta) {
+  display: none;
+}
+
+.discover .discover-rail:not(.discover-rail--grid) .discover-title {
+  font-family: var(--font-book);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
 /* «Ver todos»: la misma lista pasa de riel a cuadrícula adaptable sin
    cambiar el orden ni las tarjetas. */
 .discover-rail--grid {
@@ -2129,140 +1758,7 @@
   }
 }
 
-@media (max-width: 52rem) {
-  .shelf-reading-table {
-    grid-template-columns: 1fr;
-    gap: var(--s-5);
-    padding: var(--s-4);
-  }
-
-  .shelf-hero-right {
-    border-inline-start: none;
-    border-block-start: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
-    padding-inline-start: 0;
-    padding-block-start: var(--s-4);
-  }
-}
-
-/* ---------- Pequeña ---------- */
-
 @media (max-width: 40rem) {
-  .shelf-hero,
-  .shelf__desk-hero {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    gap: var(--s-3);
-    padding: var(--s-3);
-    margin-block-end: var(--s-4);
-  }
-
-  /* Zona superior: Portada y títulos alineados horizontalmente en grid compacto */
-  .shelf-hero-left {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 10px 12px;
-    align-items: start;
-    width: 100%;
-  }
-
-  .shelf-reading-table .shelf-hero-cover {
-    width: 72px;
-    min-width: 72px;
-    height: 108px;
-    inline-size: 72px;
-    block-size: 108px;
-    flex: none;
-  }
-
-  .shelf-hero-info {
-    display: contents;
-  }
-
-  .shelf-hero-summary {
-    min-width: 0;
-    width: 100%;
-    align-self: center;
-  }
-
-  .shelf-hero-eyebrow-row {
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 2px;
-  }
-
-  .shelf-hero-title {
-    font-size: var(--fs-lg);
-    line-height: 1.25;
-    margin-block-end: 2px;
-  }
-
-  .shelf-hero-progress {
-    font-size: var(--fs-xs);
-    line-height: 1.3;
-  }
-
-  /* Chips de estrategia: fila con scroll horizontal suave */
-  .shelf-reading-table .shelf-strategy-selector,
-  .shelf-reading-table .shelf-hero-strategies {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 6px;
-    padding-block: 4px;
-    padding-inline-end: 24px;
-    margin-block: 4px;
-    width: 100%;
-  }
-
-  .shelf-reading-table .shelf-strategy-selector::-webkit-scrollbar,
-  .shelf-reading-table .shelf-hero-strategies::-webkit-scrollbar {
-    display: none;
-  }
-
-  .shelf-strategy-pill {
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding: 6px 12px;
-    font-size: var(--fs-xs);
-  }
-
-  /* Botones de acción principales: colocados en columna a todo el ancho */
-  .shelf-hero-actions,
-  .shelf-hero-info .actions {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    gap: 8px;
-    margin-top: 6px;
-  }
-
-  .shelf-reading-table .shelf-hero-actions .btn,
-  .shelf-reading-table .shelf-hero-actions button {
-    width: 100%;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-  }
-
-  /* Tira del gato acompañante en móvil */
-  .shelf-hero-right {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-    width: 100%;
-    border-inline-start: none;
-    border-block-start: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
-    padding-inline-start: 0;
-    padding-block-start: var(--s-2);
-  }
-
   .shelf-companion {
     max-height: 56px;
     height: 56px;
@@ -2290,32 +1786,6 @@
     line-height: 1.2;
     flex: 1;
     min-width: 0;
-  }
-
-  .shelf-hero-companion {
-    --cat-size: 4.25rem;
-    min-block-size: auto;
-    padding-block: var(--s-1);
-    width: 100%;
-  }
-
-  .shelf-hero-companion .companion-stage {
-    width: 100%;
-    min-height: calc(var(--cat-size) + 1.5rem);
-    margin-block-end: 0;
-  }
-
-  .shelf-row {
-    grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
-    gap: var(--s-4) var(--s-3);
-  }
-
-  .shelf-toolbar-right {
-    justify-content: flex-start;
-  }
-
-  .shelf-search-wrap {
-    max-inline-size: none;
   }
 }
 
@@ -2374,51 +1844,6 @@
   font-size: clamp(0.85rem, 2.5vw, 0.95rem);
   line-height: 1.5;
   color: var(--ink-soft);
-}
-
-.shelf-companion-habit-card {
-  margin-top: 0.6rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--paper-sunken);
-  border-left: 3px solid var(--vermilion);
-  border-radius: var(--r-2);
-  font-size: 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.shelf-companion-habit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.shelf-companion-habit-title {
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.shelf-companion-habit-cta {
-  padding: 0.25rem 0.65rem;
-  font-size: 0.8rem;
-  border-radius: var(--r-2);
-  white-space: nowrap;
-}
-
-.shelf-companion-habit-body {
-  margin: 0;
-  color: var(--ink-soft);
-  line-height: 1.35;
-}
-
-.shelf-companion-habit-subtitle {
-  font-size: 0.78rem;
-  color: var(--vermilion);
-  font-weight: 500;
 }
 
 .shelf-welcome-hero-actions {
@@ -2518,7 +1943,7 @@
 }
 
 /* ---------- Píldora de Afinidad en Catálogo (.book-affinity-pill) ----------
-   Mismos colores que .shelf-affinity-badge: relaxed = fluida, ideal = reto,
+   Colores por tono: relaxed = fluida, ideal = reto,
    supported = apoyo; estimate = número sin etiqueta (confianza baja). */
 
 .book-affinity-pill {
