@@ -168,7 +168,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     await expect(wordDialog).toBeVisible({ timeout: 6_000 });
 
     // Guardar palabra en el Herbario
-    const saveBtn = wordDialog.locator("button:has-text('Guardar en mi Herbario')");
+    const saveBtn = wordDialog.locator("button:has-text('Guardar palabra')");
     await expect(saveBtn).toBeVisible();
     await saveBtn.click();
 
@@ -337,7 +337,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
 
     const wordDialog = page.locator('[role="dialog"]').filter({ hasText: "perenne" });
     await expect(wordDialog).toBeVisible({ timeout: 6_000 });
-    const saveBtn = wordDialog.locator("button:has-text('Guardar en mi Herbario')");
+    const saveBtn = wordDialog.locator("button:has-text('Guardar palabra')");
     await expect(saveBtn).toBeVisible();
     await saveBtn.click();
     await expect(wordDialog.locator(".word-panel-saved-badge")).toBeVisible({ timeout: 5_000 });
@@ -494,10 +494,9 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     const reader = page.locator(".reader");
     await expect(reader).toBeVisible({ timeout: 10_000 });
 
-    // 2. Abrir herramientas del libro en TopBar
-    const moreBtn = page.locator("button[aria-label='Herramientas del libro'], .reader-bar-btn--more");
-    await expect(moreBtn).toBeVisible({ timeout: 5_000 });
-    await moreBtn.click();
+    // 2. Abrir herramientas del libro desde «Más», en el dock
+    await page.locator(".dock-mode-trigger").click();
+    await page.getByRole("button", { name: "Herramientas del libro" }).click();
 
     // 3. Verificar que por defecto está en Modo Simple y las opciones avanzadas están ocultas
     const simpleBtn = page.locator("button:has-text('Modo Simple')");

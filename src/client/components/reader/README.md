@@ -43,7 +43,7 @@ are listed under Side Effects.
   search and marks. [ReaderSearchAndTocSheet.tsx:SheetKind] is
   `"toc" | "settings" | "search" | "marks"`. Also exports
   [ReaderSearchAndTocSheet.tsx:TocRow].
-- [ReaderSettingsSheet.tsx:ReaderSettingsSheet] (default export) «Opciones de lectura» sheet,
+- [ReaderSettingsSheet.tsx:ReaderSettingsSheet] (default export) «Apariencia» / «Herramientas del libro» sheet,
   built from `ThemeMenu`, `Toggle` and `ReaderMoreMenu`.
 
 ## Invariants

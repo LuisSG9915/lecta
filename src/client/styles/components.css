@@ -2414,8 +2414,8 @@ mark.saved-word[data-level="settled"] {
 .word-unified-card {
   background: var(--surface-elevated);
   color: var(--text-primary);
-  border-radius: var(--r-2);
-  padding: 1rem 1.1rem;
+  border-radius: 20px 20px 0 0;
+  padding: var(--s-4) 1.25rem;
   /* Scrim de ~12 % tras la ficha (sombra de 100vmax, no intercepta
      toques: el cierre por toque fuera sigue pasando al contenido). */
   box-shadow:
@@ -2425,85 +2425,28 @@ mark.saved-word[data-level="settled"] {
   width: 92vw;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--s-4);
 }
 
-.word-card-header {
+@media (max-width: 40rem) {
+  .word-unified-card {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.word-card-more-senses > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.word-card-title-group {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.word-card-term {
-  font-size: 1.2rem;
-  font-weight: 700;
-  margin: 0;
-}
-
-.word-card-pos {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  opacity: 0.72;
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--r-pill);
-  /* Píldora legible en ambos temas: `rgba(255,255,255,.08)` desaparecía
-     sobre la superficie blanca del tema papel. */
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-}
-
-.word-card-save-btn {
-  border: none;
-  border-radius: var(--r-pill);
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  background: var(--accent-primary);
-  /* `#1a1815` fijo daba 2.83:1 sobre el acento de papel; el token por tema
-     ya existe y da 6.6:1 en claro y 6.7:1 en noche. */
-  color: var(--on-accent);
+  min-block-size: 44px;
+  color: var(--accent-primary);
+  font-weight: 500;
   cursor: pointer;
+  list-style: none;
 }
 
-.word-card-save-btn.is-saved {
-  background: color-mix(in srgb, var(--success) 20%, transparent);
-  color: var(--success);
-  cursor: default;
-}
-
-.word-card-audio-btn {
-  border: none;
-  background: transparent;
-  font-size: 1.1rem;
-  cursor: pointer;
-  padding: 0.2rem;
-  line-height: 1;
-}
-
-.word-card-close-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 1.1rem;
-  cursor: pointer;
-  padding: 0.2rem;
-  line-height: 1;
-  opacity: 0.7;
-}
-.word-card-close-btn:hover {
-  opacity: 1;
-}
-
-.word-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.word-card-more-senses > summary::-webkit-details-marker {
+  display: none;
 }
 
 .word-card-synonyms {
@@ -2521,16 +2464,16 @@ mark.saved-word[data-level="settled"] {
 }
 
 .word-card-short-def {
-  font-size: 0.95rem;
-  line-height: 1.45;
+  font-family: var(--font-book);
+  font-size: var(--fs-lg);
+  line-height: 1.35;
   margin: 0;
 }
 
+/* Sin caja: una línea separa el diccionario de la frase del libro. */
 .word-card-context-box {
-  background: rgba(230, 184, 106, 0.09);
-  border-left: 3px solid var(--accent-primary);
-  border-radius: var(--r-2);
-  padding: 0.65rem 0.8rem;
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--rule);
 }
 
 .word-card-context-label {
@@ -2548,11 +2491,11 @@ mark.saved-word[data-level="settled"] {
 
 .word-card-context-quote {
   font-family: var(--font-book);
-  font-size: 0.88rem;
+  font-size: var(--fs-md);
   font-style: italic;
   line-height: 1.45;
-  color: var(--ink-soft);
-  margin: 0 0 0.45rem;
+  color: var(--ink);
+  margin: 0;
 }
 
 .word-card-context-actions {
@@ -2594,47 +2537,17 @@ mark.saved-word[data-level="settled"] {
   }
 }
 
-.word-panel__known-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 44px;
-  padding: 0 0.9rem;
-  border: 1px solid var(--action-tint-border);
-  border-radius: var(--r-pill);
-  background: var(--action-tint-bg);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.word-panel__known-btn[aria-pressed="true"] {
-  background: var(--chip-active-bg);
-  border-color: var(--chip-active-border);
-  color: var(--chip-active-ink);
-}
-/* `.btn--quick-action` fija min-block-size con !important: a igual
-   importancia gana la mayor especificidad. */
-.btn--quick-action.word-panel__known-btn {
-  min-block-size: 44px !important;
-}
-
-/* Fila secundaria: acciones de pasaje disponibles también con una
-   sola palabra consultada. */
+/* Lo que abre «Más acciones»: subrayar, reflexión, postal, preguntar. */
 .word-card-passage-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.4rem;
-  padding-top: 0.55rem;
-  margin-top: 0.15rem;
-  border-top: 1px solid var(--rule, rgba(120, 95, 70, 0.12));
 }
 
 .word-card-passage-actions .selection-menu-btn {
-  font-size: 0.78rem;
-  padding: 0.3rem 0.6rem;
+  min-height: 44px;
+  font-size: var(--fs-sm);
 }
 
 /* --- Cuaderno Unificado + Botón de Repaso de 1 Minuto --- */

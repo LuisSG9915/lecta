@@ -50,36 +50,10 @@
   pointer-events: auto;
 }
 
-.reader-bar-progress {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  pointer-events: none;
-  z-index: 2;
-  margin: 0;
-  padding: 0;
-}
-
-/* «Ocultar indicadores secundarios» (modo Inmersiva): sin línea de progreso,
-   píldora flotante ni píldora de vocabulario; el capítulo del dock se queda. */
-.reader[data-hide-indicators] .reader-bar-progress,
-.reader[data-hide-indicators] .reader-progress-invisible-pill,
-.reader[data-hide-indicators] .smart-dock-pill {
+/* «Ocultar indicadores secundarios» (modo Inmersiva): sin línea ni porcentaje
+   de avance; el capítulo del dock se queda. */
+.reader[data-hide-indicators] :is(.dock-progress-track, .dock-progress-pct) {
   display: none;
-}
-
-.reader-bar-progress .progress-ink {
-  block-size: 2px;
-  height: 2px;
-  border-radius: 0;
-  background: transparent;
-  width: 100%;
-}
-
-.reader-bar-progress .progress-ink-fill {
-  height: 2px;
 }
 
 .reader-back {
@@ -101,11 +75,10 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
+  font-family: var(--font-book);
+  font-size: var(--fs-md);
   font-weight: 500;
-  color: var(--ink-soft);
-  text-align: center;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1263,24 +1236,17 @@ mark.saved-passage--dario {
 }
 
 /* Con el dock visible el aviso quedaba debajo (dock z 40 hasta ~103 px del
-   borde en 360×777): sube por encima del dock. Solo mueve la franja fija;
+   borde en 360×777): sube por encima del dock, mida lo que mida. Solo mueve la franja fija;
    el hueco de .reader-body no cambia, así que en páginas nada repagina al
    mostrar u ocultar las barras. */
 .reader[data-dock-ghost="false"] .reader-prep {
-  inset-block-end: calc(6.75rem + env(safe-area-inset-bottom));
+  inset-block-end: calc(var(--dock-block) + env(safe-area-inset-bottom));
 }
 
 /* En páginas, con las barras ocultas, el aviso ocupa el hueco del dock y el
    pie: no tapa texto y no hace falta achicar el visor, que repaginaba. */
 .reader[data-layout="pages"][data-dock-ghost="true"] .reader-prep:not(.reader-fatigue-action-pill) {
   inset-block-end: calc(0.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.reader[data-layout="pages"][data-dock-ghost="true"]:has(
-    .reader-prep:not(.reader-fatigue-action-pill)
-  )
-  .reader-mini-cat-btn {
-  visibility: hidden;
 }
 
 /* A 360 px el botón dejaba ~70 px al texto («Ajusta qué …»): en pantallas
@@ -1305,7 +1271,7 @@ mark.saved-passage--dario {
 }
 
 .reader[data-dock-ghost="false"]:has(.reader-prep) .reader-floating-lane {
-  bottom: calc(6.75rem + 7rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--dock-block) + 7rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* ---------- «Volver a donde estaba» ---------- */
@@ -1437,7 +1403,6 @@ mark.saved-passage--dario {
   inset-block-end: calc(40px + env(safe-area-inset-bottom, 0px));
 }
 
-/* Centrada: a la derecha queda el botón del gato. */
 .reader[data-dock-ghost="true"] .page-end-card[data-collapsed="true"] .page-end-card-toggle {
   justify-content: center;
 }
@@ -1744,163 +1709,6 @@ mark.saved-passage--dario {
 /* ---------- Panel Aa ---------- */
 
 /* Pestañas de categorías del panel de ajustes (Apariencia, Maquetación, Herramientas) */
-.sheet-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  margin-block: calc(-1 * var(--s-1)) var(--s-3);
-  border: var(--border);
-  border-radius: var(--r-pill);
-  background: var(--paper-sunken);
-}
-
-.sheet-tab {
-  flex: 1;
-  min-height: 2.75rem;
-  padding: var(--s-1) var(--s-2);
-  border: none;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--ink-soft);
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
-}
-
-.sheet-tab:hover {
-  color: var(--ink);
-}
-
-.sheet-tab[data-active] {
-  background: var(--paper-raised);
-  color: var(--ink);
-}
-
-@media (forced-colors: active) {
-  .sheet-tab[data-active] {
-    outline: 2px solid Highlight;
-    box-shadow: none;
-  }
-}
-
-.setting-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-4);
-  padding-block: var(--s-3);
-  border-bottom: 1px solid var(--rule);
-}
-
-.setting-row:last-child {
-  border-bottom: none;
-}
-
-/* Filas con controles anchos (muestras de tema, letras): la etiqueta
-   arriba y el control a todo lo largo, en lugar de orilla a orilla. */
-.setting-row--stack {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--s-2);
-}
-
-.setting-label {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  letter-spacing: 0.04em;
-  color: var(--ink-soft);
-}
-
-/* Select de preferencia en filas de ajuste (meta semanal, Cuenta):
-   mismo lenguaje que .field sin caja completa de formulario. */
-.setting-row select {
-  min-height: 44px;
-  padding: var(--s-1) var(--s-3);
-  border: var(--border);
-  border-radius: var(--r-1);
-  background: var(--paper-sunken);
-  color: var(--ink);
-}
-
-.setting-row select:focus {
-  border-color: var(--vermilion);
-  box-shadow: 0 0 0 3px var(--vermilion-wash);
-}
-
-.setting-stepper {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-/* Botones amplios con la «A» de cada dirección: la pequeña achica la
-   letra, la grande la agranda — se lee sin leer el símbolo. */
-.setting-stepper .btn {
-  min-width: 3.5rem;
-  min-height: 2.75rem;
-  padding: var(--s-1) var(--s-3);
-}
-
-.stepper-down {
-  font-size: var(--fs-base);
-}
-
-.stepper-up {
-  font-size: var(--fs-xl);
-  line-height: 1;
-}
-
-.setting-value {
-  min-inline-size: 3ch;
-  font-family: var(--font-book);
-  font-size: var(--fs-md);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Letras con vista previa: cada opción se dibuja en su propia
-   tipografía; la activa lleva borde bermellón y tinta plena. */
-.font-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.font-option {
-  min-height: 2.75rem;
-  padding: var(--s-1) var(--s-3);
-  border: var(--border);
-  border-radius: var(--r-1);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
-  font-size: var(--fs-lg);
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-1) var(--ease-out);
-}
-
-.font-option:hover {
-  color: var(--ink);
-}
-
-.font-option[data-active] {
-  border-color: var(--vermilion);
-  color: var(--ink);
-  box-shadow: 0 0 0 3px var(--vermilion-wash);
-}
-
-/* =====================================================================
-   FASE 1: MODOS DE LECTURA Y PANEL UNIFICADO
-   ===================================================================== */
-
-/* Panel y secciones dentro del Sheet */
 .sheet-panel {
   display: flex;
   flex-direction: column;
@@ -2344,10 +2152,6 @@ mark.saved-passage--dario {
   .reader-bar .btn--quiet {
     padding-inline: var(--s-1);
     font-size: var(--fs-sm);
-  }
-
-  .reader-bar-title {
-    font-size: var(--fs-xs);
   }
 
   .reader-bar-author {
@@ -3419,90 +3223,16 @@ b.lecta-anchor {
   }
 }
 
-/* ---------- Dock de Lectura Viva (B.1) ---------- */
+/* ---------- Gato posado en el dock ---------- */
 
-.reader-dock {
-  position: fixed;
-  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
-  inset-inline: 0;
-  margin-inline: auto;
-  inline-size: fit-content;
-  max-inline-size: min(92vw, 540px);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding: 0.35rem 0.75rem 0.35rem 1rem;
-  background: color-mix(in srgb, var(--paper-raised) 85%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-s);
-  pointer-events: auto;
-  transition:
-    opacity var(--dur-2, 0.25s) var(--ease-out),
-    transform var(--dur-2, 0.25s) var(--ease-out);
-}
-
-.reader-dock-counter {
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.reader-dock-divider {
-  inline-size: 1px;
-  block-size: 1.15rem;
-  background-color: var(--rule);
-  flex: none;
-  opacity: 0.7;
-}
-
-.reader-dock-strategy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--r-pill);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--ink);
-  background: var(--paper-sunken);
-  border: 1px solid var(--rule);
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background-color 250ms var(--ease-out),
-    color 250ms var(--ease-out),
-    border-color 250ms var(--ease-out),
-    transform 250ms var(--ease-out);
-}
-
-.reader-dock-strategy:hover {
-  background: var(--paper);
-  border-color: var(--ink-soft);
-}
-
-.reader-dock-strategy[data-active="true"] {
-  background: var(--vermilion-wash);
-  color: var(--vermilion);
-  border-color: color-mix(in srgb, var(--vermilion) 35%, transparent);
-}
-
-.reader-dock-cat,
-.reader__dock-companion {
+.reader-dock-cat {
   flex: none;
   display: inline-flex;
   align-items: center;
   position: relative;
 }
 
-.reader-dock-cat .companion-btn,
-.reader__dock-companion .companion-btn {
+.reader-dock-cat .companion-btn {
   inline-size: 44px;
   block-size: 44px;
   min-width: 44px;
@@ -3517,8 +3247,7 @@ b.lecta-anchor {
   transition: transform var(--dur-1) var(--ease-out);
 }
 
-.reader-dock-cat .companion-btn .cat,
-.reader__dock-companion .companion-btn .cat {
+.reader-dock-cat .companion-btn .cat {
   inline-size: 44px;
   block-size: 44px;
   transform: translateY(2px);
@@ -3526,8 +3255,7 @@ b.lecta-anchor {
   transition: transform var(--dur-1) var(--ease-out);
 }
 
-.reader-dock-cat .companion-btn:hover:not(:disabled) .cat,
-.reader__dock-companion .companion-btn:hover:not(:disabled) .cat {
+.reader-dock-cat .companion-btn:hover:not(:disabled) .cat {
   transform: translateY(-1px) scale(1.06);
 }
 
@@ -4742,20 +4470,15 @@ b.lecta-anchor {
 }
 
 .btn--explain-passage {
-  align-self: flex-start;
-  background: var(--paper-raised, transparent);
-  border: 1px solid rgba(200, 109, 59, 0.4);
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--accent-primary);
-  font-weight: 600;
-  padding: 8px 14px;
-  border-radius: var(--r-pill);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: 500;
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
-}
-
-.btn--explain-passage:hover:not(:disabled) {
-  background: rgba(200, 109, 59, 0.14);
-  border-color: rgba(200, 109, 59, 0.6);
 }
 
 .btn--explain-passage:disabled {
@@ -5030,26 +4753,83 @@ b.lecta-anchor {
    Corrección de Cabecera de WordPanel en Móvil (Imagen 2: botón X + badge)
    ========================================================================== */
 .word-panel__header {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--rule);
-  /* Queda fijo arriba al desplazar la ficha; -1rem compensa el padding de .word-unified-card. */
+  display: block;
+  /* Queda fijo arriba al desplazar la ficha; compensa el padding de .word-unified-card. */
   position: sticky;
-  top: -1rem;
+  top: calc(-1 * var(--s-4));
   z-index: 1;
   background: var(--surface-elevated);
 }
 
+.word-panel__top-row {
+  display: flex;
+  align-items: center;
+}
+
+.word-panel__title-group {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--s-2);
+  min-width: 0;
+}
+
+.word-panel__word {
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: 1.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.word-panel__pos-badge {
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.word-panel__audio-btn,
+.word-panel__close-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.word-panel__audio-btn {
+  align-self: center;
+}
+
+.word-panel__close-btn:last-child {
+  margin-inline-end: calc(-1 * var(--s-3));
+}
+
+.word-panel__more-btn[aria-expanded="true"] {
+  color: var(--vermilion);
+}
+
 .word-panel__lemma-note {
-  font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-3);
+  margin: 0;
+  font-size: var(--fs-sm);
   color: var(--ink-soft);
 }
 
 .word-panel__lemma-link {
   background: none;
   border: none;
+  padding: 0;
   color: var(--vermilion);
   text-decoration: underline;
   min-height: 44px;
@@ -5057,156 +4837,67 @@ b.lecta-anchor {
   font: inherit;
 }
 
-.word-panel__top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-}
-
-.word-panel__title-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.word-panel__word {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.word-panel__pos-badge {
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  opacity: 0.65;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.word-panel__audio-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.1rem;
-  cursor: pointer;
-  padding: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-1);
-  min-width: 44px;
-  min-height: 44px;
-  min-block-size: 44px !important;
-}
-
-.word-panel__ipa {
-  font-size: 0.8rem;
-  color: var(--text-secondary, var(--ink-soft));
-  font-style: italic;
-  margin-inline-start: 2px;
-}
-
-.word-panel__audio-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* «Lento»: texto en vez de icono, misma zona táctil de 44 px. */
-.word-panel__slow-btn {
-  font-size: var(--fs-sm);
-  color: var(--ink-soft);
-  min-width: 0;
-  padding-inline: 6px;
-}
-
-/* Botón X siempre visible en móvil y escritorio con área táctil de 44x44px */
-.word-panel__close-btn {
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--rule-strong);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: inherit;
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-  transition: all var(--dur-1, 120ms) ease;
-}
-
+/* Guardar siempre a mano, aunque la ficha se desplace. */
 .word-panel__status-row {
+  position: sticky;
+  bottom: calc(-1 * var(--s-4));
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-block-end: calc(-1 * var(--s-4));
+  padding-block: var(--s-3) max(var(--s-4), env(safe-area-inset-bottom, 0px));
+  background: var(--surface-elevated);
 }
 
-.word-panel__saved-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* Evita que "★ Guardada en tu cuaderno" se deforme en un círculo de 4 líneas */
-.word-panel__saved-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  font-size: 0.82rem;
-  line-height: 1.2;
-  white-space: nowrap;
-  background: rgba(72, 148, 110, 0.22);
-  color: var(--success);
-  border: 1px solid rgba(140, 224, 179, 0.28);
+.word-panel__status-row > button {
+  min-block-size: 3.25rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--r-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .word-panel__save-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  border-radius: var(--r-pill);
-  min-height: 44px;
-  padding: 10px 16px;
-  font-size: 0.82rem;
-  font-weight: 600;
+  flex: 1;
+  border: 0;
   background: var(--accent-primary);
-  /* Antes un tono oscuro fijo: 2.83:1 sobre el acento del tema papel. El token
-     por tema da 6.6:1 en claro y 6.7:1 en noche. */
   color: var(--on-accent);
-  cursor: pointer;
-  transition: opacity 120ms ease;
 }
 
-.word-panel__save-cta:hover {
-  opacity: 0.92;
+.word-panel__known-btn {
+  border: 1px solid var(--rule-strong);
+  background: none;
+  color: var(--ink);
+}
+
+.word-panel__saved-bar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 3.25rem;
+}
+
+.word-panel__saved-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--success);
+  font-weight: 600;
 }
 
 .word-panel__unsave-link {
-  background: transparent;
-  border: none;
-  color: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  opacity: 0.75;
+  min-block-size: 44px;
+  padding: 0 var(--s-2);
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
   text-decoration: underline;
-  padding: 4px 6px;
-}
-
-.word-panel__unsave-link:hover {
-  opacity: 1;
+  cursor: pointer;
 }
 
 .reader-record-toast {
@@ -5227,41 +4918,6 @@ b.lecta-anchor {
   z-index: 60;
   white-space: nowrap;
   pointer-events: none;
-}
-
-.reader-progress-invisible-pill {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%) translateY(0);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--rule);
-  box-shadow: var(--shadow-1);
-  font-size: 0.78rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  z-index: 40;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0.92;
-  transition:
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
-}
-
-/* Comparte sitio con los avisos del carril y, en páginas, con el número de
-   página: ahí cede. */
-.reader[data-layout="pages"] .reader-progress-invisible-pill,
-.reader:has(.reader-floating-lane > :not(.sr-only)) .reader-progress-invisible-pill {
-  display: none;
-}
-
-.reader-progress-invisible-pill.is-hidden {
-  opacity: 0;
-  transform: translateX(-50%) translateY(4px);
 }
 
 .reader-focus-suggestion-pill {
@@ -5368,11 +5024,6 @@ b.lecta-anchor {
   padding: 2px 6px;
   font-size: 0.9rem;
   opacity: 0.7;
-}
-
-.dock-audio-group {
-  width: 100%;
-  justify-content: center;
 }
 
 /* ---------- Reanudar sesión de lectura (ResumeSessionOverlay) ---------- */
@@ -5506,32 +5157,6 @@ b.lecta-anchor {
 /* =====================================================================
    Botón de rescate de atención ("Recuperar el hilo") y Diálogo
    ===================================================================== */
-.reader-dock-recap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--r-pill);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--ink);
-  background: var(--paper-elevated, var(--paper));
-  border: 1px solid var(--rule);
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background-color 250ms var(--ease-out),
-    color 250ms var(--ease-out),
-    border-color 250ms var(--ease-out);
-}
-
-.reader-dock-recap:hover {
-  background: var(--paper);
-  border-color: var(--ink-soft);
-}
-
 .dialog--page-recap .page-recap-bullets {
   list-style: none;
   padding: 0;
@@ -5576,18 +5201,13 @@ b.lecta-anchor {
    Track 2: Dock Inferior Único, Modo Lienzo Puro y 3 Modos de Lectura
    ===================================================================== */
 
-/* Contenedor fijo inferior centrado y blindado contra desbordamientos */
-.reader-dock-shell,
-.reader-dock-wrapper,
+/* Barra única pegada al borde, opaca y de lado a lado. Los avisos y popovers
+   se apilan encima, centrados. */
 .reader-smart-dock-wrapper {
   position: fixed;
-  left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom, 12px));
-  transform: translateX(-50%);
+  inset-inline: 0;
+  bottom: 0;
   z-index: 40;
-  width: max-content;
-  max-width: calc(100vw - 20px);
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5597,268 +5217,199 @@ b.lecta-anchor {
     opacity 220ms ease;
 }
 
-.reader-dock-shell[data-hidden="true"],
-.reader-dock-wrapper[data-hidden="true"],
-.reader-smart-dock-wrapper[data-hidden="true"],
 .reader-smart-dock-wrapper.is-pure-canvas {
-  transform: translate(-50%, calc(100% + 24px));
+  transform: translateY(calc(100% + 24px));
   opacity: 0;
+}
+
+.reader-smart-dock-wrapper.is-pure-canvas .smart-reader-dock {
   pointer-events: none;
 }
 
-/* La Cápsula Principal */
-.smart-reader-dock,
-.reader-smart-dock {
+.smart-reader-dock {
   position: relative;
-  inset-block-end: auto;
-  z-index: 30;
   pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  max-width: min(520px, calc(100vw - 20px));
-  min-height: 48px;
-  padding: 6px 10px;
-  /* Bloque 3: geometría de imprenta y superficie del tema; en modo audio el
-     dock pasa a la pizarra noche del landing. */
-  --dock-bg: var(--surface-dock);
-  --dock-ink: var(--ink);
-  --dock-ink-soft: var(--ink-soft);
-  --dock-hover: color-mix(in srgb, var(--ink) 8%, transparent);
-  --dock-border: var(--rule-strong);
-  border-radius: var(--r-2);
-  background: var(--dock-bg);
-  border: 1px solid var(--dock-border);
-  box-shadow: var(--shadow-2);
+  inline-size: 100%;
   box-sizing: border-box;
-  overflow: visible;
-  color: var(--dock-ink);
-  transition:
-    background-color var(--dur-2) var(--ease-out),
-    color var(--dur-2) var(--ease-out),
-    border-color var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out),
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
+  padding: var(--s-3) max(var(--s-4), calc(50vw - 17rem))
+    max(var(--s-2), env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  background: var(--surface-dock);
+  border-block-start: 1px solid var(--rule);
+  color: var(--ink);
+  font-family: var(--font-ui);
 }
 
-.smart-reader-dock.is-audio-mode,
-.reader-smart-dock.is-audio-mode {
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  --dock-bg: var(--night);
-  --dock-ink: var(--ink-on-night);
-  --dock-ink-soft: var(--night-soft);
-  --dock-hover: color-mix(in srgb, var(--night-ink) 12%, transparent);
-  --dock-border: var(--night-2);
-  /* Acentos de alto contraste (>= 4.5:1) sobre la superficie noche
-     en todos los temas, incluidos papel y blanco. */
-  --dock-accent: color-mix(in srgb, var(--vermilion) 40%, var(--night-ink));
-  --dock-accent-soft: color-mix(in srgb, var(--dock-accent) 20%, transparent);
-  --dock-accent-border: color-mix(in srgb, var(--dock-accent) 42%, transparent);
-  --dock-gold: var(--moon);
-  --dock-gold-soft: color-mix(in srgb, var(--moon) 22%, transparent);
-}
+/* ---- Avance: igual en lectura y en voz ---- */
 
-/* Metadatos de progreso elásticos (nunca empujan botones fuera) */
-.dock-progress-meta,
-.dock-section.dock-progress-info {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.75rem;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  color: var(--dock-ink-soft);
-  padding-left: 4px;
-}
-
-.dock-chapter-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: inline-block;
-  max-width: 100%;
-}
-
-/* Progreso y motivo de pausa del dock de audio: renglón propio sobre los controles */
-.dock-audio-status {
-  flex: 1 0 100%;
-  min-width: 0;
+.dock-progress-row {
   display: flex;
-  justify-content: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  line-height: 1.2;
+  align-items: baseline;
+  gap: var(--s-3);
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
-  color: var(--dock-ink-soft);
-  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.dock-chapter-text,
+.dock-audio-pause-reason {
+  flex: 1;
+  min-inline-size: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dock-audio-pause-reason {
+  color: var(--ink);
+}
+
+.dock-progress-track {
+  block-size: 3px;
+  margin-block: var(--s-2) var(--s-1);
+  border-radius: var(--r-pill);
+  background: var(--rule-strong);
   overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--dock-ink);
 }
 
-/* Acciones del dock */
-.dock-actions-group {
+.dock-progress-track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--vermilion);
+}
+
+/* ---- Herramientas: icono y nombre, repartidas por igual ---- */
+
+.dock-tools {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.dock-tool {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.dock-pill-btn,
-.dock-action-btn,
-.dock-audio-pill-btn {
-  display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: var(--r-pill);
-  font-size: 0.8125rem;
-  font-weight: 500;
+  gap: 2px;
+  min-block-size: 3.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  flex-shrink: 0;
-  color: var(--dock-ink);
-  background: transparent;
-  border: 1px solid transparent;
   cursor: pointer;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
+  transition: color var(--dur-1) var(--ease-out);
 }
 
-.is-audio-mode .dock-pill-btn,
-.is-audio-mode .dock-audio-pill-btn {
-  min-height: 44px;
-  min-width: 44px;
+.dock-tool:active,
+.dock-tool[aria-expanded="true"],
+.dock-tool[data-active] {
+  color: var(--vermilion);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .dock-pill-btn:hover,
-  .dock-action-btn:hover,
-  .dock-audio-pill-btn:hover {
-    background: var(--dock-hover);
-  }
+.dock-tool:focus-visible,
+.dock-transport-btn:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: -2px;
+  border-radius: var(--r-2);
 }
 
-.dock-pill-btn:active,
-.dock-action-btn:active,
-.dock-audio-pill-btn:active {
-  transform: scale(0.96);
+/* Ocupa el alto del icono para que las etiquetas queden en línea. */
+.dock-tool-value {
+  display: grid;
+  place-items: center;
+  block-size: 22px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* Botones de audio */
-.dock-audio-step-btn {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
+/* ---- Voz ---- */
+
+.dock-transport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-inline-size: 20rem;
+  margin: var(--s-2) auto var(--s-1);
+}
+
+.dock-transport-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.95rem;
+  border: 0;
   border-radius: var(--r-pill);
-  touch-action: manipulation;
-}
-
-.dock-audio-play-btn {
-  height: 44px;
-  min-height: 44px;
-  min-width: 44px;
-  gap: 6px;
-  padding: 0 12px;
-  background: var(--vermilion);
-  color: var(--on-accent) !important;
-  font-weight: 600;
-  border-radius: var(--r-pill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
+  background: none;
+  color: var(--ink);
   cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
   touch-action: manipulation;
-  transition:
-    transform var(--dur-1) var(--ease-out),
-    filter var(--dur-1) var(--ease-out);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .dock-audio-play-btn:hover {
-    filter: brightness(1.08);
-  }
+.dock-transport-btn:disabled {
+  opacity: 0.45;
 }
 
-.dock-audio-play-btn:active {
-  transform: scale(0.96);
-}
-
-.dock-audio-pill-btn.is-hd-active {
-  background: var(--dock-accent-soft, color-mix(in srgb, var(--vermilion) 20%, transparent));
-  color: var(--dock-accent, var(--vermilion));
-  border-color: var(--dock-accent-border, transparent);
-  font-weight: 600;
-}
-
-.dock-audio-capture-btn {
-  min-width: 44px;
-  min-height: 44px;
+.dock-audio-capture-btn,
+.dock-audio-close-btn {
+  color: var(--ink-soft);
 }
 
 .dock-audio-capture-btn.is-captured {
-  background: var(--dock-gold-soft, color-mix(in srgb, var(--warning) 25%, transparent));
-  color: var(--dock-gold, var(--warning));
+  color: var(--success);
 }
 
-.dock-audio-close-btn {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
+.dock-audio-play-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 3.75rem;
+  block-size: 3.75rem;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  color: var(--dock-ink-soft);
-  background: transparent;
-  border: none;
-  border-radius: var(--r-pill);
+  border: 0;
+  border-radius: 50%;
+  background: var(--vermilion);
+  color: var(--on-accent);
   cursor: pointer;
-  flex-shrink: 0;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
+  transition: transform var(--dur-1) var(--ease-out);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .dock-audio-close-btn:hover {
-    color: var(--dock-ink);
-    background: var(--dock-hover);
-  }
+.dock-audio-play-btn:active,
+.dock-transport-btn:active {
+  transform: scale(0.94);
 }
 
-.dock-audio-close-btn:active {
-  transform: scale(0.96);
+.reader-mode-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.dock-more-actions {
+  display: grid;
+  margin-block-end: var(--s-3);
+  padding-block-end: var(--s-2);
+  border-block-end: 1px solid var(--rule);
+}
+
+.dock-more-action {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: 2.75rem;
+  padding: 0 var(--s-1);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  text-align: start;
+  cursor: pointer;
 }
 
 /* Backdrop transparente que intercepta clics fuera del popover sin pasar de página */
@@ -5875,7 +5426,7 @@ b.lecta-anchor {
 .dock-companion-perch {
   position: absolute;
   right: 12px;
-  bottom: calc(100% - 6px);
+  bottom: calc(100% - 4px);
   z-index: 41;
   pointer-events: auto;
   display: flex;
@@ -5904,109 +5455,6 @@ b.lecta-anchor {
   min-height: 44px;
 }
 
-/* Responsividad extrema para móviles angostos (< 390px) */
-@media (max-width: 390px) {
-  .smart-reader-dock,
-  .reader-smart-dock {
-    padding: 5px 8px;
-    gap: 4px;
-  }
-  .dock-progress-meta,
-  .dock-section.dock-progress-info {
-    font-size: 0.7rem;
-    max-width: 96px;
-  }
-  /* Oculta texto secundario en botones de acción dejando icono + accesible */
-  .dock-action-label-collapsible {
-    display: none;
-  }
-  .dock-pill-btn,
-  .dock-action-btn,
-  .dock-audio-pill-btn {
-    padding: 0 8px;
-  }
-}
-
-/* Objetivos táctiles del dock en móvil: 44px como mínimo (Apple HIG).
-   La cobertura se compacta a «100%» para devolver ancho a las acciones. */
-@media (max-width: 360px) {
-  .smart-reader-dock:not(.is-audio-mode) .dock-section.dock-progress-info,
-  .smart-reader-dock:not(.is-audio-mode) .smart-dock-pill {
-    display: none;
-  }
-}
-
-@media (max-width: 480px) {
-  .smart-reader-dock.is-audio-mode,
-  .reader-smart-dock.is-audio-mode {
-    padding: 5px 8px;
-  }
-  /* El cierre y el ritmo suben a las esquinas de la franja de estado (padding 0 48px):
-     así los 7 controles de transporte caben en una fila a 360 px sin desbordar */
-  .is-audio-mode .dock-audio-status {
-    min-height: 44px;
-    align-items: center;
-    padding: 0 48px;
-    box-sizing: border-box;
-  }
-  .is-audio-mode .dock-rhythm-btn {
-    position: absolute;
-    top: 5px;
-    left: 8px;
-    width: 44px;
-    padding: 0;
-  }
-  .is-audio-mode .dock-rhythm-btn .dock-action-label-collapsible {
-    display: none;
-  }
-  .is-audio-mode .dock-audio-close-btn {
-    position: absolute;
-    top: 5px;
-    right: 8px;
-  }
-  .is-audio-mode .dock-audio-group {
-    gap: 2px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .is-audio-mode .dock-audio-pill-btn,
-  .is-audio-mode .dock-audio-step-btn,
-  .is-audio-mode .dock-audio-close-btn {
-    min-width: 44px;
-    padding: 0 4px;
-  }
-  .is-audio-mode .dock-audio-step-btn,
-  .is-audio-mode .dock-audio-close-btn {
-    width: 44px;
-  }
-  .is-audio-mode .dock-audio-play-btn .dock-action-label-collapsible {
-    display: none;
-  }
-  .smart-reader-dock:not(.is-audio-mode),
-  .reader-smart-dock:not(.is-audio-mode) {
-    padding: 5px 8px;
-    gap: 4px;
-  }
-  .smart-reader-dock:not(.is-audio-mode) .dock-mode-trigger,
-  .smart-reader-dock:not(.is-audio-mode) .dock-listen-trigger,
-  .smart-reader-dock:not(.is-audio-mode) .dock-recap-trigger {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 8px;
-  }
-  .smart-reader-dock:not(.is-audio-mode) .smart-dock-pill {
-    height: 40px;
-    padding: 0 9px;
-  }
-  .smart-reader-dock:not(.is-audio-mode) .smart-dock-pill-label {
-    display: none;
-  }
-  .smart-reader-dock:not(.is-audio-mode) .dock-progress-meta,
-  .smart-reader-dock:not(.is-audio-mode) .dock-section.dock-progress-info {
-    max-width: 92px;
-  }
-}
-
 /* Párrafo bilingüe: misma franja que el resto de avisos flotantes, por encima
    del dock. Con el marcapasos activo sube un carril para no taparlo. */
 .reader-bilingual-floating-container {
@@ -6025,7 +5473,7 @@ b.lecta-anchor {
   position: fixed;
   z-index: 45;
   inset-inline: 0;
-  bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--dock-block, 6rem) + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6034,11 +5482,13 @@ b.lecta-anchor {
   pointer-events: none;
 }
 
-/* El reproductor es más alto que el dock de lectura: sin esto el aviso lo pisa.
-   Con .reader-prep a la vista mandan sus reglas, que ya suben más el carril. */
-.reader:not([data-layout="pages"]):not(:has(.reader-prep)):has(.dock-audio-play-btn)
-  .reader-floating-lane {
-  bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+/* Alto del dock a la vista más un respiro; el de voz es más alto. */
+.reader[data-dock-ghost="false"] {
+  --dock-block: 8.25rem;
+}
+
+.reader[data-dock-ghost="false"]:has(.dock-audio-play-btn) {
+  --dock-block: 12.75rem;
 }
 
 .reader-floating-lane > * {
@@ -6270,97 +5720,6 @@ b.lecta-anchor {
   line-height: 1.3;
 }
 
-.dock-mode-popover-footer,
-.reader-mode-popover-footer {
-  position: sticky;
-  bottom: -12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 4px -12px -12px -12px;
-  padding: 10px 12px;
-  background: var(--paper-raised);
-  border-top: 1px solid var(--rule);
-  text-align: center;
-}
-
-.reader-mode-context-hint {
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--rule);
-  background: color-mix(in srgb, var(--accent-primary) 8%, var(--paper-sunken));
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
-.reader-mode-card-badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 2px 6px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--accent-primary) 16%, var(--paper));
-  color: var(--accent-primary);
-  font-family: var(--font-ui);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.reader-mode-recipe-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  width: 100%;
-  padding: 6px 12px;
-  border-radius: var(--r-pill);
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 10%, var(--paper));
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, var(--rule));
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
-}
-
-.reader-mode-recipe-link:hover {
-  background: color-mix(in srgb, var(--accent-primary) 16%, var(--paper));
-  border-color: var(--accent-primary);
-}
-
-.dock-mode-customize-btn,
-.reader-mode-customize-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--r-pill);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink-soft);
-  background: var(--paper-sunken);
-  border: 1px solid var(--rule);
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 150ms ease;
-}
-
-.dock-mode-customize-btn:hover,
-.reader-mode-customize-link:hover {
-  color: var(--ink);
-  background: var(--paper);
-  border-color: var(--rule-strong);
-}
-
 @keyframes dockPopoverIn {
   from {
     opacity: 0;
@@ -6377,62 +5736,6 @@ b.lecta-anchor {
   .reader-mode-popover {
     animation: fade-in var(--dur-1) var(--ease-out);
   }
-}
-
-/* Gato miniatura en esquina durante Modo Lienzo Puro */
-.reader-pure-canvas-cat {
-  position: fixed;
-  right: 1rem;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
-  z-index: 30;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(12px) scale(0.85);
-  transition:
-    opacity 220ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.reader-pure-canvas-cat.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-
-.reader-mini-cat-btn {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--rule);
-  background: color-mix(in srgb, var(--paper-raised) 85%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--ink);
-  position: relative;
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease,
-    border-color 150ms ease;
-}
-
-.reader-mini-cat-btn:hover {
-  transform: scale(1.08);
-  border-color: var(--vermilion);
-}
-
-.reader-mini-audio-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--vermilion);
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  box-shadow: 0 0 0 2px var(--paper);
 }
 
 /* Pastilla discreta "Antes de leer" arriba del capítulo */
@@ -7446,59 +6749,6 @@ b.lecta-anchor {
    Parte 2: Controles de Lectura, ThemeMenu y Píldora de Cobertura
    ========================================================================== */
 
-/* Píldora de cobertura léxica en el Dock */
-.smart-dock-btn.smart-dock-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--r-pill);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid transparent;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
-}
-
-.smart-dock-btn.smart-dock-pill:active {
-  transform: scale(0.96);
-}
-
-.smart-dock-pill-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  opacity: 0.85;
-}
-
-.smart-dock-btn.smart-dock-pill.is-easy {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 32%, transparent);
-}
-
-.smart-dock-btn.smart-dock-pill.is-moderate {
-  background: color-mix(in srgb, var(--warning) 16%, transparent);
-  color: var(--warning);
-  border-color: color-mix(in srgb, var(--warning) 32%, transparent);
-}
-
-.smart-dock-btn.smart-dock-pill.is-challenging {
-  background: color-mix(in srgb, var(--vermilion) 16%, transparent);
-  color: var(--vermilion);
-  border-color: color-mix(in srgb, var(--vermilion) 32%, transparent);
-}
-
 /* Panel ThemeMenu con lenguaje claro */
 .theme-menu[role="dialog"] {
   display: flex;
@@ -7553,27 +6803,32 @@ b.lecta-anchor {
 }
 
 /* Opciones de Tipografía */
+/* Una fila que se desliza: cada muestra se ve en su propia letra. */
 .font-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: var(--s-2, 0.5rem);
+  display: flex;
+  gap: var(--s-2);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.font-choices::-webkit-scrollbar {
+  display: none;
 }
 
 .font-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--r-1);
-  border: 1px solid var(--rule);
-  background: var(--paper-raised);
+  flex: none;
+  display: grid;
+  gap: 2px;
+  min-block-size: 2.75rem;
+  padding: var(--s-2) var(--s-4);
+  border: 0;
+  border-radius: var(--r-2);
+  background: var(--paper-sunken);
   color: var(--ink);
+  text-align: start;
   cursor: pointer;
-  text-align: left;
-  transition:
-    border-color var(--dur-1, 150ms) var(--ease-out, ease),
-    background-color var(--dur-1, 150ms) var(--ease-out, ease),
-    box-shadow var(--dur-1, 150ms) var(--ease-out, ease);
+  touch-action: manipulation;
 }
 
 .font-choice:hover {
@@ -7583,9 +6838,8 @@ b.lecta-anchor {
 
 .font-choice.is-active,
 .font-choice[data-active] {
-  border-color: var(--vermilion);
-  background: var(--paper-sunken);
-  box-shadow: 0 0 0 1px var(--vermilion);
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
 }
 
 .font-choice-name {
@@ -7617,6 +6871,58 @@ b.lecta-anchor {
 }
 
 /* Controles de tamaño de letra */
+/* La página queda a la vista, sin velo, para comprobar cada ajuste. */
+.sheet--peek:has(.theme-more) {
+  max-block-size: min(60svh, 34rem);
+}
+
+.sheet-scrim:has(.theme-more) {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.theme-menu:has(.theme-more) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.theme-menu > .setting-row {
+  justify-content: space-between;
+}
+
+.theme-row .theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+}
+
+.theme-row .swatch {
+  inline-size: auto;
+  padding-inline: 0;
+}
+
+.theme-more > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--vermilion);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.theme-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.theme-more-body {
+  display: grid;
+  gap: var(--s-4);
+  padding-block-start: var(--s-2);
+}
+
 .size-controls {
   display: flex;
   align-items: center;
@@ -7756,7 +7062,7 @@ b.lecta-anchor {
    ========================================================================== */
 .reader-shell {
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --dock-clearance: 82px;
+  --dock-clearance: 124px;
   --tts-clearance: 0px;
 }
 
@@ -7967,39 +7273,21 @@ b.lecta-anchor {
    animaciones decorativas se quedan quietas. Las transiciones de
    interacción se mantienen: ahí no hay animación infinita.
    ===================================================================== */
-.reader[data-thermal-saver="true"] .reader-dock,
 .reader[data-thermal-saver="true"] .tts-chip,
 .reader[data-thermal-saver="true"] .tts-now-playing,
-.reader[data-thermal-saver="true"] .reader__pacer-bar,
-.reader[data-thermal-saver="true"] .reader-mini-cat-btn {
+.reader[data-thermal-saver="true"] .reader__pacer-bar {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: color-mix(in srgb, var(--paper-raised) 96%, transparent);
 }
 
-.reader[data-thermal-saver="true"] .smart-reader-dock,
-.reader[data-thermal-saver="true"] .reader-smart-dock {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: var(--dock-bg);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .reader .reader-dock,
   .reader .tts-chip,
   .reader .tts-now-playing,
-  .reader .reader__pacer-bar,
-  .reader .reader-mini-cat-btn {
+  .reader .reader__pacer-bar {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: color-mix(in srgb, var(--paper-raised) 96%, transparent);
-  }
-
-  .reader .smart-reader-dock,
-  .reader .reader-smart-dock {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background: var(--dock-bg);
   }
 }
 
@@ -8051,11 +7339,6 @@ b.lecta-anchor {
 }
 
 /* Temporizador de sueño: popover sobre el dock de audio (sin segundo dock). */
-.dock-sleep-btn {
-  min-height: 44px;
-  min-width: 44px;
-}
-
 .dock-sleep-options {
   display: flex;
   flex-wrap: wrap;
@@ -8659,18 +7942,6 @@ b.lecta-anchor {
   color: var(--ink-soft);
 }
 
-.dock-rhythm-btn {
-  min-height: 44px;
-  min-width: 44px;
-}
-
-.dock-audio-pill-btn.dock-rhythm-btn.is-rhythm-active {
-  background: var(--dock-accent-soft, color-mix(in srgb, var(--vermilion) 20%, transparent));
-  color: var(--dock-accent, var(--vermilion));
-  border-color: var(--dock-accent-border, transparent);
-  font-weight: 600;
-}
-
 .dock-rhythm-popover .dock-rhythm-label:first-child {
   margin-block-start: 0;
   margin-block-end: var(--s-2);
@@ -8694,6 +7965,20 @@ b.lecta-anchor {
    de calibración no reserva hueco y el dock se compacta, para que queden
    más que 1–2 renglones de texto. */
 @media (max-height: 30rem) {
+  .smart-reader-dock {
+    padding-block-start: var(--s-2);
+  }
+
+  .dock-tool {
+    flex-direction: row;
+    gap: var(--s-2);
+    min-block-size: 2.75rem;
+  }
+
+  .reader[data-dock-ghost="false"] {
+    --dock-block: 6.5rem;
+  }
+
   .reader[data-dock-ghost="true"] .page-end-card[data-collapsed="true"] {
     inset-block-end: calc(4px + env(safe-area-inset-bottom, 0px));
   }
@@ -8701,14 +7986,6 @@ b.lecta-anchor {
   .reader[data-layout="pages"] .reader-body {
     padding-block-end: calc(3rem + env(safe-area-inset-bottom, 0px));
     padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  .reader-dock {
-    padding: 0.15rem 0.5rem 0.15rem 0.75rem;
-  }
-
-  .reader-dock:not(.smart-reader-dock) {
-    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.4rem);
   }
 }
 

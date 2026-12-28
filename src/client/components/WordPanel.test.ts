@@ -128,7 +128,7 @@ const click = (el: Element) =>
   });
 
 describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
-  it("renderiza botones unificados '★ Guardar en mi cuaderno' y '✓ Ya la sé'", async () => {
+  it("el pie ofrece «Guardar palabra» y «Ya la sé»", async () => {
     render(
       h(WordPanel, {
         word: "efimero",
@@ -148,12 +148,10 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
     const knownBtn = host.querySelector<HTMLButtonElement>(".btn--quick-known");
     expect(knownBtn).not.toBeNull();
     expect(knownBtn?.textContent).toContain("Ya la sé");
-    expect(knownBtn?.querySelector(".icon--check")).toBeTruthy();
 
     const pinBtn = host.querySelector<HTMLButtonElement>(".btn--pin-notebook");
     expect(pinBtn).not.toBeNull();
-    expect(pinBtn?.textContent).toContain("Guardar en mi Herbario");
-    expect(pinBtn?.querySelector(".icon--star")).toBeTruthy();
+    expect(pinBtn?.textContent).toContain("Guardar palabra");
   });
 
   it("muestra la locución del pasaje cuando la palabra forma parte de una", async () => {
@@ -743,7 +741,7 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
     );
   });
 
-  it("renderiza la cabecera responsiva de 2 filas con botón × fijo en la fila superior", async () => {
+  it("la cabecera trae el cierre arriba y el pie las acciones de guardar", async () => {
     const onClose = vi.fn();
     render(
       h(WordPanel, {
@@ -768,14 +766,14 @@ describe("WordPanel - Acciones Rápidas (Fase 4.3)", () => {
     expect(topRow?.querySelector(".word-panel__word")?.textContent).toBe("efimero");
     expect(topRow?.querySelector(".word-panel__audio-btn")).not.toBeNull();
 
-    const closeBtn = topRow?.querySelector<HTMLButtonElement>(".word-panel__close-btn");
+    const closeBtn = topRow?.querySelector<HTMLButtonElement>(".word-card-close-btn");
     expect(closeBtn).not.toBeNull();
     await act(async () => {
       click(closeBtn!);
     });
     expect(onClose).toHaveBeenCalled();
 
-    const statusRow = header?.querySelector(".word-panel__status-row");
+    const statusRow = host.querySelector(".word-panel__status-row");
     expect(statusRow).not.toBeNull();
     expect(statusRow?.querySelector(".word-panel__save-cta")).not.toBeNull();
   });
@@ -1820,6 +1818,7 @@ describe("WordPanel - pronunciación lenta", () => {
     const onSpeakWord = vi.fn();
     render(panel(onSpeakWord));
     await flush();
+    click(host.querySelector<HTMLButtonElement>('button[aria-label="Más acciones"]')!);
     const slow = host.querySelector<HTMLButtonElement>('button[aria-label="Pronunciar despacio"]');
     expect(slow?.textContent).toBe("Lento");
     click(slow!);

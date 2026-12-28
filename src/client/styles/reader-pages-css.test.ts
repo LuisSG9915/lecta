@@ -30,7 +30,7 @@ describe("reader.css en páginas", () => {
     expect(i).toBeGreaterThan(0);
     const block = css.slice(i);
     expect(block).not.toContain("152px");
-    expect(block).toMatch(/\.reader-dock\s*\{/);
+    expect(block).toMatch(/\.dock-tool\s*\{/);
   });
 
   it("palabras guardadas se desvanecen progresivamente en claro, noche/OLED y prefers-color-scheme: dark", () => {

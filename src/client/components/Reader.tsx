@@ -144,7 +144,6 @@ import {
   DAY_GOAL_MS,
 } from "../lib/reading-goal";
 import {
-  countWordsSavedThisWeek,
   setJourneySelectorCache,
 } from "../lib/journey";
 import {
@@ -396,18 +395,6 @@ import {
   shouldAutoShowPreview,
 } from "../hooks/useReaderChapterPrep";
 export { markSectionPreviewed, shouldAutoShowPreview };
-
-// Título de la barra superior: capítulo o sección si los hay; si no, el
-// libro por `bookDisplayName`, que nunca deja ver un hash ni el nombre
-// técnico del archivo (regla «Identidad Visible Limpia»).
-export function readerTopBarTitle(
-  chapterLabel: string | undefined,
-  sectionTitle: string | undefined,
-  title: string | undefined,
-  fileName: string,
-): string {
-  return chapterLabel || sectionTitle || bookDisplayName({ title, name: fileName });
-}
 
 // Registra las palabras dominadas (repasadas, con ≥90 días de
 // estabilidad) como evidencia «conocida» inferida: alimenta el
@@ -938,9 +925,6 @@ export default function Reader({
   const longestToastFiredRef = useRef<boolean>(false);
   const intervalsRef = useRef<TimeInterval[]>([]);
   const [dailyGoalMs, setDailyGoalMs] = useState<number>(DAY_GOAL_MS);
-  // Se recalcula al cargar, guardar o quitar palabras (savedWordsRef no
-  // provoca render). Antes leía una caché que nadie llenaba: siempre 0.
-  const [weeklyWordsCount, setWeeklyWordsCount] = useState(0);
   const openedToListenRef = useRef(Boolean(resumeRequest?.resumeAudio));
   const [resumeOverlayData, setResumeOverlayData] = useState<{
     recapLine: string;
@@ -2048,7 +2032,6 @@ export default function Reader({
             : DEFAULT_THRESHOLD_LEARNER;
         const storedWords = await listSavedWords(bookLanguage, scope);
         savedWordsRef.current = storedWords;
-        setWeeklyWordsCount(countWordsSavedThisWeek(storedWords));
         savedForms.current = savedFormLevels(storedWords);
         setSavedKeys(
           new Set(storedWords.map((word) => wordKey(word.language, word.form))),
@@ -2339,7 +2322,6 @@ export default function Reader({
     state,
     onWordsLoaded: (storedWords) => {
       savedWordsRef.current = storedWords;
-      setWeeklyWordsCount(countWordsSavedThisWeek(storedWords));
       savedForms.current = savedFormLevels(storedWords);
       setSavedKeys(
         new Set(storedWords.map((word) => wordKey(word.language, word.form))),
@@ -2681,7 +2663,6 @@ export default function Reader({
     // asentada no vuelve a «nueva» porque el lector la reencuentre.
     const level = markLevel(word.card);
     savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
-    setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
     const savedKey = wordKey(word.language || language, word.form);
     setSavedKeys((prev) => {
       if (prev.has(savedKey)) return prev;
@@ -2712,7 +2693,6 @@ export default function Reader({
   const onWordRemoved = (word: SavedWord) => {
     noteTrialRemoved(word.key);
     savedWordsRef.current = removeSavedWord(savedWordsRef.current, word.key);
-    setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
     const removedKey = wordKey(word.language || language, word.form);
     setSavedKeys((prev) => {
       if (!prev.has(removedKey)) return prev;
@@ -3728,6 +3708,11 @@ export default function Reader({
     };
   }, [selection, language, closeSelection, savePassageRange, openQuoteCardFromSelection, askCatAboutSelection, setDeepModal, passageOfSelection, openPassageBar]);
 
+  const dockHasTools =
+    state === "ready" &&
+    !isDeepReading &&
+    (ttsSnap.status === "idle" || ttsSnap.status === "stopping");
+
   return (
     <div
       role="main"
@@ -3753,16 +3738,17 @@ export default function Reader({
       />
       <ReaderTopBar
         onBack={handleBack}
-        title={readerTopBarTitle(currentChapterTarget?.label, sectionTitle, title, fileName)}
+        title={bookDisplayName({ title, name: fileName })}
         author={author}
-        progress={progress}
         isZenFaded={isZenFaded}
         barsShown={barsShown}
         onOpenToc={() => openSheet("toc")}
         hasRibbonHere={ribbonHere}
         onToggleRibbon={toggleRibbonHere}
-        onOpenAppearance={() => openSettings("appearance")}
-        onOpenMore={() => openSettings("book")}
+        // Con el dock de lectura a la vista estas dos viven en él; en audio y en
+        // el retiro no hay dock de lectura y siguen arriba.
+        onOpenAppearance={dockHasTools ? undefined : () => openSettings("appearance")}
+        onOpenMore={dockHasTools ? undefined : () => openSettings("book")}
       />
 
       <ReaderContent
@@ -3937,8 +3923,7 @@ export default function Reader({
           scrollRatio={scrollRatio}
           barsShown={barsShown}
           setGlossaryOpen={setGlossaryOpen}
-          setSettingsTab={setSettingsTab}
-          setSheet={setSheet}
+          openSettings={openSettings}
           setStrategyPaused={setStrategyPaused}
           openVoiceSelector={openVoiceSelector}
           ttsSnap={ttsSnap}
@@ -3978,14 +3963,10 @@ export default function Reader({
           handleMuteFocusForBook={handleMuteFocusForBook}
           handleDisableFocusGlobally={handleDisableFocusGlobally}
           progress={progress}
-          weeklyWordsCount={weeklyWordsCount}
           recordToast={recordToast}
-          onDismissRecordToast={() => setRecordToast(null)}
-          isReadingActive={!readingPaused && !barsShown}
           onStartAudio5Min={handleStartAudio5Min}
           pacerSpeeds={pacerSpeeds}
           onOpenDeepReading={() => setDeepModal(true)}
-          onOpenOpticalRecipe={handleOpenOpticalRecipe}
           isForeignLanguage={isForeignLanguage}
         />
       ) : null}
@@ -4061,7 +4042,6 @@ export default function Reader({
           settings={settings}
           updateSettings={updateSettings}
           settingsTab={settingsTab}
-          setSettingsTab={setSettingsTab}
           closeSheet={closeSheet}
           theme={theme}
           onThemeChange={onThemeChange}
@@ -4316,7 +4296,6 @@ export default function Reader({
             .then(({ word }) => {
               noteTrialSaved(word, savedWordsRef.current);
               savedWordsRef.current = upsertSavedWord(savedWordsRef.current, word);
-              setWeeklyWordsCount(countWordsSavedThisWeek(savedWordsRef.current));
               // Mismo crédito que guardar desde la ficha (WordPanel).
               const awardedAt = Date.now();
               void award(

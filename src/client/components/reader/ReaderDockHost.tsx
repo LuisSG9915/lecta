@@ -40,8 +40,7 @@ export interface ReaderDockHostProps {
   scrollRatio: number;
   barsShown: boolean;
   setGlossaryOpen: (open: boolean) => void;
-  setSettingsTab: (tab: ReaderSettingsTab) => void;
-  setSheet: (sheet: "settings" | null) => void;
+  openSettings: (tab: ReaderSettingsTab) => void;
   setStrategyPaused: (paused: boolean) => void;
   openVoiceSelector: () => void;
   ttsSnap: TtsSnapshot;
@@ -82,13 +81,9 @@ export interface ReaderDockHostProps {
   handleMuteFocusForBook: () => void;
   handleDisableFocusGlobally: () => void;
   progress?: number;
-  weeklyWordsCount?: number | null;
   recordToast?: string | null;
-  onDismissRecordToast?: () => void;
-  isReadingActive?: boolean;
   onStartAudio5Min?: () => void;
   onOpenDeepReading?: () => void;
-  onOpenOpticalRecipe?: () => void;
   isForeignLanguage?: boolean;
   /** Botones del marcapasos; Reader los calcula una vez y corre a la velocidad marcada. */
   pacerSpeeds: readonly [number, number, number];
@@ -132,8 +127,7 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
   scrollRatio,
   barsShown,
   setGlossaryOpen,
-  setSettingsTab,
-  setSheet,
+  openSettings,
   setStrategyPaused,
   openVoiceSelector,
   ttsSnap,
@@ -173,13 +167,9 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
   handleMuteFocusForBook,
   handleDisableFocusGlobally,
   progress,
-  weeklyWordsCount,
   recordToast,
-  onDismissRecordToast,
-  isReadingActive,
   onStartAudio5Min,
   onOpenDeepReading,
-  onOpenOpticalRecipe,
   isForeignLanguage,
   pacerSpeeds,
   } = props;
@@ -242,10 +232,8 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
         setStrategyPaused(false);
         updateSettings(applyReadingPreset(settings, preset));
       }}
-      onOpenAdvancedSettings={() => {
-        setSettingsTab("appearance");
-        setSheet("settings");
-      }}
+      onOpenAdvancedSettings={() => openSettings("appearance")}
+      onOpenBookTools={() => openSettings("book")}
       onStartAudio={onTtsRequest}
       onRecap={handleRecapClick}
       focusSuggestion={fatigueSuggestion}
@@ -254,13 +242,9 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
       focusFatigueReason={fatigueSuggestion?.reason}
       onAcceptFocusAid={handleAcceptFocusAid}
       bookProgressPct={progress != null ? Math.round(progress * 100) : null}
-      weeklyWordsCount={weeklyWordsCount}
       recordToast={recordToast}
-      onDismissRecordToast={onDismissRecordToast}
-      isReadingActive={isReadingActive}
       onStartAudio5Min={onStartAudio5Min}
       onOpenDeepReading={onOpenDeepReading}
-      onOpenOpticalRecipe={onOpenOpticalRecipe}
       isForeignLanguage={isForeignLanguage}
       soundscape={settings.soundscape ?? (settings.ambientPurr ? "purr" : "none")}
       onSelectSoundscape={(kind) => {
@@ -340,7 +324,6 @@ export function ReaderDockHost(props: ReaderDockHostProps) {
       onOpenVoiceSelector={openVoiceSelector}
       onCaptureWord={handleTtsCaptureWord}
       onStopAudio={() => stopTts("user")}
-      onOpenCatCorner={companion.enabled && companion.presence !== "off" ? onCatTap : undefined}
     />
   );
 }

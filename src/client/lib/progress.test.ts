@@ -8,7 +8,7 @@ import {
   minutesLeft,
   updateWpm,
 } from "./progress";
-import { formatCompactProgress } from "../components/SmartReaderDock";
+import { expandProgressText } from "../components/SmartReaderDock";
 
 describe("countWords", () => {
   it("cuenta palabras separadas por espacios", () => {
@@ -89,7 +89,7 @@ describe("dockProgressText", () => {
   it("scroll con ordinal usa capítulos reales y lo parsea el dock", () => {
     const text = dockProgressText({ ...base, layout: "scroll", ordinal: { n: 7, total: 20 } });
     expect(text).toBe("Cap. 7 de 20 · ~12 min");
-    expect(formatCompactProgress(text).title).toContain("Capítulo 7 de 20");
+    expect(expandProgressText(text)).toContain("Capítulo 7 de 20");
   });
   it("scroll sin ordinal cae a secciones", () => {
     expect(dockProgressText({ ...base, layout: "scroll", ordinal: null })).toBe(

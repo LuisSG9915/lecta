@@ -51,7 +51,7 @@ async function saveWord(page: Page, word: string) {
   await page.mouse.click(point!.x, point!.y);
   const card = page.locator(".word-unified-card");
   await expect(card).toBeVisible({ timeout: 6_000 });
-  await card.locator("button:has-text('Guardar en mi Herbario')").click();
+  await card.locator("button:has-text('Guardar palabra')").click();
   await expect(card.locator(".word-panel-saved-badge")).toBeVisible({ timeout: 5_000 });
   return card;
 }

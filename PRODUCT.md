@@ -174,9 +174,9 @@ OWN-WORLD TOKENS (`src/client/styles/tokens.css`):
   2. `Lavado Ocre (--surface-herbarium = ocre al 12 % sobre papel)`: superficie
      del Cuaderno y Herbario en `notebook.css`. `--ochre-wash` (22–28 %) se
      reserva a chips y bordes: al 22–28 % se ve barroso en noche.
-  3. `Pizarra Noche (--night / --night-2)`: superficie del dock del lector
-     cuando está en modo Voz (TTS) y del bloque de vinculación Kindle e-ink
-     (`.kindle-panel`).
+  3. `Pizarra Noche (--night / --night-2)`: superficie del bloque de vinculación
+     Kindle e-ink (`.kindle-panel`). El dock del lector usa la superficie del tema
+     también en modo Voz (TTS).
   4. `Bermellón`: reservado estrictamente a **una sola acción primaria por
      vista** («Seguir leyendo», «Repasar vencidas», «Guardar palabra» o
      «Suscribirme a Lecta+» en el Carné de Lector).
