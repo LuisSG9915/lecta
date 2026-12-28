@@ -332,13 +332,15 @@ export default function App() {
   const [showVocabulary, setShowVocabulary] = useState(false);
   const [showJourney, setShowJourney] = useState(false);
   const [journeyVisit, setJourneyVisit] = useState(0);
+  // Cada visita a Tú empieza en su portada, salvo «Ver Lecta+», que va al plan.
+  const [accountVisit, setAccountVisit] = useState({ n: 0, plan: false });
   const [showAccount, setShowAccount] = useState(
     Boolean(authLink.token || authLink.urlError || authLink.deleted || authLink.carne),
   );
   const [showCarneOverlay, setShowCarneOverlay] = useState(false);
   const [hasVisitedVocab, setHasVisitedVocab] = useState(false);
   const scrollPositions = useRef<Partial<Record<NavDestination, number>>>({});
-  const journeyOrigin = useRef<"shelf" | "vocab" | "account">("shelf");
+  const journeyOrigin = useRef<"shelf" | "vocab">("shelf");
   const journeyRelease = useRef<OverlayHandle | null>(null);
   const [downloadingHash, setDownloadingHash] = useState<string | null>(null);
   const [library, setLibrary] = useState<ShelfItem[]>([]);
@@ -808,6 +810,7 @@ export default function App() {
         setShowCarneOverlay(true);
       } else {
         setShowCarneOverlay(false);
+        setAccountVisit((v) => ({ n: v.n + 1, plan: true }));
         setShowAccount(true);
       }
     };
@@ -843,8 +846,9 @@ export default function App() {
       setHasVisitedVocab(true);
     }
     if (dest === activeNav) {
-      // Tocar «Camino» dentro de un detalle vuelve a la portada de Camino.
+      // Tocar «Camino» o «Tú» dentro de un detalle vuelve a su portada.
       if (dest === "journey") setJourneyVisit((n) => n + 1);
+      if (dest === "account") setAccountVisit((v) => ({ n: v.n + 1, plan: false }));
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -888,6 +892,7 @@ export default function App() {
           setShowVocabulary(false);
           setShowAccount(false);
         } else if (dest === "account") {
+          setAccountVisit((v) => ({ n: v.n + 1, plan: false }));
           setShowAccount(true);
           setShowVocabulary(false);
           setShowJourney(false);
@@ -913,7 +918,7 @@ export default function App() {
     setShowVocabulary(false);
   };
 
-  const openJourneyFrom = (origin: "shelf" | "vocab" | "account") => {
+  const openJourneyFrom = (origin: "shelf" | "vocab") => {
     // Desde la estantería Camino es un destino más de la barra. Desde otro
     // destino, o sobre un libro, lleva su propia capa y «atrás» vuelve ahí.
     if (!book && !panelRelease.current) {
@@ -2959,13 +2964,17 @@ export default function App() {
               {activeNav === "account" ? (
                 <Suspense fallback={null}>
                   <Account
-                    key={sessionUserId ?? "anon"}
+                    key={`${sessionUserId ?? "anon"}:${accountVisit.n}`}
+                    initialView={
+                      accountVisit.plan || (accountVisit.n === 0 && authLink.carne)
+                        ? "plan"
+                        : undefined
+                    }
                     presentation="page"
                     theme={theme}
                     vocabVersion={vocabVersion}
                     onThemeChange={changeTheme}
                     onClose={() => navigateTo("shelf")}
-                    onOpenJourney={() => openJourneyFrom("account")}
                     resetToken={resetToken}
                     onResetDone={() => setResetToken(undefined)}
                     onOpenCalibration={(words, lang = "es") => {
@@ -3184,6 +3193,7 @@ export default function App() {
             }}
             onOpenCarne={() => {
               setAttachFor(null);
+              setAccountVisit((v) => ({ n: v.n + 1, plan: true }));
               setShowAccount(true);
             }}
           />

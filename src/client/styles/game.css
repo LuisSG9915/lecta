@@ -3358,15 +3358,6 @@
   color: var(--ink);
 }
 
-.journey-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  min-block-size: 44px;
-  margin-block-end: var(--s-2);
-  padding-inline: 0;
-}
-
 .journey-cat {
   display: flex;
   flex-direction: column;
@@ -3499,36 +3490,6 @@
 
 .journey-week-streak {
   margin: var(--s-2) 0 0;
-}
-
-.journey-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  inline-size: 100%;
-  min-block-size: 3.5rem;
-  padding: 0;
-  border: none;
-  border-block-end: 1px solid var(--rule);
-  background: none;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--fs-base);
-  text-align: start;
-  cursor: pointer;
-}
-
-.journey-row > svg {
-  margin-inline-start: auto;
-  color: var(--ink-soft);
-}
-
-.journey-row-note + svg {
-  margin-inline-start: 0;
-}
-
-.journey-row-note {
-  margin-inline-start: auto;
 }
 
 .journey-empty {

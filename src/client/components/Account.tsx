@@ -3,7 +3,7 @@ import { authClient } from "../lib/auth";
 import AuthForms, { translateAuthError } from "./AuthForms";
 import ReaderCard from "./ReaderCard";
 import PlanNote from "./PlanNote";
-import { useUserPlan } from "../lib/account-plan";
+import { useUserPlan, type PlanSnapshot } from "../lib/account-plan";
 import { hasLectaPlus } from "../../shared/plan";
 import { accountFetch } from "../lib/account-fetch";
 import { PENDING_DELETE_KEY, clearSyncCursors } from "../lib/account-cleanup";
@@ -66,15 +66,58 @@ import {
   saveNativeLanguage,
   type ThemeChoice,
 } from "../lib/settings";
-import { levelProgress } from "../lib/gamification";
 import Dialog from "./Dialog";
 import Toggle from "./Toggle";
-import Icon from "./Icon";
+import Icon, { type IconName } from "./Icon";
+import { detailRowId, useDetailView } from "../hooks/useDetailView";
+import { formatTrialDate } from "../lib/trial-notice";
 import ThemeMenu from "./ThemeMenu";
 import { useCompanionSafe } from "./CompanionProvider";
 import { SCREEN_ZONE_ENABLED } from "../lib/screen-zone";
 
 export { PENDING_DELETE_KEY };
+
+export type AccountDetail =
+  | "plan"
+  | "reading"
+  | "kindle"
+  | "cat"
+  | "ai"
+  | "emails"
+  | "account";
+
+const DETAIL_TITLES: Record<AccountDetail, string> = {
+  plan: "Tu plan",
+  reading: "Lectura y apariencia",
+  kindle: "Tu Kindle",
+  cat: "Tu gato",
+  ai: "Diccionarios y uso de IA",
+  emails: "Avisos y correos",
+  account: "Cuenta, respaldo y datos",
+};
+
+const ROWS: readonly { view: AccountDetail; icon: IconName; hint: string }[] = [
+  { view: "reading", icon: "book", hint: "Tema, idioma, meta y nivel" },
+  { view: "kindle", icon: "ereader", hint: "Vincular y ajustar la página" },
+  { view: "cat", icon: "paw", hint: "Nombre, pelaje y visitas" },
+  { view: "ai", icon: "notebook", hint: "Definiciones y permisos" },
+  { view: "emails", icon: "mail", hint: "Recordatorios y resumen semanal" },
+  { view: "account", icon: "you", hint: "Sesión, copia y privacidad" },
+];
+
+// En la app instalada la página se sirve desde «localhost»: ahí la dirección
+// que hay que teclear en el Kindle es la pública.
+const kindleHost = () =>
+  window.location.hostname === "localhost" ? "lectal.app" : window.location.host;
+
+/** El plan en una línea, para la cabecera. */
+function planLine(plan: PlanSnapshot): string {
+  if (plan.plan === "founder_lifetime") return "Lecta+ para siempre";
+  if (plan.plan === "free") return "Plan Gratis · Ver Lecta+";
+  if (plan.trialEndsAt) return `Prueba de Lecta+ hasta el ${formatTrialDate(plan.trialEndsAt)}`;
+  if (plan.pastDue) return "Lecta+ · No pudimos renovar tu pago";
+  return plan.expiresAt ? `Lecta+ hasta el ${formatTrialDate(plan.expiresAt)}` : "Lecta+";
+}
 
 type AccountProps = {
   onClose: () => void;
@@ -85,7 +128,8 @@ type AccountProps = {
   // la taparía.
   onOpenCalibration: (words: CalibrationWord[], language?: string) => void;
   presentation?: "overlay" | "page";
-  onOpenJourney?: () => void;
+  /** Detalle con el que abre (p. ej. «Ver Lecta+» lleva a tu plan). */
+  initialView?: AccountDetail;
   theme?: ThemeChoice;
   onThemeChange?: (theme: ThemeChoice) => void;
   onRestored?: () => void | Promise<void>;
@@ -173,7 +217,7 @@ export default function Account({
   onResetDone,
   onOpenCalibration,
   presentation = "overlay",
-  onOpenJourney,
+  initialView,
   theme,
   onThemeChange,
   onRestored,
@@ -182,26 +226,26 @@ export default function Account({
 }: AccountProps) {
   const isPage = presentation === "page";
   const companion = useCompanionSafe();
-  const progress = companion?.state ? levelProgress(companion.state.xp) : null;
-  const streakDays = companion?.state?.stats.streakDays ?? 0;
-  const journeySummary =
-    progress?.level != null
-      ? `Nivel ${progress.level + 1} · ${
-          streakDays > 0
-            ? `${streakDays} ${streakDays === 1 ? "día seguido" : "días seguidos"}`
-            : "Sin racha activa"
-        }`
-      : "Hitos, ritmo y progreso de lectura";
-
   const { data: session, isPending } = authClient.useSession();
   const userPlan = useUserPlan();
+  const {
+    view: detail,
+    open,
+    back: closeDetail,
+    backRef,
+  } = useDetailView<AccountDetail>("account", { initial: initialView });
+  const openDetail = (next: AccountDetail) => {
+    setMessage("");
+    setError("");
+    setConfirmDelete(false);
+    open(next);
+  };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [showChange, setShowChange] = useState(false);
-  const [accountFoldOpen, setAccountFoldOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(Boolean(resetToken));
 
   const [prevResetToken, setPrevResetToken] = useState(resetToken);
@@ -686,6 +730,19 @@ export default function Account({
     }
   };
 
+  // El registro inventa un nombre con el principio del correo: ese no se repite.
+  const displayName =
+    session?.user?.name && session.user.name !== session.user.email.split("@")[0]
+      ? session.user.name
+      : "";
+  const syncLine = !session?.user
+    ? "Todo queda en este dispositivo."
+    : !online
+      ? "Sin conexión: tu Herbario se sincroniza al volver."
+      : lastSync
+        ? `Herbario sincronizado ${timeAgo(lastSync)}.`
+        : "Sincronización activa en este dispositivo.";
+
   // «Ajustar mi vocabulario»: la prueba usa el banco local, así que
   // abre al instante y también sin conexión; la hoja la monta App y
   // al terminar guarda y refresca esta pantalla con vocabVersion.
@@ -844,167 +901,302 @@ export default function Account({
     );
   }
 
-  const isAccountFoldOpen =
-    accountFoldOpen || showChange || Boolean(error) || Boolean(resetToken);
-
   return (
     <section className="account-page account" aria-label="Tú">
-      <div className="account-stage" data-layer="primary">
-        <header className="account-page-header">
-          <h1 className="account-page-title">Tú</h1>
-        </header>
-
-        {onOpenJourney ? (
-          <section className="account-journey-row">
-            <button
-              type="button"
-              className="account-journey-btn"
-              onClick={onOpenJourney}
-            >
-              <div className="account-journey-btn-icon">
-                <Icon name="journey" size={24} />
-              </div>
-              <div className="account-journey-btn-info">
-                <strong className="account-journey-btn-title">Camino</strong>
-                <span className="account-journey-btn-sub">{journeySummary}</span>
-              </div>
-              <span className="account-journey-btn-arrow" aria-hidden="true">›</span>
-            </button>
-          </section>
+      <header className="account-page-header">
+        {detail ? (
+          <button
+            ref={backRef}
+            type="button"
+            className="btn--quiet page-back"
+            onClick={closeDetail}
+            aria-label="Volver a Tú"
+          >
+            <Icon name="back" size={18} /> Tú
+          </button>
         ) : null}
+        <h1 className="account-page-title">{detail ? DETAIL_TITLES[detail] : "Tú"}</h1>
+      </header>
 
-        {isPending ? <p className="meta">Cargando…</p> : null}
+      {isPending ? <p className="meta">Cargando…</p> : null}
 
-        {message && !showAuthModal ? (
-          <p role="status" className="status">
-            {message}
-          </p>
-        ) : null}
-        {error && !showAuthModal ? (
-          <p role="alert" className="status">
-            {error}
-          </p>
-        ) : null}
+      {message && !showAuthModal ? (
+        <p role="status" className="status">
+          {message}
+        </p>
+      ) : null}
+      {error && !showAuthModal ? (
+        <p role="alert" className="status">
+          {error}
+        </p>
+      ) : null}
 
-        {/* Carné de Lector: plan de la cuenta (Lecta+). */}
-        {!isPending && session?.user ? <ReaderCard plan={userPlan} notice={carneNotice} /> : null}
-
-        {/* Acceso rápido a cuenta cuando no hay sesión iniciada */}
-        {!isPending && !session?.user ? (
-          <section className="account-card" aria-label="Tu cuenta">
-            <div className="account-card-header">
-              <strong className="account-card-title">Sincronización en la nube</strong>
-              <p className="account-card-desc">
-                Guarda tus libros, tu avance y tu Herbario para leer en cualquier dispositivo.
-              </p>
+      {detail === null ? (
+        <>
+          {!isPending && session?.user ? (
+            <div className="account-who">
+              {displayName ? <strong className="account-name">{displayName}</strong> : null}
+              <span className={displayName ? "meta" : "account-name"}>{session.user.email}</span>
+              {userPlan ? (
+                <button
+                  id={detailRowId("account", "plan")}
+                  type="button"
+                  className="account-plan"
+                  onClick={() => openDetail("plan")}
+                >
+                  {planLine(userPlan)}
+                </button>
+              ) : null}
             </div>
-            <div className="actions">
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => {
-                  setError("");
-                  setMessage("");
-                  setShowAuthModal(true);
-                }}
-              >
-                Iniciar sesión o crear cuenta
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {/* Tu Kindle: tarjeta protagonista con la ruta corta del e-reader
-            (/k), el código de vinculación y la apariencia. */}
-        {isFeatureFlagEnabled("kindleSync") ? (
-          <section className="account-card" aria-label="Tu Kindle y otros lectores de tinta">
-            <div className="account-card-header">
-              <strong className="account-card-title">Tu Kindle y otros lectores de tinta</strong>
-              <p className="account-card-desc">
-                En tu e-reader abre{" "}
-                <strong>{typeof window !== "undefined" ? window.location.host : "lectal.app"}/k</strong>{" "}
-                en su navegador e inicia sesión para leer y sincronizar tu avance.
-              </p>
-            </div>
-            {session?.user && userPlan && !hasLectaPlus(userPlan.plan) ? (
-              <PlanNote
-                feature="kindle"
-                title="Leer en tu Kindle es de Lecta+."
-                detail="Tu posición y tus palabras siguen guardadas en tu cuenta."
-              />
-            ) : session?.user ? (
-              <>
-                <p className="setting-hint">
-                  Para vincular este dispositivo con la pantalla de tu e-reader, escribe el código de 4 letras que aparece allí.
+          ) : null}
+          {/* Acceso rápido a cuenta cuando no hay sesión iniciada */}
+          {!isPending && !session?.user ? (
+            <section className="account-card" aria-label="Tu cuenta">
+              <div className="account-card-header">
+                <strong className="account-card-title">Sincronización en la nube</strong>
+                <p className="account-card-desc">
+                  Guarda tus libros, tu avance y tu Herbario para leer en cualquier dispositivo.
                 </p>
-                {!showKindlePairForm ? (
-                  <div className="actions">
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => {
+                    setError("");
+                    setMessage("");
+                    setShowAuthModal(true);
+                  }}
+                >
+                  Iniciar sesión o crear cuenta
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          <nav className="page-rows account-rows" aria-label="Ajustes">
+            {ROWS.filter(({ view }) => view !== "kindle" || isFeatureFlagEnabled("kindleSync")).map(
+              ({ view, icon, hint }) => (
+                <button
+                  key={view}
+                  id={detailRowId("account", view)}
+                  type="button"
+                  className="page-row"
+                  onClick={() => openDetail(view)}
+                >
+                  <Icon name={icon} size={22} />
+                  <span className="page-row-text">
+                    {DETAIL_TITLES[view]}
+                    <span className="meta">{hint}</span>
+                  </span>
+                  <Icon name="chevron-right" size={18} />
+                </button>
+              ),
+            )}
+          </nav>
+          <p className="meta account-sync">{syncLine}</p>
+        </>
+      ) : null}
+
+      {detail === "plan" ? (
+        <ReaderCard plan={userPlan} notice={carneNotice} />
+      ) : null}
+
+      {detail === "reading" ? (
+        <>
+          <section className="account-card" aria-label="Lectura y vocabulario">
+            {theme && onThemeChange ? (
+              <div className="setting-block">
+                <span className="setting-label">Apariencia</span>
+                <p className="setting-hint">
+                  Elige el fondo y el contraste que mejor se adapte a tu entorno de lectura.
+                </p>
+                <div style={{ marginTop: "var(--s-2)" }}>
+                  <ThemeMenu value={theme} onChange={onThemeChange} variant="swatches" />
+                </div>
+              </div>
+            ) : null}
+
+            <div className="setting-row setting-row--select">
+              <div className="setting-info">
+                <span className="setting-label">Lengua materna</span>
+                <p className="setting-hint">
+                  Se usa para calibrar tu nivel de vocabulario, evitar falsas alarmas en palabras comunes y adaptar las explicaciones.
+                </p>
+              </div>
+              <select
+                aria-label="Lengua materna"
+                value={nativeLanguage}
+                onChange={(event) => changeNativeLanguage(event.target.value)}
+              >
+                <option value="es">Español</option>
+                <option value="en">Inglés</option>
+                <option value="fr">Francés</option>
+                <option value="de">Alemán</option>
+                <option value="pt">Portugués</option>
+                <option value="it">Italiano</option>
+              </select>
+            </div>
+
+            <div className="setting-row setting-row--select">
+              <div className="setting-info">
+                <span className="setting-label">Meta semanal de lectura</span>
+                <p className="setting-hint">
+                  De lunes a domingo; un día cuenta cuando lees al menos un minuto. La meta se guarda en este dispositivo.
+                </p>
+              </div>
+              <select
+                aria-label="Días de lectura por semana"
+                value={goalDays ?? ""}
+                onChange={(event) => changeGoal(event.target.value)}
+              >
+                <option value="">Sin meta</option>
+                {[1, 2, 3, 4, 5, 6, 7].map((days) => (
+                  <option key={days} value={days}>
+                    {days === 1 ? "1 día" : `${days} días`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="setting-row setting-row--toggle">
+              <div className="setting-info">
+                <span className="setting-label">Guardar el recorrido de lectura</span>
+                <p className="setting-hint">
+                  Anota en este dispositivo qué secciones abriste y qué palabras se sugirieron,
+                  para revisar y mejorar las sugerencias. No se sube a tu cuenta; sale en la
+                  copia de tus datos y se borra solo con el tiempo.
+                </p>
+              </div>
+              <Toggle
+                label="Guardar el recorrido de lectura"
+                checked={historyOn}
+                onChange={toggleHistory}
+              />
+            </div>
+          </section>
+
+          {/* Tu Nivel y Calibración */}
+          <section className="account-card account-card--level" aria-label="Tu nivel y calibración">
+            <div className="account-card-header">
+              <strong className="account-card-title">Tu nivel y calibración</strong>
+              <p className="account-card-desc">
+                15 segundos bastan para que Lecta ajuste las ayudas de cada capítulo a tu nivel.
+              </p>
+            </div>
+            {(["es", "en"] as const).map((lang) => {
+              const view = vocabStatusView(
+                lang,
+                lang === "es" ? vocabInfoEs : vocabInfoEn,
+              );
+              return (
+                <div className="setting-vocab-row" key={lang}>
+                  <div className="setting-vocab-info">
+                    <strong>{languageName(lang)}</strong>
+                    <span className="meta">{view.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn--quiet"
+                    onClick={() => adjustVocabulary(lang)}
+                  >
+                    {view.action}
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        </>
+      ) : null}
+
+      {detail === "kindle" ? (
+        <section className="account-card" aria-label="Tu Kindle y otros lectores de tinta">
+          <div className="account-card-header">
+            <p className="account-card-desc">
+              En tu e-reader abre{" "}
+              <strong>{kindleHost()}/k</strong>{" "}
+              en su navegador e inicia sesión para leer y sincronizar tu avance.
+            </p>
+          </div>
+          {session?.user && userPlan && !hasLectaPlus(userPlan.plan) ? (
+            <PlanNote
+              feature="kindle"
+              title="Leer en tu Kindle es de Lecta+."
+              detail="Tu posición y tus palabras siguen guardadas en tu cuenta."
+            />
+          ) : session?.user ? (
+            <>
+              <p className="setting-hint">
+                Para vincular este dispositivo con la pantalla de tu e-reader, escribe el código de 4 letras que aparece allí.
+              </p>
+              {!showKindlePairForm ? (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setShowKindlePairForm(true)}
+                  >
+                    Conectar mi Kindle
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleLinkKindle} style={{ maxWidth: "340px" }}>
+                  <label htmlFor="kindle-code-input" className="setting-hint" style={{ display: "block", marginBottom: "0.3rem" }}>
+                    Código de 4 letras que aparece en tu Kindle:
+                  </label>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <input
+                      id="kindle-code-input"
+                      type="text"
+                      maxLength={4}
+                      value={kindleCode}
+                      onChange={(e) => setKindleCode(e.target.value.toUpperCase())}
+                      placeholder="Ej. K7M4"
+                      style={{
+                        fontFamily: "monospace",
+                        fontSize: "1.2rem",
+                        letterSpacing: "0.2rem",
+                        textAlign: "center",
+                        textTransform: "uppercase",
+                        width: "120px",
+                      }}
+                      autoFocus
+                    />
                     <button
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={() => setShowKindlePairForm(true)}
+                      type="submit"
+                      className="btn btn--primary"
+                      disabled={kindlePairLoading || kindleCode.trim().length !== 4}
                     >
-                      Conectar mi Kindle
+                      {kindlePairLoading ? "Vinculando..." : "Vincular Kindle"}
                     </button>
                   </div>
-                ) : (
-                  <form onSubmit={handleLinkKindle} style={{ maxWidth: "340px" }}>
-                    <label htmlFor="kindle-code-input" className="setting-hint" style={{ display: "block", marginBottom: "0.3rem" }}>
-                      Código de 4 letras que aparece en tu Kindle:
-                    </label>
-                    <div style={{ display: "flex", gap: "0.5rem" }}>
-                      <input
-                        id="kindle-code-input"
-                        type="text"
-                        maxLength={4}
-                        value={kindleCode}
-                        onChange={(e) => setKindleCode(e.target.value.toUpperCase())}
-                        placeholder="Ej. K7M4"
-                        style={{
-                          fontFamily: "monospace",
-                          fontSize: "1.2rem",
-                          letterSpacing: "0.2rem",
-                          textAlign: "center",
-                          textTransform: "uppercase",
-                          width: "120px",
-                        }}
-                        autoFocus
-                      />
-                      <button
-                        type="submit"
-                        className="btn btn--primary"
-                        disabled={kindlePairLoading || kindleCode.trim().length !== 4}
-                      >
-                        {kindlePairLoading ? "Vinculando..." : "Vincular Kindle"}
-                      </button>
-                    </div>
-                    {kindlePairMessage ? (
-                      <p className="meta" style={{ color: "var(--success)", marginTop: "0.5rem", fontWeight: 500 }}>
-                        {kindlePairMessage}
-                      </p>
-                    ) : null}
-                    {kindlePairError ? (
-                      <p className="meta" style={{ color: "var(--danger)", marginTop: "0.5rem" }}>
-                        {kindlePairError}
-                      </p>
-                    ) : null}
-                  </form>
-                )}
-              </>
-            ) : (
-              <p className="setting-hint">
-                Inicia sesión en tu cuenta para vincular tu e-reader y sincronizar el avance.
-              </p>
-            )}
-            {session?.user && userPlan && hasLectaPlus(userPlan.plan) ? (
-              <KindleAppearancePanel />
-            ) : null}
-          </section>
-        ) : null}
-        {/* Tu gato: primera capa, fuera de los pliegues, para hallarlo sin buscar */}
-        <section className="account-card" aria-label="Tu gato" id="tu-gato">
+                  {kindlePairMessage ? (
+                    <p className="meta" style={{ color: "var(--success)", marginTop: "0.5rem", fontWeight: 500 }}>
+                      {kindlePairMessage}
+                    </p>
+                  ) : null}
+                  {kindlePairError ? (
+                    <p className="meta" style={{ color: "var(--danger)", marginTop: "0.5rem" }}>
+                      {kindlePairError}
+                    </p>
+                  ) : null}
+                </form>
+              )}
+            </>
+          ) : (
+            <p className="setting-hint">
+              Inicia sesión en tu cuenta para vincular tu e-reader y sincronizar el avance.
+            </p>
+          )}
+          {session?.user && userPlan && hasLectaPlus(userPlan.plan) ? (
+            <KindleAppearancePanel />
+          ) : null}
+        </section>
+      ) : null}
+
+      {detail === "cat" ? (
+        <section className="account-card" aria-label="Tu gato">
           <div className="account-card-header">
-            <strong className="account-card-title">Tu gato</strong>
             <p className="account-card-desc">
               Un gato de biblioteca crece contigo en el Herbario: niveles, logros y cofres por leer y repasar.{" "}
               {session?.user
@@ -1123,469 +1315,320 @@ export default function Account({
             </>
           ) : null}
         </section>
-      </div>
+      ) : null}
 
-      {/* Capa 2: cajón plegable con preferencias y administración */}
-      <div className="account-drawer" data-layer="folds">
-        <details className="account-fold" data-fold="reading">
-          <summary className="account-fold-summary">
-            <span>Lectura y apariencia</span>
-            <span className="account-fold-chevron" aria-hidden="true">
-              <Icon name="chevron-right" size={16} />
-            </span>
-          </summary>
-          <div className="account-fold-body">
-            <section className="account-card" aria-label="Lectura y vocabulario">
-              <div className="account-card-header">
-                <strong className="account-card-title">Lectura y vocabulario</strong>
-              </div>
-
-              {theme && onThemeChange ? (
-                <div className="setting-block">
-                  <span className="setting-label">Apariencia</span>
-                  <p className="setting-hint">
-                    Elige el fondo y el contraste que mejor se adapte a tu entorno de lectura.
-                  </p>
-                  <div style={{ marginTop: "var(--s-2)" }}>
-                    <ThemeMenu value={theme} onChange={onThemeChange} variant="swatches" />
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="setting-row setting-row--select">
-                <div className="setting-info">
-                  <span className="setting-label">Lengua materna</span>
-                  <p className="setting-hint">
-                    Se usa para calibrar tu nivel de vocabulario, evitar falsas alarmas en palabras comunes y adaptar las explicaciones.
-                  </p>
-                </div>
-                <select
-                  aria-label="Lengua materna"
-                  value={nativeLanguage}
-                  onChange={(event) => changeNativeLanguage(event.target.value)}
-                >
-                  <option value="es">Español</option>
-                  <option value="en">Inglés</option>
-                  <option value="fr">Francés</option>
-                  <option value="de">Alemán</option>
-                  <option value="pt">Portugués</option>
-                  <option value="it">Italiano</option>
-                </select>
-              </div>
-
-              <div className="setting-row setting-row--select">
-                <div className="setting-info">
-                  <span className="setting-label">Meta semanal de lectura</span>
-                  <p className="setting-hint">
-                    De lunes a domingo; un día cuenta cuando lees al menos un minuto. La meta se guarda en este dispositivo.
-                  </p>
-                </div>
-                <select
-                  aria-label="Días de lectura por semana"
-                  value={goalDays ?? ""}
-                  onChange={(event) => changeGoal(event.target.value)}
-                >
-                  <option value="">Sin meta</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((days) => (
-                    <option key={days} value={days}>
-                      {days === 1 ? "1 día" : `${days} días`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Guardar el recorrido de lectura</span>
-                  <p className="setting-hint">
-                    Anota en este dispositivo qué secciones abriste y qué palabras se sugirieron,
-                    para revisar y mejorar las sugerencias. No se sube a tu cuenta; sale en la
-                    copia de tus datos y se borra solo con el tiempo.
-                  </p>
-                </div>
-                <Toggle
-                  label="Guardar el recorrido de lectura"
-                  checked={historyOn}
-                  onChange={toggleHistory}
-                />
-              </div>
-            </section>
-
-            {/* Tu Nivel y Calibración */}
-            <section className="account-card account-card--level" aria-label="Tu nivel y calibración">
-              <div className="account-card-header">
-                <strong className="account-card-title">Tu nivel y calibración</strong>
-                <p className="account-card-desc">
-                  15 segundos bastan para que Lecta ajuste las ayudas de cada capítulo a tu nivel.
-                </p>
-              </div>
-              {(["es", "en"] as const).map((lang) => {
-                const view = vocabStatusView(
-                  lang,
-                  lang === "es" ? vocabInfoEs : vocabInfoEn,
-                );
-                return (
-                  <div className="setting-vocab-row" key={lang}>
-                    <div className="setting-vocab-info">
-                      <strong>{languageName(lang)}</strong>
-                      <span className="meta">{view.text}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn--quiet"
-                      onClick={() => adjustVocabulary(lang)}
-                    >
-                      {view.action}
-                    </button>
-                  </div>
-                );
-              })}
-            </section>
-
-            {/* IA y diccionario */}
-            <section className="account-card" aria-label="Inteligencia artificial y diccionario">
-              <div className="account-card-header">
-                <strong className="account-card-title">Inteligencia artificial y diccionario</strong>
-              </div>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Usar IA para definir y corregir</span>
-                  <p className="setting-hint">
-                    {useAi
-                      ? "Activo: definiciones, explicaciones, traducciones y nota semanal. Se envía solo el texto necesario y, para la nota, cifras de tu semana: nunca el libro completo, tu nombre ni tu correo."
-                      : "Apagado: no se envía nada a la IA. Solo definiciones del catálogo local y Wikcionario."}
-                  </p>
-                </div>
-                <Toggle
-                  label="Usar IA para definir y corregir"
-                  checked={useAi}
-                  onChange={toggleUseAi}
-                />
-              </div>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Memoria del diccionario</span>
-                  <p className="setting-hint">
-                    {cachedDictWords && cachedDictWords > 0
-                      ? `${cachedDictWords} definiciones guardadas en este dispositivo para consulta sin conexión.`
-                      : "Las definiciones consultadas o descargadas se conservan aquí para que puedas leer sin conexión."}
-                  </p>
-                </div>
-                {cachedDictWords && cachedDictWords > 0 ? (
-                  <button
-                    type="button"
-                    className="btn--quiet"
-                    onClick={() => void handleClearDict()}
-                  >
-                    Liberar memoria ({cachedDictWords} palabras)
-                  </button>
-                ) : (
-                  <span className="meta">Sin palabras cacheadas</span>
-                )}
-              </div>
-            </section>
-
-          </div>
-        </details>
-
-        <details className="account-fold" data-fold="emails">
-          <summary className="account-fold-summary">
-            <span>Correos y avisos</span>
-            <span className="account-fold-chevron" aria-hidden="true">
-              <Icon name="chevron-right" size={16} />
-            </span>
-          </summary>
-          <div className="account-fold-body">
-            <section className="account-card" aria-label="Correos de Lecta">
-              <div className="account-card-header">
-                <strong className="account-card-title">Correos de Lecta</strong>
-                <p className="account-card-desc">
-                  El resumen de los lunes y el aviso cuando llevas una semana sin leer.
-                </p>
-              </div>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Correo de regreso</span>
-                  <p className="setting-hint">
-                    {reengageOn
-                      ? "Activo: si dejas de leer una semana, te recordamos tu libro y tus palabras (máximo uno al mes)."
-                      : "Desactivado: no te escribiremos cuando dejes de leer."}
-                  </p>
-                </div>
-                <Toggle
-                  label="Recibir el correo de regreso"
-                  checked={reengageOn}
-                  onChange={toggleReengage}
-                />
-              </div>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Recibir resumen semanal</span>
-                  <p className="setting-hint">
-                    {digestOptIn
-                      ? "Activo: te enviaremos el resumen cada lunes."
-                      : "Desactivado: no recibirás correos semanales."}
-                  </p>
-                </div>
-                <Toggle
-                  label="Recibir resumen semanal"
-                  checked={digestOptIn}
-                  onChange={toggleDigestOptIn}
-                />
-              </div>
-              <div className="setting-row">
-                <div className="setting-info">
-                  <span className="setting-label">Enviar ahora</span>
-                  <p className="setting-hint">
-                    Manda el resumen de esta semana a tu correo de inmediato.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={() => void sendDigestNow()}
-                  disabled={digestSending}
-                >
-                  {digestSending ? "Enviando…" : "Enviar resumen"}
-                </button>
-              </div>
-            </section>
-          </div>
-        </details>
-
-        <details
-          className="account-fold"
-          data-fold="account"
-          open={isAccountFoldOpen}
-          onToggle={(e) => setAccountFoldOpen(e.currentTarget.open)}
-        >
-          <summary className="account-fold-summary account-advanced-summary">
-            <span>Cuenta, respaldos y datos</span>
-            <span className="account-fold-chevron" aria-hidden="true">
-              <Icon name="chevron-right" size={16} />
-            </span>
-          </summary>
-          <div className="account-fold-body">
-            {!isPending && session?.user ? (
-              <section className="account-card" aria-label="Tu cuenta">
-                <div className="account-card-header">
-                  <strong className="account-card-email">{session.user.email}</strong>
-                  <span className="meta">
-                    {!online
-                      ? "Sin conexión: tu Herbario se sincroniza al volver."
-                      : lastSync
-                        ? `Herbario sincronizado ${timeAgo(lastSync)}.`
-                        : "Sincronización activa en este dispositivo."}
-                  </span>
-                </div>
-                <div className="actions">
-                  <button type="button" className="btn" disabled={busy} onClick={signOut}>
-                    Cerrar sesión
-                  </button>
-                  {hasCredential ? (
-                    <button
-                      type="button"
-                      className="btn--quiet"
-                      disabled={busy}
-                      onClick={() => setShowChange(!showChange)}
-                    >
-                      {showChange ? "Cancelar cambio" : "Cambiar contraseña"}
-                    </button>
-                  ) : hasCredential === false ? (
-                    <button
-                      type="button"
-                      className="btn--quiet"
-                      disabled={busy}
-                      onClick={sendSetPasswordLink}
-                    >
-                      Definir contraseña por correo
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn--quiet btn--danger"
-                    disabled={busy}
-                    onClick={requestDelete}
-                  >
-                    {confirmDelete ? "¿Seguro? Borra cuenta, libros y vocabulario" : "Eliminar cuenta"}
-                  </button>
-                </div>
-                {showChange ? (
-                  <form className="field" onSubmit={changePassword} style={{ marginTop: "var(--s-3)" }}>
-                    <label htmlFor="current-password">Contraseña actual</label>
-                    <input
-                      id="current-password"
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(event) => setCurrentPassword(event.target.value)}
-                    />
-                    <label htmlFor="new-password">Nueva contraseña</label>
-                    <input
-                      id="new-password"
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(event) => setNewPassword(event.target.value)}
-                    />
-                    <div className="actions">
-                      <button type="submit" className="btn btn--primary" disabled={busy}>
-                        Guardar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn--quiet"
-                        onClick={() => setShowChange(false)}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </form>
-                ) : null}
-                <ResetAccountSection userId={session.user.id} />
-              </section>
-            ) : null}
-
-            <div className="setting-block">
-              <h3 className="eyebrow">Respaldos</h3>
-              <div className="setting-row setting-row--toggle">
-                <div className="setting-info">
-                  <span className="setting-label">Copia de tus datos</span>
-                  <p className="setting-hint">
-                    El respaldo guarda tus palabras, notas, posiciones e historial. Los archivos EPUB no viajan en el archivo de respaldo: si tienes cuenta se descargan desde tu nube, y si lees sin cuenta basta con volver a abrir tu archivo EPUB para recuperar tu progreso automáticamente.
-                  </p>
-                </div>
-                <div style={{ display: "flex", gap: "var(--s-2)", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="btn--quiet"
-                    onClick={() =>
-                      void downloadBackup().catch(() =>
-                        setError("No se pudo preparar el respaldo. Intenta de nuevo."),
-                      )
-                    }
-                  >
-                    Descargar mis datos (JSON)
-                  </button>
-                  <RestoreBackupDialog
-                    onRestored={async () => {
-                      setMessage("Respaldo restaurado correctamente.");
-                      if (onRestored) await onRestored();
-                    }}
-                    trigger={(openPicker) => (
-                      <button
-                        type="button"
-                        className="btn--quiet"
-                        onClick={openPicker}
-                      >
-                        Restaurar respaldo (JSON)
-                      </button>
-                    )}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="setting-block">
-              <h3 className="eyebrow">Acerca de y Diagnóstico</h3>
-              <p className="meta">
-                Diccionario base: simplemma (MIT; datos bajo ODbL 1.0 y licencias derivadas) y
-                wordfreq (CC BY-SA 4.0 y fuentes con atribución). Definiciones y pronunciación IPA del Wikcionario
-                en español vía kaikki.org (CC BY-SA 4.0 / GFDL). Contiene información de
-                «Lemmatization Lists» disponible bajo ODbL 1.0.{" "}
-                <a
-                  href="https://github.com/LuisSG9915/lecta-lexicon-data"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Tablas derivadas y licencias
-                </a>
-                .
-                {SCREEN_ZONE_ENABLED
-                  ? " Las listas de series y películas vienen de Trakt. Lecta usa Trakt, pero no está avalada ni certificada por Trakt."
-                  : null}
+      {detail === "ai" ? (
+        <section className="account-card" aria-label="Inteligencia artificial y diccionario">
+          <div className="setting-row setting-row--toggle">
+            <div className="setting-info">
+              <span className="setting-label">Usar IA para definir y corregir</span>
+              <p className="setting-hint">
+                {useAi
+                  ? "Activo: definiciones, explicaciones, traducciones y nota semanal. Se envía solo el texto necesario y, para la nota, cifras de tu semana: nunca el libro completo, tu nombre ni tu correo."
+                  : "Apagado: no se envía nada a la IA. Solo definiciones del catálogo local y Wikcionario."}
               </p>
-              <div style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-2)", flexWrap: "wrap", alignItems: "center" }}>
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={() => setShowDiagnostics(true)}
-                >
-                  Centro de diagnóstico
+            </div>
+            <Toggle
+              label="Usar IA para definir y corregir"
+              checked={useAi}
+              onChange={toggleUseAi}
+            />
+          </div>
+          <div className="setting-row setting-row--toggle">
+            <div className="setting-info">
+              <span className="setting-label">Memoria del diccionario</span>
+              <p className="setting-hint">
+                {cachedDictWords && cachedDictWords > 0
+                  ? `${cachedDictWords} definiciones guardadas en este dispositivo para consulta sin conexión.`
+                  : "Las definiciones consultadas o descargadas se conservan aquí para que puedas leer sin conexión."}
+              </p>
+            </div>
+            {cachedDictWords && cachedDictWords > 0 ? (
+              <button
+                type="button"
+                className="btn--quiet"
+                onClick={() => void handleClearDict()}
+              >
+                Liberar memoria ({cachedDictWords} palabras)
+              </button>
+            ) : (
+              <span className="meta">Sin palabras cacheadas</span>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {detail === "emails" ? (
+        <section className="account-card" aria-label="Correos de Lecta">
+          <div className="account-card-header">
+            <p className="account-card-desc">
+              El resumen de los lunes y el aviso cuando llevas una semana sin leer.
+            </p>
+          </div>
+          <div className="setting-row setting-row--toggle">
+            <div className="setting-info">
+              <span className="setting-label">Correo de regreso</span>
+              <p className="setting-hint">
+                {reengageOn
+                  ? "Activo: si dejas de leer una semana, te recordamos tu libro y tus palabras (máximo uno al mes)."
+                  : "Desactivado: no te escribiremos cuando dejes de leer."}
+              </p>
+            </div>
+            <Toggle
+              label="Recibir el correo de regreso"
+              checked={reengageOn}
+              onChange={toggleReengage}
+            />
+          </div>
+          <div className="setting-row setting-row--toggle">
+            <div className="setting-info">
+              <span className="setting-label">Recibir resumen semanal</span>
+              <p className="setting-hint">
+                {digestOptIn
+                  ? "Activo: te enviaremos el resumen cada lunes."
+                  : "Desactivado: no recibirás correos semanales."}
+              </p>
+            </div>
+            <Toggle
+              label="Recibir resumen semanal"
+              checked={digestOptIn}
+              onChange={toggleDigestOptIn}
+            />
+          </div>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-label">Enviar ahora</span>
+              <p className="setting-hint">
+                Manda el resumen de esta semana a tu correo de inmediato.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn--quiet"
+              onClick={() => void sendDigestNow()}
+              disabled={digestSending}
+            >
+              {digestSending ? "Enviando…" : "Enviar resumen"}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {detail === "account" ? (
+        <>
+          {!isPending && session?.user ? (
+            <section className="account-card" aria-label="Tu cuenta">
+              <div className="account-card-header">
+                <strong className="account-card-email">{session.user.email}</strong>
+                <span className="meta">{syncLine}</span>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn" disabled={busy} onClick={signOut}>
+                  Cerrar sesión
                 </button>
-                {isOwner ? (
+                {hasCredential ? (
                   <button
                     type="button"
                     className="btn--quiet"
-                    onClick={() => setShowAdmin(true)}
+                    disabled={busy}
+                    onClick={() => setShowChange(!showChange)}
                   >
-                    Panel de análisis
+                    {showChange ? "Cancelar cambio" : "Cambiar contraseña"}
+                  </button>
+                ) : hasCredential === false ? (
+                  <button
+                    type="button"
+                    className="btn--quiet"
+                    disabled={busy}
+                    onClick={sendSetPasswordLink}
+                  >
+                    Definir contraseña por correo
                   </button>
                 ) : null}
                 <button
                   type="button"
+                  className="btn--quiet btn--danger"
+                  disabled={busy}
+                  onClick={requestDelete}
+                >
+                  {confirmDelete ? "¿Seguro? Borra cuenta, libros y vocabulario" : "Eliminar cuenta"}
+                </button>
+              </div>
+              {showChange ? (
+                <form className="field" onSubmit={changePassword} style={{ marginTop: "var(--s-3)" }}>
+                  <label htmlFor="current-password">Contraseña actual</label>
+                  <input
+                    id="current-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                  />
+                  <label htmlFor="new-password">Nueva contraseña</label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                  />
+                  <div className="actions">
+                    <button type="submit" className="btn btn--primary" disabled={busy}>
+                      Guardar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn--quiet"
+                      onClick={() => setShowChange(false)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+              <ResetAccountSection userId={session.user.id} />
+            </section>
+          ) : null}
+
+          <div className="setting-block">
+            <h3 className="eyebrow">Respaldos</h3>
+            <div className="setting-row setting-row--stack">
+              <div className="setting-info">
+                <span className="setting-label">Copia de tus datos</span>
+                <p className="setting-hint">
+                  El respaldo guarda tus palabras, notas, posiciones e historial. Los archivos EPUB no viajan en el archivo de respaldo: si tienes cuenta se descargan desde tu nube, y si lees sin cuenta basta con volver a abrir tu archivo EPUB para recuperar tu progreso automáticamente.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: "var(--s-2)", flexWrap: "wrap" }}>
+                <button
+                  type="button"
                   className="btn--quiet"
-                  disabled={resyncLoading}
-                  onClick={async () => {
-                    if (resyncLoading) return;
-                    setResyncLoading(true);
-                    setResyncMessage("");
-                    try {
-                      const res = await forceFullResyncFromServer();
-                      if (res.ok) {
-                        setResyncMessage(
-                          res.booksDownloaded
-                            ? `Sincronizado · ${res.booksDownloaded} ${
-                                res.booksDownloaded === 1 ? "libro recuperado" : "libros recuperados"
-                              }`
-                            : res.diverged
-                              ? "Sincronizado (divergencia detectada)"
-                              : "Sincronizado correctamente",
-                        );
-                        // La biblioteca pudo recuperar libros: repintar la
-                        // estantería sin salir de Cuenta.
-                        if (onRestored) await onRestored();
-                      } else {
-                        setResyncMessage(res.error || "Error al sincronizar");
-                      }
-                    } catch (e) {
-                      setResyncMessage(
-                        e instanceof Error ? e.message : "Error al sincronizar",
-                      );
-                    } finally {
-                      setResyncLoading(false);
-                    }
+                  onClick={() =>
+                    void downloadBackup().catch(() =>
+                      setError("No se pudo preparar el respaldo. Intenta de nuevo."),
+                    )
+                  }
+                >
+                  Descargar mis datos (JSON)
+                </button>
+                <RestoreBackupDialog
+                  onRestored={async () => {
+                    setMessage("Respaldo restaurado correctamente.");
+                    if (onRestored) await onRestored();
                   }}
-                >
-                  {resyncLoading ? "Resincronizando…" : "Resincronizar desde el servidor"}
-                </button>
-                {resyncMessage ? (
-                  <span className="meta" style={{ fontSize: "var(--fs-xs)" }}>
-                    {resyncMessage}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={() => setShowLegal("privacy")}
-                >
-                  Aviso de Privacidad
-                </button>
-                <button
-                  type="button"
-                  className="btn--quiet"
-                  onClick={() => setShowLegal("terms")}
-                >
-                  Términos de Uso
-                </button>
+                  trigger={(openPicker) => (
+                    <button
+                      type="button"
+                      className="btn--quiet"
+                      onClick={openPicker}
+                    >
+                      Restaurar respaldo (JSON)
+                    </button>
+                  )}
+                />
               </div>
             </div>
           </div>
-        </details>
-      </div>
+
+          <div className="setting-block">
+            <h3 className="eyebrow">Acerca de y Diagnóstico</h3>
+            <p className="meta">
+              Diccionario base: simplemma (MIT; datos bajo ODbL 1.0 y licencias derivadas) y
+              wordfreq (CC BY-SA 4.0 y fuentes con atribución). Definiciones y pronunciación IPA del Wikcionario
+              en español vía kaikki.org (CC BY-SA 4.0 / GFDL). Contiene información de
+              «Lemmatization Lists» disponible bajo ODbL 1.0.{" "}
+              <a
+                href="https://github.com/LuisSG9915/lecta-lexicon-data"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Tablas derivadas y licencias
+              </a>
+              .
+              {SCREEN_ZONE_ENABLED
+                ? " Las listas de series y películas vienen de Trakt. Lecta usa Trakt, pero no está avalada ni certificada por Trakt."
+                : null}
+            </p>
+            <div style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-2)", flexWrap: "wrap", alignItems: "center" }}>
+              <button
+                type="button"
+                className="btn--quiet"
+                onClick={() => setShowDiagnostics(true)}
+              >
+                Centro de diagnóstico
+              </button>
+              {isOwner ? (
+                <button
+                  type="button"
+                  className="btn--quiet"
+                  onClick={() => setShowAdmin(true)}
+                >
+                  Panel de análisis
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn--quiet"
+                disabled={resyncLoading}
+                onClick={async () => {
+                  if (resyncLoading) return;
+                  setResyncLoading(true);
+                  setResyncMessage("");
+                  try {
+                    const res = await forceFullResyncFromServer();
+                    if (res.ok) {
+                      setResyncMessage(
+                        res.booksDownloaded
+                          ? `Sincronizado · ${res.booksDownloaded} ${
+                              res.booksDownloaded === 1 ? "libro recuperado" : "libros recuperados"
+                            }`
+                          : res.diverged
+                            ? "Sincronizado (divergencia detectada)"
+                            : "Sincronizado correctamente",
+                      );
+                      // La biblioteca pudo recuperar libros: repintar la
+                      // estantería sin salir de Cuenta.
+                      if (onRestored) await onRestored();
+                    } else {
+                      setResyncMessage(res.error || "Error al sincronizar");
+                    }
+                  } catch (e) {
+                    setResyncMessage(
+                      e instanceof Error ? e.message : "Error al sincronizar",
+                    );
+                  } finally {
+                    setResyncLoading(false);
+                  }
+                }}
+              >
+                {resyncLoading ? "Resincronizando…" : "Resincronizar desde el servidor"}
+              </button>
+              {resyncMessage ? (
+                <span className="meta" style={{ fontSize: "var(--fs-xs)" }}>
+                  {resyncMessage}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="btn--quiet"
+                onClick={() => setShowLegal("privacy")}
+              >
+                Aviso de Privacidad
+              </button>
+              <button
+                type="button"
+                className="btn--quiet"
+                onClick={() => setShowLegal("terms")}
+              >
+                Términos de Uso
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
 
       {showDiagnostics ? (
         <DiagnosticsModal onClose={() => setShowDiagnostics(false)} />

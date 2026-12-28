@@ -66,6 +66,8 @@ Domain logic lives in [../lib](../lib/README.md).
   ([useLearnSession.ts:LearnState]).
 - [useReviewSession.ts:useReviewSession] The review session and free modes: queue, grading,
   hints, rescue, and close.
+- [useDetailView.ts:useDetailView] Short page whose rows open a detail view (Journey and
+  Account): scroll, focus and the «back» layer.
 - [usePracticeCompanion.ts:usePracticeCompanion] The cat's mode, pose, phrase and streak
   during practice.
 

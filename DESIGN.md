@@ -364,6 +364,11 @@ siete días, dos cifras grandes en una fila y la semana contada en una frase. El
 (ritmo, vocabulario, libros, gato) son filas con filete que abren su detalle. Una
 cuenta sin nada que contar ve una invitación, nunca ceros.
 
+### Tú
+Portada corta: quién eres, tu plan en una línea y seis filas con icono, título y una
+descripción. Los ajustes viven en su detalle, con el control siempre a la derecha
+de su texto. Al pie, el estado de la sincronización en letra pequeña.
+
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);
 palabras previstas con subrayado punteado sin fondo. El texto nunca cambia de

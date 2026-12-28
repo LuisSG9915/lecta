@@ -355,7 +355,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     await accountTab.click();
     await expect(page.locator(".account-page")).toBeVisible({ timeout: 10_000 });
 
-    const advancedSummary = page.locator(".account-advanced-summary, summary:has-text('Cuenta, respaldos y datos')");
+    const advancedSummary = page.locator("#account-row-account");
     await advancedSummary.click();
 
     const downloadPromise = page.waitForEvent("download");
@@ -387,7 +387,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     await accountTabAfterWipe.click();
     await expect(page.locator(".account-page")).toBeVisible({ timeout: 10_000 });
 
-    const advancedSummaryAfterWipe = page.locator(".account-advanced-summary, summary:has-text('Cuenta, respaldos y datos')");
+    const advancedSummaryAfterWipe = page.locator("#account-row-account");
     await advancedSummaryAfterWipe.click();
 
     const restoreInput = page.locator('input[type="file"][accept*="json"]').first();
@@ -465,7 +465,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     await expect(page.locator(".account-page")).toBeVisible({ timeout: 10_000 });
 
     // Desplegar sección Avanzado y privacidad
-    const advancedSummary = page.locator(".account-advanced-summary, summary:has-text('Cuenta, respaldos y datos')");
+    const advancedSummary = page.locator("#account-row-account");
     await advancedSummary.click();
 
     // Abrir Centro de diagnóstico
@@ -570,7 +570,7 @@ test.describe("Lecta — 9 Recorridos Críticos E2E", () => {
     await expect(page.locator(".account-page")).toBeVisible({ timeout: 10_000 });
 
     // 6. Abrir Centro de diagnóstico
-    const advancedSummary = page.locator(".account-advanced-summary, summary:has-text('Cuenta, respaldos y datos')");
+    const advancedSummary = page.locator("#account-row-account");
     await advancedSummary.click();
     await page.locator("button:has-text('Centro de diagnóstico')").click();
 

@@ -969,6 +969,24 @@
   color: var(--chip-active-ink);
 }
 
+/* Anillo de la meta semanal: sin relleno propio el SVG sale como un disco negro. */
+.shelf-goal-ring-svg {
+  transform: rotate(-90deg);
+}
+
+.goal-ring-bg,
+.goal-ring-fill {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 3.5;
+}
+
+.goal-ring-fill {
+  stroke: var(--vermilion);
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--dur-3) var(--ease-out);
+}
+
 .act-eyebrow {
   margin-block: var(--s-5) var(--s-2);
 }

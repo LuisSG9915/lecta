@@ -526,3 +526,20 @@ describe("Herbario: cabecera y botones a 360 px", () => {
     expect(notebook).toMatch(/\.nb-hero-link\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/);
   });
 });
+
+describe("Reglas base que usan varias vistas", () => {
+  const all = ["app", "components", "reader", "notebook", "shelf", "game"]
+    .map((name) => readFileSync(resolve(__dirname, `${name}.css`), "utf-8"))
+    .join("\n");
+
+  // Se perdieron una vez al limpiar reader.css y shelf.css: los interruptores
+  // de Tú caían bajo su texto y el anillo semanal salía como un disco negro.
+  it("las filas de ajuste ponen el control a la derecha", () => {
+    expect(all).toMatch(/\n\.setting-row\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*space-between/);
+    expect(all).toMatch(/\n\.setting-label\s*\{/);
+  });
+
+  it("el anillo de la meta semanal no se rellena", () => {
+    expect(all).toMatch(/\.goal-ring-fill\s*\{\s*fill:\s*none/);
+  });
+});

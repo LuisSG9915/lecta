@@ -61,6 +61,7 @@ export type IconName =
   | "text"
   | "ban"
   | "mail"
+  | "ereader"
   | "heart"
   | "flame";
 
@@ -497,6 +498,13 @@ function renderIconPath(name: IconName) {
         <>
           <circle cx="12" cy="12" r="9" />
           <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+        </>
+      );
+    case "ereader":
+      return (
+        <>
+          <rect x="5" y="3" width="14" height="18" rx="2" />
+          <path d="M8.5 7h7M8.5 10.5h7M8.5 14h4M11 18h2" />
         </>
       );
     case "mail":

@@ -5661,6 +5661,12 @@ b.lecta-anchor {
   background: var(--paper-sunken);
 }
 
+.reader-mode-context-hint {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
 .reader-mode-card {
   position: relative;
   display: flex;

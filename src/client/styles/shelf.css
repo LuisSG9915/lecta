@@ -323,6 +323,10 @@
 
 /* ---------- Repisa ---------- */
 
+.shelf-eyebrow {
+  margin-block-end: var(--s-3);
+}
+
 .shelf-search-panel {
   display: flex;
   gap: var(--s-2);

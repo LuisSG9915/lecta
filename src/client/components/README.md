@@ -41,7 +41,7 @@ logic lives in [../lib](../lib/README.md) and the stateful reader and notebook l
   over an open book. Rows open its detail views. It uses
   [JourneyFold.tsx:JourneyFold] (collapsible on mobile, always open at ≥64rem) and
   [JourneyInsights.tsx:JourneyInsights].
-- [Account.tsx:Account] (default) «Tú»: the account cards, and the lazy-loaded
+- [Account.tsx:Account] (default) «Tú»: a short page whose rows open detail views, and the lazy-loaded
   [AdminInsights.tsx:AdminInsights] for the owner. Re-exports `PENDING_DELETE_KEY`.
 - [PaperReading.tsx:PaperReading] / [PaperChapterSheet.tsx:PaperChapterSheet]
   «Leo este libro en papel»: a chapter index and a per-chapter word sheet.
