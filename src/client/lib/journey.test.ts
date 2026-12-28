@@ -5,10 +5,7 @@ import {
   MICRO_SESSION_GOALS_MS,
   ALLOWED_DAILY_GOAL_MS,
   getEffectiveDailyGoalMs,
-  getWeeklyLearnedWordsCount,
-  countWordsSavedThisWeek,
   isLongestSessionThisMonth,
-  setJourneySelectorCache,
   clearJourneySelectorCache,
   computeRetentionSummary,
   wordStages,
@@ -618,130 +615,6 @@ describe("Anti-Abandono: Micro-Metas Diarias Configurables (Fase 1)", () => {
     expect(getEffectiveDailyGoalMs(180_000)).toBe(180_000);
     expect(getEffectiveDailyGoalMs({ dailyGoalMs: 300_000 } as unknown as ReadingGoal)).toBe(300_000);
     expect(getEffectiveDailyGoalMs({ dailyGoalMs: 0 } as unknown as ReadingGoal)).toBe(60_000);
-  });
-});
-
-describe("countWordsSavedThisWeek", () => {
-  it("cuenta lemas guardados en los últimos 7 días, sin borrados", () => {
-    const now = Date.UTC(2026, 10, 30, 12);
-    const day = 86_400_000;
-    const w = (form: string, lemma: string, savedAt: number, deleted = false) =>
-      ({ key: "es:" + form, form, lemma, language: "es", savedAt, deleted }) as SavedWord;
-    expect(
-      countWordsSavedThisWeek(
-        [
-          w("cantábrico", "cantábrico", now - 1000),
-          w("detúvose", "detener", now - 2 * day),
-          w("detenía", "detener", now - 3 * day),
-          w("hondonadas", "hondonada", now - 8 * day),
-          w("palurdo", "palurdo", now - day, true),
-        ],
-        now,
-      ),
-    ).toBe(2);
-  });
-});
-
-describe("Anti-Abandono: getWeeklyLearnedWordsCount", () => {
-  const now = 1_000_000_000;
-  const ONE_DAY = 86_400_000;
-
-  it("cuenta palabras aprendidas/dominadas en los últimos 7 días", () => {
-    clearJourneySelectorCache();
-    const words: SavedWord[] = [
-      // Aprendida hace 2 días (dentro de los 7 días)
-      word("es:reciente", {
-        lemma: "reciente",
-        updatedAt: now - 2 * ONE_DAY,
-        card: card(5, 2),
-      }),
-      // Aprendida hace 10 días (fuera de los 7 días)
-      word("es:antigua", {
-        lemma: "antigua",
-        updatedAt: now - 10 * ONE_DAY,
-        card: card(10, 3),
-      }),
-      // Palabra sin repeticiones / nueva
-      word("es:nueva", {
-        lemma: "nueva",
-        updatedAt: now - 1 * ONE_DAY,
-        card: card(0, 0),
-      }),
-      // Borrada (debe ignorarse)
-      word("es:borrada", {
-        lemma: "borrada",
-        deleted: true,
-        updatedAt: now - 1 * ONE_DAY,
-        card: card(5, 2),
-      }),
-    ];
-
-    const count = getWeeklyLearnedWordsCount(words, [], [], now);
-    expect(count).toBe(1);
-  });
-
-  it("incorpora KnownWords y reviews exitosos recientes evitando duplicados", () => {
-    clearJourneySelectorCache();
-    const words: SavedWord[] = [
-      word("es:libro", {
-        lemma: "libro",
-        updatedAt: now - 1 * ONE_DAY,
-        card: card(3, 1),
-      }),
-    ];
-
-    const knownWords: KnownWord[] = [
-      {
-        key: "es:libro",
-        language: "es",
-        lemma: "libro",
-        known: true,
-        source: "lookup",
-        updatedAt: now - 1 * ONE_DAY,
-      },
-      {
-        key: "es:gato",
-        language: "es",
-        lemma: "gato",
-        known: true,
-        source: "passive",
-        updatedAt: now - 3 * ONE_DAY,
-      },
-    ];
-
-    const reviews: SavedReview[] = [
-      {
-        id: "r1",
-        language: "es",
-        form: "gato",
-        kind: "word",
-        rating: "good",
-        hints: 0,
-        createdAt: now - 2 * ONE_DAY,
-      },
-    ];
-
-    // libro y gato son 2 palabras únicas
-    const count = getWeeklyLearnedWordsCount(words, reviews, knownWords, now);
-    expect(count).toBe(2);
-  });
-
-  it("utiliza el cache memorizado de selectores si no se pasan argumentos", () => {
-    clearJourneySelectorCache();
-    expect(getWeeklyLearnedWordsCount()).toBe(0);
-
-    setJourneySelectorCache({
-      words: [
-        word("es:sol", {
-          lemma: "sol",
-          updatedAt: now - 1 * ONE_DAY,
-          card: card(5, 2),
-        }),
-      ],
-    });
-
-    expect(getWeeklyLearnedWordsCount(undefined, undefined, undefined, now)).toBe(1);
-    clearJourneySelectorCache();
   });
 });
 

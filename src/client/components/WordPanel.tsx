@@ -232,6 +232,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
   const canBeCharacter =
     isCandidateProperNoun || isPotentialCharacterToken(cleanWord, effectiveLang);
 
+  const [moreOpen, setMoreOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"dictionary" | "character">(
     () => initialViewMode ?? "dictionary",
   );
@@ -1236,6 +1237,10 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
     (isCandidateProperNoun && characterCard) ||
     (isForeignBook && characterCard);
 
+  const showLemma = Boolean(
+    localEntry?.lemma && localEntry.lemma.toLowerCase() !== cleanWord.toLowerCase(),
+  );
+
   const passageNuance = passageResult?.inPassageMeaning?.trim() || "";
   const canApplyPassageNuance = Boolean(
     isSaved &&
@@ -1268,9 +1273,6 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             {localEntry?.partOfSpeech && (
               <span className="word-panel__pos-badge word-card-pos">{localEntry.partOfSpeech}</span>
             )}
-            {localEntry?.ipa && (
-              <span className="word-panel__ipa">/{localEntry.ipa}/</span>
-            )}
             <button
               type="button"
               className="word-panel__audio-btn word-card-audio-btn btn--pronounce"
@@ -1284,17 +1286,18 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             >
               <Icon name="speaker" size={16} />
             </button>
-            <button
-              type="button"
-              className="word-panel__audio-btn word-panel__slow-btn"
-              onClick={speakSlow}
-              aria-label="Pronunciar despacio"
-              title="Escuchar despacio (Shift + P)"
-            >
-              Lento
-            </button>
           </div>
 
+          <button
+            type="button"
+            className="word-panel__close-btn word-panel__more-btn"
+            onClick={() => setMoreOpen((open) => !open)}
+            aria-expanded={moreOpen}
+            aria-label="Más acciones"
+            title="Más acciones"
+          >
+            <Icon name="more" size={20} />
+          </button>
           <button
             type="button"
             className="word-panel__close-btn word-card-close-btn"
@@ -1302,64 +1305,135 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             aria-label="Cerrar panel de palabra"
             title="Cerrar panel de palabra"
           >
-            <span aria-hidden="true">×</span>
+            <Icon name="close" size={20} />
           </button>
         </div>
 
-        {localEntry?.lemma && localEntry.lemma.toLowerCase() !== cleanWord.toLowerCase() && (
+        {localEntry?.ipa || showLemma ? (
           <p className="word-panel__lemma-note">
-            forma de{" "}
+            {localEntry?.ipa ? <span className="word-panel__ipa">/{localEntry.ipa}/</span> : null}
+            {localEntry && showLemma ? (
+              <span>
+                forma de{" "}
+                <button
+                  type="button"
+                  className="word-panel__lemma-link"
+                  onClick={() => onSelectWord?.(localEntry.lemma)}
+                  title={`Explorar ${localEntry.lemma}`}
+                >
+                  «{localEntry.lemma}»
+                </button>
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+      </header>
+
+      {/* Lo que no es entender la palabra espera tras «Más acciones». Subrayar
+          la frase sigue sin depender de la IA. */}
+      {moreOpen ? (
+        <div
+          className="word-card-passage-actions"
+          role="group"
+          aria-label="Acciones de pasaje"
+        >
+          <button
+            type="button"
+            className="selection-menu-btn word-panel__slow-btn"
+            onClick={speakSlow}
+            aria-label="Pronunciar despacio"
+            title="Escuchar despacio (Shift + P)"
+          >
+            <Icon name="speaker" size={14} />
+            <span>Lento</span>
+          </button>
+          {passageActions?.onHighlight ? (
+            <div
+              className="selection-highlight-group"
+              role="group"
+              aria-label="Resaltar con tinta"
+            >
+              <button
+                type="button"
+                className="selection-menu-btn selection-save"
+                aria-label="Resaltar con tinta"
+                onClick={() => passageActions.onHighlight?.("amber")}
+              >
+                <Icon name="highlight" size={14} />
+                <span>Tinta</span>
+              </button>
+              <div
+                className="selection-tones-picker"
+                aria-label="Elegir tono de tinta"
+              >
+                <button
+                  type="button"
+                  className="tone-dot tone-dot--amber"
+                  aria-label={`Tinta ${inkLabel("amber", inkLegend)}`}
+                  onClick={() => passageActions.onHighlight?.("amber")}
+                />
+                <button
+                  type="button"
+                  className="tone-dot tone-dot--salvia"
+                  aria-label={`Tinta ${inkLabel("salvia", inkLegend)}`}
+                  onClick={() => passageActions.onHighlight?.("salvia")}
+                />
+                <button
+                  type="button"
+                  className="tone-dot tone-dot--dario"
+                  aria-label={`Tinta ${inkLabel("dario", inkLegend)}`}
+                  onClick={() => passageActions.onHighlight?.("dario")}
+                />
+              </div>
+            </div>
+          ) : null}
+          {passageActions?.onEditPassage ? (
             <button
               type="button"
-              className="word-panel__lemma-link"
-              onClick={() => onSelectWord?.(localEntry.lemma)}
-              title={`Explorar ${localEntry.lemma}`}
+              className="selection-menu-btn"
+              onClick={passageActions.onEditPassage}
             >
-              «{localEntry.lemma}»
+              <Icon name="edit" size={14} />
+              <span>Editar subrayado</span>
             </button>
-          </p>
-        )}
-
-        <div className="word-panel__status-row word-card-actions">
-          {isSaved ? (
-            <div className="word-panel__saved-bar">
-              <span
-                className="word-panel__saved-pill word-panel-saved-badge"
-                data-sprout={sprouted || undefined}
-              >
-                <Icon name="star" size={14} /> Guardada en tu Herbario{savedStage ? ` · ${savedStage}` : ""}
-              </span>
-              <button
-                type="button"
-                className="word-panel__unsave-link btn--remove-word"
-                onClick={handleRemove}
-                title="Quitar de mi Herbario"
-              >
-                Quitar
-              </button>
-            </div>
-          ) : (
+          ) : null}
+          {passageActions ? (
             <>
-              <button
-                type="button"
-                className="word-panel__save-cta word-card-save-btn btn--pin-notebook"
-                onClick={handleSave}
-                disabled={saving}
-              >
-                <Icon name="star" size={14} /> Guardar en mi Herbario
-              </button>
-              <button
-                type="button"
-                className="btn--quick-known word-panel__known-btn"
-                onClick={handleQuickKnown}
-                title="Marcar como ya conocida para ajustar tu nivel sin exámenes"
-              >
-                <Icon name="check" size={14} /> Ya la sé
-              </button>
+          <button
+            type="button"
+            className="selection-menu-btn"
+            onClick={passageActions.onDeepRead}
+          >
+            <Icon name="retreat" size={14} />
+            <span>Reflexión</span>
+          </button>
+          <button
+            type="button"
+            className="selection-menu-btn"
+            onClick={() =>
+              passageActions.onQuoteCard(
+                meaning?.text ||
+                  localEntry?.shortDefinition?.trim() ||
+                  savedEntry?.meaning?.trim() ||
+                  undefined,
+              )
+            }
+          >
+            <Icon name="quote" size={14} />
+            <span>Postal</span>
+          </button>
+          <button
+            type="button"
+            className="selection-menu-btn selection-ask-cat"
+            onClick={passageActions.onAsk}
+          >
+            <Icon name="sparkles" size={14} />
+            <span>Preguntar</span>
+          </button>
             </>
-          )}
+          ) : null}
         </div>
-      </header>
+      ) : null}
 
       {(isCandidateProperNoun || Boolean(characterCard && characterCard.totalMentionsUpToCursor > 0)) && (
         <nav
@@ -1545,7 +1619,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
             </section>
           ) : null}
           <section className="word-card-dictionary-section word-panel-meaning-block">
-            <h4 className="word-card-section-title">Significado</h4>
+            <h4 className="visually-hidden">Significado</h4>
             {meaningStatus === "loading" ? (
               <div className="word-card-context-skeleton" aria-busy="true">
                 <span className="skeleton-line" />
@@ -1689,7 +1763,7 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
 
           {effectiveContext ? (
             <section className="word-card-context-box">
-              <h4 className="word-card-section-title">En esta frase</h4>
+              <h4 className="visually-hidden">En esta frase</h4>
               <blockquote className="word-card-context-quote">
                 {renderContextQuote()}
               </blockquote>
@@ -1787,101 +1861,50 @@ const WordPanelImpl: React.FC<UnifiedWordPanelProps> = ({
                 </>
               )}
 
-              {/* Acciones de pasaje siempre a la vista (decisión 2026-11-11):
-                  subrayar la frase no depende de la IA ni de «Ver más». */}
-              {passageActions ? (
-                <div
-                  className="word-card-passage-actions"
-                  role="group"
-                  aria-label="Acciones de pasaje"
-                >
-                  {passageActions.onHighlight ? (
-                    <div
-                      className="selection-highlight-group"
-                      role="group"
-                      aria-label="Resaltar con tinta"
-                    >
-                      <button
-                        type="button"
-                        className="selection-menu-btn selection-save"
-                        aria-label="Resaltar con tinta"
-                        onClick={() => passageActions.onHighlight?.("amber")}
-                      >
-                        <Icon name="highlight" size={14} />
-                        <span>Tinta</span>
-                      </button>
-                      <div
-                        className="selection-tones-picker"
-                        aria-label="Elegir tono de tinta"
-                      >
-                        <button
-                          type="button"
-                          className="tone-dot tone-dot--amber"
-                          aria-label={`Tinta ${inkLabel("amber", inkLegend)}`}
-                          onClick={() => passageActions.onHighlight?.("amber")}
-                        />
-                        <button
-                          type="button"
-                          className="tone-dot tone-dot--salvia"
-                          aria-label={`Tinta ${inkLabel("salvia", inkLegend)}`}
-                          onClick={() => passageActions.onHighlight?.("salvia")}
-                        />
-                        <button
-                          type="button"
-                          className="tone-dot tone-dot--dario"
-                          aria-label={`Tinta ${inkLabel("dario", inkLegend)}`}
-                          onClick={() => passageActions.onHighlight?.("dario")}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                  {passageActions.onEditPassage ? (
-                    <button
-                      type="button"
-                      className="selection-menu-btn"
-                      onClick={passageActions.onEditPassage}
-                    >
-                      <Icon name="edit" size={14} />
-                      <span>Editar subrayado</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="selection-menu-btn"
-                    onClick={passageActions.onDeepRead}
-                  >
-                    <Icon name="retreat" size={14} />
-                    <span>Reflexión</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="selection-menu-btn"
-                    onClick={() =>
-                      passageActions.onQuoteCard(
-                        meaning?.text ||
-                          localEntry?.shortDefinition?.trim() ||
-                          savedEntry?.meaning?.trim() ||
-                          undefined,
-                      )
-                    }
-                  >
-                    <Icon name="quote" size={14} />
-                    <span>Postal</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="selection-menu-btn selection-ask-cat"
-                    onClick={passageActions.onAsk}
-                  >
-                    <Icon name="sparkles" size={14} />
-                    <span>Preguntar</span>
-                  </button>
-                </div>
-              ) : null}
             </section>
           ) : null}
         </>
       )}
+
+      <div className="word-panel__status-row word-card-actions">
+        {isSaved ? (
+          <div className="word-panel__saved-bar">
+            <span
+              className="word-panel__saved-pill word-panel-saved-badge"
+              data-sprout={sprouted || undefined}
+            >
+              <Icon name="star" size={14} /> Guardada en tu Herbario{savedStage ? ` · ${savedStage}` : ""}
+            </span>
+            <button
+              type="button"
+              className="word-panel__unsave-link btn--remove-word"
+              onClick={handleRemove}
+              title="Quitar de mi Herbario"
+            >
+              Quitar
+            </button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="word-panel__save-cta word-card-save-btn btn--pin-notebook"
+              onClick={handleSave}
+              disabled={saving}
+            >
+              Guardar palabra
+            </button>
+            <button
+              type="button"
+              className="btn--quick-known word-panel__known-btn"
+              onClick={handleQuickKnown}
+              title="Marcar como ya conocida para ajustar tu nivel sin exámenes"
+            >
+              Ya la sé
+            </button>
+          </>
+        )}
+      </div>
 
       {quickNotice && (
         <div className="word-panel-notice-toast" role="status" aria-live="polite">

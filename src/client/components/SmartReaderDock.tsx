@@ -11,7 +11,6 @@ import { unlockAudioContext } from "../lib/kittenTtsEngine";
 import { pushOverlay, type OverlayHandle } from "../lib/history";
 import { IS_IOS } from "../lib/ttsSpeech";
 import Icon, { type IconName } from "./Icon";
-import { getWeeklyLearnedWordsCount } from "../lib/journey";
 
 import type { FocusAidType } from "../lib/focus-telemetry";
 import type { TtsRhythm } from "../lib/ttsSettings";
@@ -31,42 +30,9 @@ const PAUSE_REASON_TEXT: Partial<Record<TtsPauseReason, string>> = {
   error: "algo falló",
 };
 
-export function formatCompactProgress(raw: string): { compact: string; title: string } {
-  if (!raw) return { compact: "", title: "" };
-
-  const match = raw.match(
-    /^(Cap\.|Pág\.|pág\.|cap\.)\s*(\d+)(?:\s+de\s+(\d+))?(?:\s*·\s*~?(\d+)\s*(?:min|m))?/i
-  );
-  if (match) {
-    const [, prefix, current, total, mins] = match;
-    const isCap = prefix.toLowerCase().startsWith("cap");
-    const label = isCap ? "Cap." : "Pág.";
-    const fullUnit = isCap ? "Capítulo" : "Página";
-
-    let compact = `${label} ${current}`;
-    let title = `${fullUnit} ${current}${total ? ` de ${total}` : ""}`;
-
-    if (mins) {
-      compact += ` · ~${mins}m`;
-      title += ` — ~${mins} min restantes`;
-    }
-
-    return { compact, title };
-  }
-
-  const compact = raw
-    .replace(/\s+de\s+\d+/i, "")
-    .replace(/~(\d+)\s*min/gi, "~$1m")
-    .replace(/(\d+)\s*min/gi, "$1m")
-    .trim();
-
-  return { compact, title: raw };
-}
-
-export function getCoverageBandClass(pct: number): string {
-  if (pct >= 95) return "is-easy"; // Verde suave / óptimo (95-100%)
-  if (pct >= 90) return "is-moderate"; // Amarillo / zona de desarrollo próximo
-  return "is-challenging"; // Naranja / desafiante (< 90%)
+/** «Cap. 3 de 22 · ~12 min» → «Capítulo 3 de 22 · ~12 min». */
+export function expandProgressText(raw: string): string {
+  return raw.replace(/^Cap\.\s*/, "Capítulo ").replace(/^Pág\.\s*/, "Página ");
 }
 
 export interface SmartReaderDockProps {
@@ -96,6 +62,8 @@ export interface SmartReaderDockProps {
   onSetPacerWpm?: (wpm: number) => void;
   onStopPacer?: () => void;
   onOpenAdvancedSettings: () => void;
+  /** Buscar, exportar, vocabulario de la obra… */
+  onOpenBookTools?: () => void;
 
   /** Acciones adicionales del modo lectura */
   onStartAudio?: () => void;
@@ -133,20 +101,13 @@ export interface SmartReaderDockProps {
   onCaptureWord?: () => void;
   onStopAudio: () => void;
 
-  /** Compañero en Lienzo Puro */
-  onOpenCatCorner?: () => void;
-
-  /** Fase 1 Anti-Abandono: Píldora de Progreso Invisible y Récord Contextual */
+  /** Avance del libro (0-100) y récord contextual */
   bookProgressPct?: number | null;
-  weeklyWordsCount?: number | null;
   recordToast?: string | null;
-  onDismissRecordToast?: () => void;
-  isReadingActive?: boolean;
   onStartAudio5Min?: () => void;
   soundscape?: SoundscapeSetting;
   onSelectSoundscape?: (kind: SoundscapeSetting) => void;
   onOpenDeepReading?: () => void;
-  onOpenOpticalRecipe?: () => void;
   isForeignLanguage?: boolean;
 }
 
@@ -167,6 +128,7 @@ export default function SmartReaderDock({
   layout,
   onSelectLayout,
   onOpenAdvancedSettings,
+  onOpenBookTools,
   onStartAudio,
   onRecap,
   companionSlot,
@@ -195,17 +157,12 @@ export default function SmartReaderDock({
   onOpenVoiceSelector,
   onCaptureWord,
   onStopAudio,
-  onOpenCatCorner,
   bookProgressPct,
-  weeklyWordsCount,
   recordToast,
-  onDismissRecordToast: _onDismissRecordToast,
-  isReadingActive = false,
   onStartAudio5Min,
   soundscape,
   onSelectSoundscape,
   onOpenDeepReading,
-  onOpenOpticalRecipe,
   isForeignLanguage = false,
 }: SmartReaderDockProps) {
   const [isModeSheetOpen, setIsModeSheetOpen] = useState(false);
@@ -242,52 +199,11 @@ export default function SmartReaderDock({
   };
   useEffect(() => () => releaseModeOverlay(), []);
 
-  // Ocultamiento silencioso de la píldora al desplazarse: no reaparece
-  // sola tras una pausa de scroll; vuelve al mostrar el chrome o al cambiar de capítulo.
-  const [isScrollHidden, setIsScrollHidden] = useState(false);
-  const chapterKey = progressText.match(/^Cap\.\s*\d+/i)?.[0] ?? null;
-  const [prevPureCanvas, setPrevPureCanvas] = useState(isPureCanvas);
-  const [prevChapterKey, setPrevChapterKey] = useState(chapterKey);
-  if (prevPureCanvas !== isPureCanvas) {
-    setPrevPureCanvas(isPureCanvas);
-    if (prevPureCanvas && !isPureCanvas) setIsScrollHidden(false);
-  }
-  if (prevChapterKey !== chapterKey) {
-    setPrevChapterKey(chapterKey);
-    if (prevChapterKey !== null && chapterKey !== null) setIsScrollHidden(false);
-  }
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleScroll = () => setIsScrollHidden(true);
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("touchmove", handleScroll, { passive: true });
-    window.addEventListener("wheel", handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("touchmove", handleScroll);
-      window.removeEventListener("wheel", handleScroll);
-    };
-  }, []);
-
-  const displayProgress =
+  const progressLabel = expandProgressText(progressText);
+  const bookPct =
     typeof bookProgressPct === "number"
       ? Math.round(Math.max(0, Math.min(100, bookProgressPct)))
-      : (() => {
-          const match = progressText.match(/(\d+)%/);
-          if (match) return parseInt(match[1], 10);
-          return 0;
-        })();
-
-  const displayWeeklyWords =
-    typeof weeklyWordsCount === "number"
-      ? weeklyWordsCount
-      : getWeeklyLearnedWordsCount();
-
-  const isPillHidden = isReadingActive || isScrollHidden;
-
-  const progressMeta = formatCompactProgress(progressText);
+      : null;
   const pauseText =
     ttsSnap.status === "paused"
       ? ttsSnap.pauseReason && PAUSE_REASON_TEXT[ttsSnap.pauseReason]
@@ -326,13 +242,8 @@ export default function SmartReaderDock({
         ? `Capítulo exigente (${coverageValue}%) · Cadencia dosifica frases densas.`
         : "Lectura en otro idioma · Cadencia y Escucha facilitan seguir el ritmo.";
 
-  const currentPresetMeta =
-    READING_PRESETS.find((p) => p.id === activePreset) ?? {
-      icon: "more",
-      shortLabel: "Ajustado",
-      label: "Personalizado",
-      description: "Opciones avanzadas personalizadas",
-    };
+  const currentPresetLabel =
+    READING_PRESETS.find((p) => p.id === activePreset)?.label ?? "Personalizado";
 
   // Cierra el popover si se presiona la tecla Escape
   useEffect(() => {
@@ -397,40 +308,11 @@ export default function SmartReaderDock({
     window.setTimeout(() => setWordCapturedToast(false), 1800);
   };
 
-  const isNeuralVoice =
-    ttsSnap.activeEngine === "kitten-neural" || ttsSnap.activeEngine === "piper-neural";
-
   return (
     <>
-      {/* Botón flotante discreto del Michi en Modo Lienzo Puro. Sin gato
-          (apagado o presencia «off») no hay botón: salir es tocar el centro. */}
-      {onOpenCatCorner && (
-      <div
-        className={`reader-pure-canvas-cat ${isPureCanvas ? "is-visible" : ""}`}
-        aria-hidden={!isPureCanvas}
-      >
-        <button
-          type="button"
-          className="reader-mini-cat-btn"
-          onClick={onOpenCatCorner}
-          aria-label="Abrir rincón de tu gato o salir de lienzo puro"
-          title="Toca para interactuar o salir de Lienzo Puro"
-          tabIndex={isPureCanvas ? 0 : -1}
-          disabled={!isPureCanvas}
-        >
-          <span className="reader-mini-cat-avatar" aria-hidden="true">
-            <Icon name="sparkles" size={16} />
-          </span>
-          {isAudioMode && ttsSnap.status === "speaking" && (
-            <span className="reader-mini-audio-dot" aria-label="Audio reproduciéndose" />
-          )}
-        </button>
-      </div>
-      )}
-
       {/* DOCK ÚNICO INFERIOR INTELIGENTE */}
       <div
-        className={`reader-dock-shell reader-dock-wrapper reader-smart-dock-wrapper ${isPureCanvas ? "is-pure-canvas" : ""}`}
+        className={`reader-smart-dock-wrapper ${isPureCanvas ? "is-pure-canvas" : ""}`}
         data-hidden={isPureCanvas || undefined}
         ref={popoverRef}
       >
@@ -448,16 +330,6 @@ export default function SmartReaderDock({
           </div>
         )}
 
-        {/* Píldora de Progreso Invisible (Fase 1 Anti-Abandono - Cero CLS) */}
-        {!isPureCanvas && !isAudioMode && (
-          <div
-            className={`reader-progress-invisible-pill ${isPillHidden ? "is-hidden" : ""}`}
-            role="status"
-            aria-label={`Llevas ${displayProgress}% · ${displayWeeklyWords} palabras nuevas esta semana`}
-          >
-            Llevas {displayProgress}% · {displayWeeklyWords} palabras nuevas esta semana
-          </div>
-        )}
         {/* Backdrop transparente que intercepta el toque exterior para cerrar el popover sin pasar de página */}
         {isModeSheetOpen && !isAudioMode && (
           <div
@@ -654,8 +526,38 @@ export default function SmartReaderDock({
           <div
             className="dock-mode-popover reader-mode-popover"
             role="dialog"
-            aria-label="Elegir modo de lectura"
+            aria-label="Más opciones de lectura"
           >
+            {onRecap || onOpenBookTools ? (
+              <div className="dock-more-actions">
+                {onRecap ? (
+                  <button
+                    type="button"
+                    className="dock-more-action dock-recap-trigger"
+                    onClick={() => {
+                      closeModeSheet();
+                      onRecap();
+                    }}
+                  >
+                    <Icon name="journey" size={18} />
+                    <span>Recuperar el hilo</span>
+                  </button>
+                ) : null}
+                {onOpenBookTools ? (
+                  <button
+                    type="button"
+                    className="dock-more-action"
+                    onClick={() => {
+                      closeModeSheet();
+                      onOpenBookTools();
+                    }}
+                  >
+                    <Icon name="book" size={18} />
+                    <span>Herramientas del libro</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {showContextualHint ? (
               <p className="reader-mode-context-hint" role="note">
                 {contextualHintText}
@@ -688,25 +590,6 @@ export default function SmartReaderDock({
                   </button>
                 );
               })}
-              {onStartAudio ? (
-                <button
-                  type="button"
-                  className="reader-mode-card reader-mode-card--audio"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeModeSheet();
-                    onStartAudio();
-                  }}
-                >
-                  <span className="reader-mode-card-icon" aria-hidden="true">
-                    <Icon name="headphones" size={18} />
-                  </span>
-                  <strong className="reader-mode-card-title">Escucha</strong>
-                  <span className="reader-mode-card-desc">
-                    Voz neural sincronizada para descanso visual o L2
-                  </span>
-                </button>
-              ) : null}
             </div>
             {activePreset === "custom" ? (
               <p className="meta reader-mode-adjusted">Ajustado a tu gusto. Elige un modo para restablecerlo.</p>
@@ -848,30 +731,6 @@ export default function SmartReaderDock({
                 </p>
               </div>
             ) : null}
-            <div className="dock-mode-popover-footer reader-mode-popover-footer">
-              {onOpenOpticalRecipe ? (
-                <button
-                  type="button"
-                  className="reader-mode-recipe-link"
-                  onClick={() => {
-                    closeModeSheet();
-                    onOpenOpticalRecipe();
-                  }}
-                >
-                  Ajustar a tus ojos (30 s)
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="dock-mode-customize-btn reader-mode-customize-link"
-                onClick={() => {
-                  closeModeSheet();
-                  onOpenAdvancedSettings();
-                }}
-              >
-                Personalizar opciones avanzadas…
-              </button>
-            </div>
           </div>
         )}
 
@@ -973,7 +832,7 @@ export default function SmartReaderDock({
         )}
 
         <nav
-          className={`smart-reader-dock reader-smart-dock reader-dock ${isAudioMode ? "is-audio-mode" : "is-reading-mode"}`}
+          className={`smart-reader-dock ${isAudioMode ? "is-audio-mode" : "is-reading-mode"}`}
           aria-label={isAudioMode ? "Controles de voz y ritmo" : "Barra de lectura"}
         >
           {/* Asiento del Gato (Perch Mode: reposando sobre la esquina superior derecha de la cápsula) */}
@@ -986,262 +845,228 @@ export default function SmartReaderDock({
             </div>
           ) : null}
 
-          {!isAudioMode ? (
-            /* ================= MODO LECTURA ================= */
-            <>
+          {/* El avance es el mismo en lectura y en voz: solo cambian los controles. */}
+          <div className="dock-progress">
+            <div className="dock-progress-row">
+              {pauseText ? (
+                <span className="dock-audio-pause-reason" role="status">{pauseText}</span>
+              ) : (
+                <span className="dock-chapter-text">{progressLabel}</span>
+              )}
+              {errorText && !isAudioMode ? (
+                <span className="dock-error-text" role="alert">
+                  {errorText}
+                </span>
+              ) : null}
+              {bookPct != null ? <span className="dock-progress-pct">{bookPct} %</span> : null}
+            </div>
+            {bookPct != null ? (
               <div
-                className="dock-progress-meta dock-section dock-progress-info"
-                title={progressMeta.title || progressText}
+                className="dock-progress-track"
+                role="progressbar"
+                aria-label="Avance del libro"
+                aria-valuenow={bookPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
               >
-                <span className="dock-chapter-text">{progressMeta.compact || progressText}</span>
-                {errorText ? (
-                  <span className="dock-error-text" role="alert">
-                    {errorText}
-                  </span>
+                <span style={{ inlineSize: `${bookPct}%` }} />
+              </div>
+            ) : null}
+          </div>
+
+          {!isAudioMode ? (
+            <div className="dock-tools">
+              {onStartAudio ? (
+                <button
+                  type="button"
+                  className="dock-tool dock-listen-trigger"
+                  onClick={onStartAudio}
+                  aria-label="Escuchar página en voz alta"
+                >
+                  <Icon name="headphones" size={22} />
+                  <span>Escuchar</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="dock-tool dock-appearance-trigger"
+                onClick={onOpenAdvancedSettings}
+                aria-label="Apariencia y ayudas"
+              >
+                <Icon name="text" size={22} />
+                <span>Apariencia</span>
+              </button>
+              {onOpenGlossary ? (
+                <button
+                  type="button"
+                  className="dock-tool dock-glossary-trigger"
+                  onClick={onOpenGlossary}
+                  aria-label={
+                    coverageValue !== null
+                      ? `Glosario. Conoces el ${coverageValue} % del vocabulario del capítulo`
+                      : undefined
+                  }
+                >
+                  <Icon name="book" size={22} />
+                  <span>Glosario</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="dock-tool dock-mode-trigger"
+                onClick={toggleModeSheet}
+                aria-expanded={isModeSheetOpen}
+                aria-label={`Más. Modo de lectura: ${currentPresetLabel}`}
+              >
+                <Icon name="more" size={22} />
+                <span>Más</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="dock-transport">
+                {onCaptureWord ? (
+                  <button
+                    type="button"
+                    className={`dock-transport-btn dock-audio-capture-btn ${wordCapturedToast ? "is-captured" : ""}`}
+                    onClick={handleCapture}
+                    disabled={ttsSnap.status === "preparing"}
+                    aria-label={
+                      wordCapturedToast ? "Palabra guardada" : "Guardar palabra difícil de esta frase"
+                    }
+                    title="Guardar palabra difícil de esta frase"
+                  >
+                    <Icon name={wordCapturedToast ? "check" : "star"} size={22} />
+                  </button>
+                ) : null}
+                {onPrevSentence ? (
+                  <button
+                    type="button"
+                    className="dock-transport-btn dock-audio-step-btn"
+                    onClick={onPrevSentence}
+                    disabled={ttsSnap.status === "preparing"}
+                    aria-label="Frase anterior"
+                    title="Frase anterior"
+                  >
+                    <Icon name="skip-back" size={24} />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="dock-audio-play-btn"
+                  onClick={() => {
+                    unlockAudioContext();
+                    onTogglePlayPause();
+                  }}
+                  disabled={ttsSnap.status === "preparing"}
+                  aria-label={
+                    ttsSnap.status === "preparing"
+                      ? "Preparando voz"
+                      : ttsSnap.status === "speaking"
+                        ? "Pausar lectura"
+                        : "Reanudar lectura"
+                  }
+                >
+                  <Icon
+                    name={
+                      ttsSnap.status === "preparing"
+                        ? "clock"
+                        : ttsSnap.status === "speaking"
+                          ? "pause"
+                          : "play"
+                    }
+                    size={26}
+                  />
+                </button>
+                {onNextSentence ? (
+                  <button
+                    type="button"
+                    className="dock-transport-btn dock-audio-step-btn"
+                    onClick={onNextSentence}
+                    disabled={ttsSnap.status === "preparing"}
+                    aria-label="Frase siguiente"
+                    title="Frase siguiente"
+                  >
+                    <Icon name="skip-forward" size={24} />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="dock-transport-btn dock-audio-close-btn"
+                  onClick={onStopAudio}
+                  aria-label="Detener audio y volver a lectura silenciosa"
+                  title="Volver a lectura silenciosa"
+                >
+                  <Icon name="close" size={22} />
+                </button>
+              </div>
+
+              <div className="dock-tools">
+                <button
+                  type="button"
+                  className="dock-tool dock-speed-btn"
+                  onClick={onCycleSpeed}
+                  aria-label={`Velocidad de voz: ${ttsSnap.rate}×`}
+                >
+                  <span className="dock-tool-value">{`${ttsSnap.rate}×`}</span>
+                  <span>Velocidad</span>
+                </button>
+                {onSetRhythm || onToggleWhisperGloss ? (
+                  <button
+                    type="button"
+                    className="dock-tool dock-rhythm-btn"
+                    data-active={rhythm !== "continuous" || whisperGloss || undefined}
+                    onClick={() => {
+                      setIsSleepMenuOpen(false);
+                      setIsRhythmMenuOpen((v) => !v);
+                    }}
+                    aria-label="Ritmo de escucha"
+                    aria-expanded={isRhythmMenuOpen}
+                  >
+                    <Icon name="wave" size={22} />
+                    <span>Ritmo</span>
+                  </button>
+                ) : null}
+                {onSetSleepTimer ? (
+                  <button
+                    type="button"
+                    className="dock-tool dock-sleep-btn"
+                    data-active={sleepActive || undefined}
+                    onClick={() => {
+                      setIsRhythmMenuOpen(false);
+                      setIsSleepMenuOpen((v) => !v);
+                    }}
+                    aria-label={
+                      sleepRemainingMin != null
+                        ? `Temporizador de sueño: ${sleepRemainingMin} minutos restantes`
+                        : sleepAtChapterEnd
+                          ? "Temporizador de sueño: fin de capítulo"
+                          : "Temporizador de sueño"
+                    }
+                    aria-expanded={isSleepMenuOpen}
+                  >
+                    <Icon name="moon" size={22} />
+                    <span>
+                      {sleepRemainingMin != null
+                        ? `${sleepRemainingMin} min`
+                        : sleepAtChapterEnd
+                          ? "Fin de cap."
+                          : "Temporizador"}
+                    </span>
+                  </button>
+                ) : null}
+                {onOpenVoiceSelector ? (
+                  <button
+                    type="button"
+                    className="dock-tool dock-voice-btn"
+                    onClick={onOpenVoiceSelector}
+                    aria-label="Elegir voz"
+                  >
+                    <Icon name="speaker" size={22} />
+                    <span>Voz</span>
+                  </button>
                 ) : null}
               </div>
-
-              <div className="dock-actions-group">
-                {coveragePct != null && !Number.isNaN(coveragePct) && (
-                  <button
-                    type="button"
-                    className={`smart-dock-btn smart-dock-pill ${getCoverageBandClass(coveragePct)}`}
-                    onClick={onOpenGlossary}
-                    aria-label={`Vocabulario conocido del capítulo: ${Math.round(coveragePct)}%. Toca para abrir el glosario`}
-                    title="Ver palabras de este capítulo"
-                  >
-                    <span className="smart-dock-pill-label">Vocab.</span>{" "}
-                    <strong>{Math.round(coveragePct)}%</strong>
-                  </button>
-                )}
-
-                {/* Selector de los 3 Modos Humanos */}
-                <button
-                  type="button"
-                  className="dock-action-btn dock-pill-btn dock-mode-trigger"
-                  onClick={toggleModeSheet}
-                  aria-expanded={isModeSheetOpen}
-                  aria-label={`Modo de lectura: ${currentPresetMeta.label}. Toque para cambiar`}
-                  title="Modo de lectura y ayudas visuales"
-                >
-                  <span aria-hidden="true">
-                    <Icon name={currentPresetMeta.icon as IconName} size={14} />
-                  </span>
-                  <span>{currentPresetMeta.shortLabel}</span>
-                </button>
-
-                {/* Botón directo de 1 toque para escuchar en voz alta */}
-                {onStartAudio && (
-                  <button
-                    type="button"
-                    className="dock-action-btn dock-pill-btn dock-listen-trigger"
-                    onClick={onStartAudio}
-                    aria-label="Escuchar página en voz alta"
-                    title="Escuchar en voz alta (TTS)"
-                  >
-                    <Icon name="headphones" size={14} />
-                    <span className="dock-action-label-collapsible">Escuchar</span>
-                  </button>
-                )}
-
-                {/* Resumen de atención (Hilo) */}
-                {onRecap && (
-                  <button
-                    type="button"
-                    className="dock-action-btn dock-pill-btn dock-recap-trigger"
-                    onClick={onRecap}
-                    aria-label="Recuperar el hilo de esta página"
-                    title="Recuperar el hilo (resumen de atención)"
-                  >
-                    <Icon name="journey" size={14} />
-                    <span className="dock-action-label-collapsible">Hilo</span>
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            /* ================= MODO AUDIO / TTS ================= */
-            <>
-            <div className="dock-audio-status" role="status" title={progressMeta.title || progressText}>
-              <span className="dock-chapter-text">{progressMeta.compact || progressText}</span>
-              {pauseText ? (
-                <span className="dock-audio-pause-reason">{pauseText}</span>
-              ) : null}
-            </div>
-            <div className="dock-actions-group dock-audio-group">
-              {/* Frase anterior */}
-              {onPrevSentence ? (
-                <button
-                  type="button"
-                  className="dock-audio-btn dock-audio-step-btn dock-pill-btn"
-                  onClick={onPrevSentence}
-                  disabled={ttsSnap.status === "preparing"}
-                  aria-label="Frase anterior"
-                  title="Frase anterior"
-                >
-                  <Icon name="skip-back" size={20} />
-                </button>
-              ) : null}
-
-              {/* Play / Pausa */}
-              <button
-                type="button"
-                className="dock-audio-play-btn dock-pill-btn"
-                onClick={() => {
-                  unlockAudioContext();
-                  onTogglePlayPause();
-                }}
-                disabled={ttsSnap.status === "preparing"}
-                aria-label={
-                  ttsSnap.status === "preparing"
-                    ? "Preparando voz"
-                    : ttsSnap.status === "speaking"
-                      ? "Pausar lectura"
-                      : "Reanudar lectura"
-                }
-              >
-                <Icon
-                  name={
-                    ttsSnap.status === "preparing"
-                      ? "clock"
-                      : ttsSnap.status === "speaking"
-                        ? "pause"
-                        : "play"
-                  }
-                  size={20}
-                />
-                <span className="dock-action-label-collapsible">
-                  {ttsSnap.status === "preparing"
-                    ? "Preparando"
-                    : ttsSnap.status === "speaking"
-                      ? "Pausa"
-                      : "Seguir"}
-                </span>
-              </button>
-
-              {/* Frase siguiente */}
-              {onNextSentence ? (
-                <button
-                  type="button"
-                  className="dock-audio-btn dock-audio-step-btn dock-pill-btn"
-                  onClick={onNextSentence}
-                  disabled={ttsSnap.status === "preparing"}
-                  aria-label="Frase siguiente"
-                  title="Frase siguiente"
-                >
-                  <Icon name="skip-forward" size={20} />
-                </button>
-              ) : null}
-
-              {/* Velocidad */}
-              <button
-                type="button"
-                className="dock-audio-pill-btn dock-pill-btn"
-                onClick={onCycleSpeed}
-                aria-label="Velocidad de voz"
-                title="Cambiar velocidad"
-              >
-                {`${ttsSnap.rate}×`}
-              </button>
-
-              {/* Ritmo de escucha y glosa susurrada */}
-              {onSetRhythm || onToggleWhisperGloss ? (
-                <button
-                  type="button"
-                  className={`dock-audio-pill-btn dock-pill-btn dock-rhythm-btn ${rhythm !== "continuous" || whisperGloss ? "is-rhythm-active" : ""}`}
-                  onClick={() => {
-                    setIsSleepMenuOpen(false);
-                    setIsRhythmMenuOpen((v) => !v);
-                  }}
-                  aria-label="Ritmo de escucha"
-                  aria-expanded={isRhythmMenuOpen}
-                  title="Ritmo de escucha"
-                >
-                  <Icon name="wave" size={16} />
-                  <span className="dock-action-label-collapsible">
-                    {rhythm === "guided"
-                      ? " Acompañado"
-                      : rhythm === "breath"
-                        ? " Respiro"
-                        : rhythm === "double"
-                          ? " Doble"
-                          : " Ritmo"}
-                  </span>
-                </button>
-              ) : null}
-
-              {/* Temporizador de sueño */}
-              {onSetSleepTimer ? (
-                <button
-                  type="button"
-                  className="dock-audio-pill-btn dock-pill-btn dock-sleep-btn"
-                  onClick={() => {
-                    setIsRhythmMenuOpen(false);
-                    setIsSleepMenuOpen((v) => !v);
-                  }}
-                  aria-label={
-                    sleepRemainingMin != null
-                      ? `Temporizador de sueño: ${sleepRemainingMin} minutos restantes`
-                      : sleepAtChapterEnd
-                        ? "Temporizador de sueño: fin de capítulo"
-                        : "Temporizador de sueño"
-                  }
-                  aria-expanded={isSleepMenuOpen}
-                  title="Temporizador de sueño"
-                >
-                  <Icon name="moon" size={16} />
-                  {sleepRemainingMin != null ? (
-                    <span>{sleepRemainingMin}m</span>
-                  ) : sleepAtChapterEnd ? (
-                    <span>Cap.</span>
-                  ) : null}
-                </button>
-              ) : null}
-
-              {/* Selector de Voz */}
-              {onOpenVoiceSelector ? (
-                <button
-                  type="button"
-                  className={`dock-audio-pill-btn dock-pill-btn ${isNeuralVoice ? "is-hd-active" : ""}`}
-                  onClick={onOpenVoiceSelector}
-                  aria-label="Elegir voz"
-                  title={isNeuralVoice ? "Voz neural HD activa" : "Voz del sistema. Toca para cambiar o descargar HD"}
-                >
-                  <span aria-hidden="true">
-                    <Icon name={isNeuralVoice ? "sparkles" : "speaker"} size={14} />
-                  </span>
-                  <span className="dock-action-label-collapsible">{isNeuralVoice ? " Voz HD" : " Voz"}</span>
-                </button>
-              ) : null}
-
-              {/* Captura al Cuaderno de la frase actual */}
-              {onCaptureWord ? (
-                <button
-                  type="button"
-                  className={`dock-audio-pill-btn dock-pill-btn dock-audio-capture-btn ${wordCapturedToast ? "is-captured" : ""}`}
-                  onClick={handleCapture}
-                  disabled={ttsSnap.status === "preparing"}
-                  aria-label="Guardar palabra difícil de esta frase"
-                  title="Guardar palabra difícil de esta frase"
-                >
-                  <span aria-hidden="true">
-                    <Icon name={wordCapturedToast ? "check" : "star"} size={14} />
-                  </span>
-                  <span className="dock-action-label-collapsible">{wordCapturedToast ? " Guardada" : " Joya"}</span>
-                </button>
-              ) : null}
-
-              {/* Volver a lectura silenciosa */}
-              <button
-                type="button"
-                className="dock-audio-close-btn dock-pill-btn"
-                onClick={onStopAudio}
-                aria-label="Detener audio y volver a lectura silenciosa"
-                title="Volver a lectura silenciosa"
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
             </>
           )}
         </nav>

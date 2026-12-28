@@ -3,8 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SmartReaderDock, {
-  formatCompactProgress,
-  getCoverageBandClass,
+  expandProgressText,
   type SmartReaderDockProps,
 } from "./SmartReaderDock";
 import type { TtsSnapshot } from "../lib/ttsTypes";
@@ -70,15 +69,18 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     });
   };
 
-  it("renderiza el modo lectura con progreso, preset activo, escuchar y botón de hilo", () => {
-    render();
+  it("el modo lectura muestra el avance y sus cuatro herramientas con nombre", () => {
+    render({ bookProgressPct: 18, onOpenGlossary: vi.fn() });
 
-    expect(container.textContent).toContain("Pág. 14 · ~4m");
-    const progressEl = container.querySelector(".dock-progress-meta") as HTMLElement;
-    expect(progressEl?.title).toBe("Página 14 de 62 — ~4 min restantes");
-    expect(container.textContent).toContain("Papel");
-    expect(container.textContent).toContain("Escuchar");
-    expect(container.textContent).toContain("Hilo");
+    expect(container.querySelector(".dock-progress-row")?.textContent).toBe(
+      "Página 14 de 62 · ~4 min18 %",
+    );
+    expect(
+      container.querySelector(".dock-progress-track")?.getAttribute("aria-valuenow"),
+    ).toBe("18");
+    expect(
+      [...container.querySelectorAll(".dock-tool")].map((tool) => tool.textContent),
+    ).toEqual(["Escuchar", "Apariencia", "Glosario", "Más"]);
 
     // Botón escuchar dispara onStartAudio
     const listenBtn = container.querySelector(".dock-listen-trigger") as HTMLButtonElement;
@@ -86,11 +88,9 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     act(() => listenBtn.click());
     expect(defaultProps.onStartAudio).toHaveBeenCalledTimes(1);
 
-    // Botón hilo dispara onRecap
-    const recapBtn = container.querySelector(".dock-recap-trigger") as HTMLButtonElement;
-    expect(recapBtn).not.toBeNull();
-    act(() => recapBtn.click());
-    expect(defaultProps.onRecap).toHaveBeenCalledTimes(1);
+    act(() => (container.querySelector(".dock-appearance-trigger") as HTMLButtonElement).click());
+    expect(defaultProps.onOpenAdvancedSettings).toHaveBeenCalledTimes(1);
+
   });
 
   it("«atrás» cierra el popover de modos en vez de salir del libro", () => {
@@ -103,6 +103,21 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       window.dispatchEvent(new Event("popstate"));
     });
     expect(container.querySelector(".reader-mode-popover")).toBeNull();
+  });
+
+  it("«Más» reúne el hilo y las herramientas del libro, y se cierra al elegir", () => {
+    const onOpenBookTools = vi.fn();
+    render({ onOpenBookTools });
+    const more = container.querySelector(".dock-mode-trigger") as HTMLButtonElement;
+    act(() => more.click());
+    act(() => (container.querySelectorAll(".dock-more-action")[1] as HTMLButtonElement).click());
+    expect(onOpenBookTools).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".reader-mode-popover")).toBeNull();
+    act(() => more.click());
+    const recapBtn = container.querySelector(".dock-recap-trigger") as HTMLButtonElement;
+    expect(recapBtn).not.toBeNull();
+    act(() => recapBtn.click());
+    expect(defaultProps.onRecap).toHaveBeenCalledTimes(1);
   });
 
   it("el popover ofrece el segmentado de maquetación sin cerrarse", () => {
@@ -141,17 +156,13 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     expect(onStopPacer).toHaveBeenCalledTimes(1);
   });
 
-  it("abre el popover con los 4 Modos Científicos (Papel, Enfoque, Cadencia, Escucha) y acciones de sesión", () => {
+  it("«Más» abre los 3 modos (Papel, Enfoque, Cadencia) y las acciones de sesión", () => {
     const onSelectPreset = vi.fn();
-    const onStartAudio = vi.fn();
-    const onOpenAdvancedSettings = vi.fn();
     const onOpenDeepReading = vi.fn();
     const onStartAudio5Min = vi.fn();
     const onSelectSoundscape = vi.fn();
     render({
       onSelectPreset,
-      onStartAudio,
-      onOpenAdvancedSettings,
       onOpenDeepReading,
       onStartAudio5Min,
       onSelectSoundscape,
@@ -163,14 +174,13 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     const modeBtn = container.querySelector(".dock-mode-trigger") as HTMLButtonElement;
     act(() => modeBtn.click());
 
-    // El popover debe aparecer con las 4 tarjetas
+    // El popover debe aparecer con las 3 tarjetas
     const popover = container.querySelector(".reader-mode-popover");
     expect(popover).not.toBeNull();
     expect(popover?.textContent).toContain("Papel");
     expect(popover?.textContent).toContain("Enfoque");
     expect(popover?.textContent).toContain("Cadencia");
-    expect(popover?.textContent).toContain("Escucha");
-    expect(container.querySelectorAll(".reader-mode-card")).toHaveLength(4);
+    expect(container.querySelectorAll(".reader-mode-card")).toHaveLength(3);
 
     // Sin onSelectLayout no hay segmentado
     expect(container.querySelector(".reader-mode-layout")).toBeNull();
@@ -204,20 +214,6 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     act(() => container.querySelectorAll<HTMLButtonElement>(".reader-mode-session-btn")[1].click());
     expect(onStartAudio5Min).toHaveBeenCalledTimes(1);
     expect(container.querySelector(".reader-mode-popover")).toBeNull();
-
-    // Reabrir y probar tarjeta Escucha (card 3)
-    act(() => modeBtn.click());
-    const audioCard = container.querySelector(".reader-mode-card--audio") as HTMLButtonElement;
-    act(() => audioCard.click());
-    expect(onStartAudio).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(".reader-mode-popover")).toBeNull();
-
-    // Reabrir y abrir avanzadas
-    act(() => modeBtn.click());
-    const customizeBtn = container.querySelector(".reader-mode-customize-link") as HTMLButtonElement;
-    expect(customizeBtn).not.toBeNull();
-    act(() => customizeBtn.click());
-    expect(onOpenAdvancedSettings).toHaveBeenCalledTimes(1);
   });
 
   it("la luna abre el sheet de sueño, elige tiempo y fin de capítulo, y alterna continuar", () => {
@@ -326,7 +322,7 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       onSetSleepTimer: vi.fn(),
     });
     const moon = container.querySelector(".dock-sleep-btn") as HTMLButtonElement;
-    expect(moon.textContent).toContain("15m");
+    expect(moon.textContent).toContain("15 min");
     expect(moon.getAttribute("aria-label")).toContain("15 minutos restantes");
   });
 
@@ -348,12 +344,12 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       onStopAudio,
     });
 
-    const dock = container.querySelector(".reader-smart-dock");
+    const dock = container.querySelector(".smart-reader-dock");
     expect(dock?.classList.contains("is-audio-mode")).toBe(true);
 
     // Play/Pausa
     const playBtn = container.querySelector(".dock-audio-play-btn") as HTMLButtonElement;
-    expect(playBtn.textContent).toContain("Pausa");
+    expect(playBtn.getAttribute("aria-label")).toBe("Pausar lectura");
     act(() => playBtn.click());
     expect(onTogglePlayPause).toHaveBeenCalledTimes(1);
 
@@ -368,17 +364,13 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     // Velocidad
     expect(container.textContent).toContain("1.15×");
 
-    // Motor HD badge
-    expect(container.textContent).toContain("Voz HD");
-    expect(container.querySelector(".icon--sparkles")).toBeTruthy();
-
     // Capturar joya léxica al Cuaderno
     const captureBtn = container.querySelector(".dock-audio-capture-btn") as HTMLButtonElement;
     expect(captureBtn).not.toBeNull();
     expect(captureBtn.getAttribute("aria-label")).toBe("Guardar palabra difícil de esta frase");
     act(() => captureBtn.click());
     expect(onCaptureWord).toHaveBeenCalledTimes(1);
-    expect(captureBtn.textContent).toContain("Guardada");
+    expect(captureBtn.getAttribute("aria-label")).toBe("Palabra guardada");
 
     // Salir del modo audio
     const closeBtn = container.querySelector(".dock-audio-close-btn") as HTMLButtonElement;
@@ -386,28 +378,13 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     expect(onStopAudio).toHaveBeenCalledTimes(1);
   });
 
-  it("activa Modo Lienzo Puro ocultando el dock y mostrando al michi discreto", () => {
-    const onOpenCatCorner = vi.fn();
-    render({
-      isPureCanvas: true,
-      onOpenCatCorner,
-    });
+  it("en reposo el dock se retira y no queda ningún botón sobre el texto", () => {
+    render({ isPureCanvas: true });
 
     const dockWrapper = container.querySelector(".reader-smart-dock-wrapper");
     expect(dockWrapper?.classList.contains("is-pure-canvas")).toBe(true);
     expect(dockWrapper?.getAttribute("data-hidden")).toBe("true");
-
-    const miniCat = container.querySelector(".reader-pure-canvas-cat");
-    expect(miniCat?.classList.contains("is-visible")).toBe(true);
-
-    const miniCatBtn = container.querySelector(".reader-mini-cat-btn") as HTMLButtonElement;
-    act(() => miniCatBtn.click());
-    expect(onOpenCatCorner).toHaveBeenCalledTimes(1);
-  });
-
-  it("sin gato (apagado o presencia «off») el Lienzo Puro no muestra al michi", () => {
-    render({ isPureCanvas: true });
-    expect(container.querySelector(".reader-pure-canvas-cat")).toBeNull();
+    expect(container.children).toHaveLength(1);
   });
 
   describe("Fase 3: Sugerencia Silenciosa de Neuro-Foco en SmartReaderDock", () => {
@@ -584,53 +561,13 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     });
   });
 
-  describe("Fase 1: Geometría Responsiva, Popover sin Colisión y Cápsula", () => {
-    it("formatCompactProgress formatea texto largo a versión compacta y genera title accesible", () => {
-      const capResult = formatCompactProgress("Cap. 13 de 96 · ~5 min");
-      expect(capResult.compact).toBe("Cap. 13 · ~5m");
-      expect(capResult.title).toBe("Capítulo 13 de 96 — ~5 min restantes");
-
-      const pagResult = formatCompactProgress("Pág. 14 de 62 · ~4 min");
-      expect(pagResult.compact).toBe("Pág. 14 · ~4m");
-      expect(pagResult.title).toBe("Página 14 de 62 — ~4 min restantes");
-
-      const noMinResult = formatCompactProgress("Cap. 5 de 20");
-      expect(noMinResult.compact).toBe("Cap. 5");
-      expect(noMinResult.title).toBe("Capítulo 5 de 20");
-    });
-
-    it("incluye etiquetas colapsables dock-action-label-collapsible en botones de acción", () => {
-      render();
-
-      const listenLabel = container.querySelector(".dock-listen-trigger .dock-action-label-collapsible");
-      expect(listenLabel).not.toBeNull();
-      expect(listenLabel?.textContent).toBe("Escuchar");
-
-      const recapLabel = container.querySelector(".dock-recap-trigger .dock-action-label-collapsible");
-      expect(recapLabel).not.toBeNull();
-      expect(recapLabel?.textContent).toBe("Hilo");
-    });
-
-    it("el popover incluye dock-mode-popover-footer y botón con dock-mode-customize-btn", () => {
-      render();
-
-      const modeBtn = container.querySelector(".dock-mode-trigger") as HTMLButtonElement;
-      act(() => modeBtn.click());
-
-      const popover = container.querySelector(".dock-mode-popover");
-      expect(popover).not.toBeNull();
-
-      const footer = container.querySelector(".dock-mode-popover-footer");
-      expect(footer).not.toBeNull();
-
-      const customizeBtn = footer?.querySelector(".dock-mode-customize-btn") as HTMLButtonElement;
-      expect(customizeBtn).not.toBeNull();
-      expect(customizeBtn.textContent).toContain("Personalizar opciones avanzadas");
-    });
+  it("expandProgressText dice capítulo y página con todas sus letras", () => {
+    expect(expandProgressText("Cap. 13 de 96 · ~5 min")).toBe("Capítulo 13 de 96 · ~5 min");
+    expect(expandProgressText("Pág. 14 de 62 · ~4 min")).toBe("Página 14 de 62 · ~4 min");
   });
 
   describe("Fase 3: Acoplamiento del Gato (Perch Mode) y Backdrop de Inmersión", () => {
-    it("posa al gato en dock-companion-perch sobre la repisa de la cápsula sin invadir dock-actions-group", () => {
+    it("posa al gato en dock-companion-perch sobre la barra sin invadir las herramientas", () => {
       const companionNode = h("div", { "data-testid": "mock-cat" }, "Michi");
       render({ companionSlot: companionNode });
 
@@ -638,9 +575,8 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       expect(perchSlot).not.toBeNull();
       expect(perchSlot?.textContent).toContain("Michi");
 
-      // dock-actions-group NO contiene el slot del gato (libera 40px horizontales)
-      const actionsGroup = container.querySelector(".dock-actions-group");
-      expect(actionsGroup?.querySelector(".dock-companion-slot")).toBeNull();
+      // Va sobre la barra, no entre las herramientas.
+      expect(container.querySelector(".dock-tools .dock-companion-slot")).toBeNull();
     });
 
     it("oculta suavemente al gato con data-popover-open cuando el popover de modos se abre", () => {
@@ -677,115 +613,18 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     });
   });
 
-  describe("Fase 2: Desambiguación del Porcentaje de Cobertura Léxica", () => {
-    it("getCoverageBandClass asigna las clases semánticas correctas según umbral", () => {
-      expect(getCoverageBandClass(96)).toBe("is-easy");
-      expect(getCoverageBandClass(95)).toBe("is-easy");
-      expect(getCoverageBandClass(92)).toBe("is-moderate");
-      expect(getCoverageBandClass(90)).toBe("is-moderate");
-      expect(getCoverageBandClass(89)).toBe("is-challenging");
-      expect(getCoverageBandClass(75)).toBe("is-challenging");
-    });
-
-    it("renderiza la píldora de vocabulario del capítulo con el prefijo Vocab. y clase semántica", () => {
-      const onOpenGlossary = vi.fn();
-      render({ coveragePct: 92, onOpenGlossary });
-
-      const pill = container.querySelector(".smart-dock-pill") as HTMLButtonElement;
-      expect(pill).not.toBeNull();
-      expect(pill.classList.contains("is-moderate")).toBe(true);
-      expect(pill.getAttribute("aria-label")).toBe(
-        "Vocabulario conocido del capítulo: 92%. Toca para abrir el glosario",
-      );
-      expect(pill.textContent).toContain("Vocab.");
-      expect(pill.textContent).toContain("92%");
-
-      act(() => pill.click());
-      expect(onOpenGlossary).toHaveBeenCalledTimes(1);
-    });
+  it("el glosario dice cuánto vocabulario del capítulo conoces", () => {
+    const onOpenGlossary = vi.fn();
+    render({ coveragePct: 92, onOpenGlossary });
+    const glossary = container.querySelector(".dock-glossary-trigger") as HTMLButtonElement;
+    expect(glossary.getAttribute("aria-label")).toBe(
+      "Glosario. Conoces el 92 % del vocabulario del capítulo",
+    );
+    act(() => glossary.click());
+    expect(onOpenGlossary).toHaveBeenCalledTimes(1);
   });
 
-  describe("Fase 1: Píldora de Progreso Invisible y Récord Contextual (Anti-Abandono)", () => {
-    it("renderiza la píldora de progreso con el formato exacto 'Llevas {progress}% · {weeklyWords} palabras nuevas esta semana'", () => {
-      render({
-        bookProgressPct: 42,
-        weeklyWordsCount: 7,
-      });
-
-      const pill = container.querySelector(".reader-progress-invisible-pill");
-      expect(pill).not.toBeNull();
-      expect(pill?.textContent?.trim()).toBe("Llevas 42% · 7 palabras nuevas esta semana");
-    });
-
-    it("auto-oculta la píldora cuando isReadingActive es true", () => {
-      render({
-        bookProgressPct: 60,
-        weeklyWordsCount: 12,
-        isReadingActive: true,
-      });
-
-      const pill = container.querySelector(".reader-progress-invisible-pill");
-      expect(pill).not.toBeNull();
-      expect(pill?.classList.contains("is-hidden")).toBe(true);
-    });
-
-    it("mantiene oculta la píldora tras hacer scroll y la muestra al revelar el chrome o cambiar de capítulo", () => {
-      vi.useFakeTimers();
-      try {
-        render({
-          progressText: "Cap. 2 de 8 · ~10 min",
-          bookProgressPct: 25,
-          weeklyWordsCount: 5,
-          isPureCanvas: false,
-        });
-
-        act(() => {
-          window.dispatchEvent(new Event("scroll"));
-          vi.advanceTimersByTime(3000);
-        });
-        expect(
-          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
-        ).toBe(true);
-
-        // Cambio de capítulo vuelve a revelar la píldora
-        render({
-          progressText: "Cap. 3 de 8 · ~12 min",
-          bookProgressPct: 38,
-          weeklyWordsCount: 5,
-          isPureCanvas: false,
-        });
-        expect(
-          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
-        ).toBe(false);
-
-        // Nuevo scroll la oculta; salir de lienzo puro la vuelve a revelar
-        act(() => {
-          window.dispatchEvent(new Event("scroll"));
-        });
-        expect(
-          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
-        ).toBe(true);
-
-        render({
-          progressText: "Cap. 3 de 8 · ~12 min",
-          bookProgressPct: 38,
-          weeklyWordsCount: 5,
-          isPureCanvas: true,
-        });
-        render({
-          progressText: "Cap. 3 de 8 · ~12 min",
-          bookProgressPct: 38,
-          weeklyWordsCount: 5,
-          isPureCanvas: false,
-        });
-        expect(
-          container.querySelector(".reader-progress-invisible-pill")?.classList.contains("is-hidden"),
-        ).toBe(false);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
+  describe("Récord contextual", () => {
     it("muestra el toast sutil de récord mensual cuando recordToast está presente", () => {
       render({
         recordToast: "Nuevo récord: tu lectura más larga este mes",
@@ -802,7 +641,7 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
     render({ ttsSnap: speakingSnap });
     const dock = container.querySelector(".is-audio-mode") as HTMLElement;
     expect(dock).not.toBeNull();
-    expect(dock.textContent).toContain("Pág. 14 · ~4m");
+    expect(dock.textContent).toContain("Página 14 de 62 · ~4 min");
     expect(dock.querySelectorAll("svg").length).toBeGreaterThanOrEqual(5);
     expect(dock.textContent).not.toMatch(/[⏮⏳⏸▶⏭★✓✕🏆🎧]/u);
     expect(dock.querySelector(".dock-audio-pause-reason")).toBeNull();
@@ -889,19 +728,6 @@ describe("SmartReaderDock (Track 2: Dock Inteligente Único)", () => {
       );
     });
 
-    it("abre Receta Óptica desde el pie del popover cuando onOpenOpticalRecipe está presente", () => {
-      const onOpenOpticalRecipe = vi.fn();
-      render({ onOpenOpticalRecipe });
-
-      act(() => (container.querySelector(".dock-mode-trigger") as HTMLButtonElement).click());
-      const recipeBtn = container.querySelector(".reader-mode-recipe-link") as HTMLButtonElement;
-      expect(recipeBtn).not.toBeNull();
-      expect(recipeBtn.textContent).toContain("Ajustar a tus ojos (30 s)");
-
-      act(() => recipeBtn.click());
-      expect(onOpenOpticalRecipe).toHaveBeenCalledTimes(1);
-      expect(container.querySelector(".reader-mode-popover")).toBeNull();
-    });
   });
 });
 

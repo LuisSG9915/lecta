@@ -72,7 +72,6 @@ test.describe("Lecta — espacio en modo páginas", () => {
   test("con las barras a la vista, el número de página se lee", async ({ page }) => {
     await openInPages(page);
     await expect(page.locator('.reader[data-dock-ghost="false"]')).toHaveCount(1);
-    await expect(page.locator(".reader-progress-invisible-pill")).toBeHidden();
     await expect(page.locator(".page-nav-count")).toBeVisible();
   });
 });
@@ -122,9 +121,8 @@ for (const layout of ["scroll", "pages"] as const) {
       const last = [...document.querySelectorAll(".book-content p")].at(-3)!;
       return last.textContent!.trim().split(/\s+/).slice(-2).join(" ");
     });
-    await page
-      .getByRole("button", { name: "Herramientas del libro" })
-      .evaluate((el) => (el as HTMLElement).click());
+    await page.locator(".dock-mode-trigger").evaluate((el) => (el as HTMLElement).click());
+    await page.getByRole("button", { name: "Herramientas del libro" }).click();
     await page.getByText("Buscar en el libro", { exact: true }).first().click();
     await page.locator("input.search-input").fill(query);
     await page.locator(".search-hit").last().click();

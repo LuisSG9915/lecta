@@ -11,7 +11,7 @@ const css = readFileSync(resolve(process.cwd(), "src/client/styles/reader.css"),
 describe("aviso del capítulo con el dock visible", () => {
   it("sube por encima del dock solo cuando las barras están visibles", () => {
     expect(css).toMatch(
-      /\.reader\[data-dock-ghost="false"\] \.reader-prep \{ inset-block-end: calc\(6\.75rem \+ env\(safe-area-inset-bottom\)\); \}/,
+      /\.reader\[data-dock-ghost="false"\] \.reader-prep \{ inset-block-end: calc\(var\(--dock-block\) \+ env\(safe-area-inset-bottom\)\); \}/,
     );
   });
 

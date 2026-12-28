@@ -62,8 +62,8 @@ test.describe("Lecta — Journeys Críticos de Estabilización", () => {
     await expect(bookContent).toBeVisible();
     await expect(bookContent).toContainText("Capítulo uno", { timeout: 15_000 });
 
-    // 4. Verificar que el progreso inicial se registra (barra superior visible y posición en IDB)
-    const progressBar = page.locator(".reader-bar-progress");
+    // 4. Verificar que el progreso inicial se registra (barra del dock visible y posición en IDB)
+    const progressBar = page.locator(".dock-progress-track");
     await expect(progressBar).toBeVisible();
 
     await expect

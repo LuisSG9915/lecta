@@ -1,26 +1,24 @@
 import { memo } from "react";
 import Icon from "../Icon";
-import { ProgressInk } from "../ProgressInk";
 
 export interface ReaderTopBarProps {
   onBack: () => void;
   title: string;
   author?: string;
-  progress: number;
   isZenFaded?: boolean;
   barsShown?: boolean;
   onOpenToc: () => void;
   hasRibbonHere?: boolean;
   onToggleRibbon?: () => void;
-  onOpenAppearance: () => void;
-  onOpenMore: () => void;
+  /** Ausentes cuando el dock de lectura ya los ofrece. */
+  onOpenAppearance?: () => void;
+  onOpenMore?: () => void;
 }
 
 function ReaderTopBarImpl({
   onBack,
   title,
   author,
-  progress,
   isZenFaded = false,
   barsShown = true,
   onOpenToc,
@@ -29,8 +27,6 @@ function ReaderTopBarImpl({
   onOpenAppearance,
   onOpenMore,
 }: ReaderTopBarProps) {
-  const percent = Math.round(progress * 100);
-
   return (
     <header
       className={`reader-bar ${isZenFaded ? "reader-head--faded" : ""}`.trim()}
@@ -75,6 +71,7 @@ function ReaderTopBarImpl({
           <Icon name="index" size={20} />
           <span className="reader-btn-text">Índice</span>
         </button>
+        {onOpenAppearance ? (
         <button
           type="button"
           className="btn--quiet reader-bar-btn reader-bar-btn--settings"
@@ -87,6 +84,8 @@ function ReaderTopBarImpl({
           </span>
           <span className="reader-btn-text">Apariencia</span>
         </button>
+        ) : null}
+        {onOpenMore ? (
         <button
           type="button"
           className="btn--quiet reader-bar-btn reader-bar-btn--more"
@@ -97,14 +96,7 @@ function ReaderTopBarImpl({
           <Icon name="more" size={20} />
           <span className="reader-btn-text">Más</span>
         </button>
-      </div>
-      <div className="reader-bar-progress" aria-hidden="true">
-        <ProgressInk
-          value={percent}
-          max={100}
-          variant="vermilion"
-          ariaValueText={`${percent}% del libro`}
-        />
+        ) : null}
       </div>
     </header>
   );

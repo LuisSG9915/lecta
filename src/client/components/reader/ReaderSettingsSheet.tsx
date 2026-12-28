@@ -1,4 +1,4 @@
-// Hoja «Opciones de lectura» del lector.
+// Hojas «Apariencia» y «Herramientas del libro» del lector.
 //
 // Extraída de Reader.tsx (Fase 7) sin cambiar comportamiento: es presentacional y
 // recibe el estado y los callbacks que antes vivían en el closure del lector.
@@ -22,7 +22,6 @@ export interface ReaderSettingsSheetProps {
   settings: ReaderSettings;
   updateSettings: (patch: Partial<ReaderSettings>) => void;
   settingsTab: ReaderSettingsTab;
-  setSettingsTab: (tab: ReaderSettingsTab) => void;
   closeSheet: () => void;
   theme: ThemeChoice;
   onThemeChange: (theme: ThemeChoice) => void;
@@ -63,7 +62,6 @@ export default function ReaderSettingsSheet({
   settings,
   updateSettings,
   settingsTab,
-  setSettingsTab,
   closeSheet,
   theme,
   onThemeChange,
@@ -88,10 +86,18 @@ export default function ReaderSettingsSheet({
   onOpenOpticalRecipe,
 }: ReaderSettingsSheetProps) {
   const [twoColumnsAvailable] = useState(() => twoColumnsFit() !== false);
+  const isAppearance = settingsTab !== "book";
+  const sheetTitle = isAppearance ? "Apariencia" : "Herramientas del libro";
   return (
-  <Sheet label="Opciones de lectura" onClose={closeSheet} closeOnBack={false}>
+  <Sheet
+    label={sheetTitle}
+    onClose={closeSheet}
+    closeOnBack={false}
+    // Apariencia deja ver la página: cada ajuste se comprueba en vivo.
+    variant={isAppearance ? "peek" : "default"}
+  >
     <div className="sheet-head">
-      <strong className="sheet-title">Opciones de lectura</strong>
+      <strong className="sheet-title">{sheetTitle}</strong>
       <button
         type="button"
         className="btn--quiet"
@@ -102,53 +108,8 @@ export default function ReaderSettingsSheet({
         Cerrar
       </button>
     </div>
-    <div className="sheet-tabs" role="tablist" aria-label="Categorías de opciones">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={settingsTab === "appearance" || settingsTab === "strategy"}
-        className="sheet-tab"
-        data-active={settingsTab === "appearance" || settingsTab === "strategy" || undefined}
-        onClick={() => setSettingsTab("appearance")}
-      >
-        Apariencia y ayudas
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={settingsTab === "book"}
-        className="sheet-tab"
-        data-active={settingsTab === "book" || undefined}
-        onClick={() => setSettingsTab("book")}
-      >
-        Herramientas del libro
-      </button>
-    </div>
-
-
-    {/* Pestaña: Apariencia y ayudas (SSOT) */}
-    {settingsTab === "appearance" || settingsTab === "strategy" ? (
-      <div role="tabpanel" aria-label="Apariencia y ayudas" className="sheet-panel">
-        {onOpenOpticalRecipe ? (
-          <div className="settings-recipe-banner">
-            <div className="settings-recipe-copy">
-              <strong>Ajustar a tus ojos (30 s)</strong>
-              <span>
-                4 comparaciones rápidas con este libro para hallar tu letra y espaciado óptimos.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn--quiet settings-recipe-btn"
-              onClick={() => {
-                closeSheet();
-                onOpenOpticalRecipe();
-              }}
-            >
-              Probar
-            </button>
-          </div>
-        ) : null}
+    {isAppearance ? (
+      <div className="sheet-panel">
         <ThemeMenu
           value={theme}
           onChange={onThemeChange}
@@ -166,10 +127,7 @@ export default function ReaderSettingsSheet({
           onToggleParagraphFocus={(checked) => {
             updateSettings({ paragraphFocus: checked });
           }}
-        />
-
-        <div className="setting-section">
-          <span className="setting-section-label">Maquetación</span>
+          beforeMore={
           <div className="setting-row">
             <span className="setting-label">Paginación</span>
             <div className="segmented" role="group" aria-label="Paginación">
@@ -191,6 +149,30 @@ export default function ReaderSettingsSheet({
               </button>
             </div>
           </div>
+          }
+        >
+        {onOpenOpticalRecipe ? (
+          <div className="settings-recipe-banner">
+            <div className="settings-recipe-copy">
+              <strong>Ajustar a tus ojos (30 s)</strong>
+              <span>
+                4 comparaciones rápidas con este libro para hallar tu letra y espaciado óptimos.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn--quiet settings-recipe-btn"
+              onClick={() => {
+                closeSheet();
+                onOpenOpticalRecipe();
+              }}
+            >
+              Probar
+            </button>
+          </div>
+        ) : null}
+        <div className="setting-section">
+          <span className="setting-section-label">Maquetación</span>
           {settings.layout === "pages" ? (
             <>
               {twoColumnsAvailable ? (
@@ -282,12 +264,13 @@ export default function ReaderSettingsSheet({
             </div>
           ) : null}
         </div>
+        </ThemeMenu>
+
       </div>
     ) : null}
 
-    {/* Pestaña 3: Libro */}
-    {settingsTab === "book" ? (
-      <div role="tabpanel" aria-label="Libro" className="sheet-panel">
+    {!isAppearance ? (
+      <div className="sheet-panel">
         <ReaderMoreMenu
           isOpen={true}
           embedded={true}

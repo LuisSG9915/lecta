@@ -336,6 +336,19 @@ En móvil es una fila que se desliza, con «Ver todos» para desplegarla; desde
 64rem se despliega sola. El libro en curso va encima, con «Seguir leyendo» como
 único relleno sólido de la vista, y no se repite en la repisa.
 
+### Dock del lector
+Barra opaca de lado a lado, pegada al borde, con filete arriba. La primera fila
+es el avance (capítulo a la izquierda, porcentaje a la derecha y una línea de
+3 px) y no cambia entre lectura y voz. En lectura siguen cuatro herramientas con
+icono y nombre: Escuchar, Apariencia, Glosario y Más. En voz, el transporte con
+el botón de pausa como único relleno sólido y otra fila de herramientas. En
+reposo no queda nada sobre el texto: ni botones, ni gato, ni avance.
+
+### Ficha de palabra
+Palabra en Literata grande, significado en Literata y la frase del libro tras un
+filete, sin cajas ni títulos. Guardar y «Ya la sé» quedan fijos al pie; subrayar,
+reflexión, postal, preguntar y la pronunciación lenta esperan en «Más acciones».
+
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);
 palabras previstas con subrayado punteado sin fondo. El texto nunca cambia de

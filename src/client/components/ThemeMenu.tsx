@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   FONT_LABELS,
   LINE_HEIGHT_LABELS,
@@ -30,6 +31,10 @@ export interface ThemeMenuProps {
   settings?: ReaderSettings;
   onChange?: ((patch: Partial<ReaderSettings>) => void) | ((choice: ThemeChoice) => void);
   onClose?: () => void;
+  /** Entre lo esencial y «Más opciones». */
+  beforeMore?: ReactNode;
+  /** Al final de «Más opciones». */
+  children?: ReactNode;
 
   // Retrocompatibilidad con Account.tsx y Reader.tsx
   value?: ThemeChoice;
@@ -67,6 +72,8 @@ export function ThemeMenu({
   settings,
   onChange,
   onClose,
+  beforeMore,
+  children,
   value,
   variant,
   onUpdateSettings,
@@ -197,6 +204,51 @@ export function ThemeMenu({
         </div>
       )}
       <div className="theme-row">
+        <div className="theme-label-row">
+          <span className="theme-label">Tamaño de letra</span>
+          <span className="theme-value">{currentFontSize} px</span>
+        </div>
+        <div className="size-controls">
+          <button
+            type="button"
+            className="size-btn"
+            onClick={() => {
+              const nextSize = Math.max(15, currentFontSize - 1);
+              handlePatch({ fontSize: nextSize, size: nextSize });
+            }}
+            disabled={currentFontSize <= 15}
+            aria-label="Reducir tamaño de letra"
+          >
+            A−
+          </button>
+          <input
+            type="range"
+            min={15}
+            max={26}
+            step={1}
+            value={currentFontSize}
+            onChange={(e) => {
+              const nextSize = Number(e.target.value);
+              handlePatch({ fontSize: nextSize, size: nextSize });
+            }}
+            aria-label="Tamaño de letra"
+          />
+          <button
+            type="button"
+            className="size-btn"
+            onClick={() => {
+              const nextSize = Math.min(26, currentFontSize + 1);
+              handlePatch({ fontSize: nextSize, size: nextSize });
+            }}
+            disabled={currentFontSize >= 26}
+            aria-label="Aumentar tamaño de letra"
+          >
+            A+
+          </button>
+        </div>
+      </div>
+
+      <div className="theme-row">
         <span className="theme-label">Color de página</span>
         <div className="theme-swatches" role="radiogroup" aria-label="Color de página">
           {THEME_CHOICES.map((choice) => {
@@ -251,51 +303,6 @@ export function ThemeMenu({
       </div>
 
       <div className="theme-row">
-        <div className="theme-label-row">
-          <span className="theme-label">Tamaño de letra</span>
-          <span className="theme-value">{currentFontSize} px</span>
-        </div>
-        <div className="size-controls">
-          <button
-            type="button"
-            className="size-btn"
-            onClick={() => {
-              const nextSize = Math.max(15, currentFontSize - 1);
-              handlePatch({ fontSize: nextSize, size: nextSize });
-            }}
-            disabled={currentFontSize <= 15}
-            aria-label="Reducir tamaño de letra"
-          >
-            A−
-          </button>
-          <input
-            type="range"
-            min={15}
-            max={26}
-            step={1}
-            value={currentFontSize}
-            onChange={(e) => {
-              const nextSize = Number(e.target.value);
-              handlePatch({ fontSize: nextSize, size: nextSize });
-            }}
-            aria-label="Tamaño de letra"
-          />
-          <button
-            type="button"
-            className="size-btn"
-            onClick={() => {
-              const nextSize = Math.min(26, currentFontSize + 1);
-              handlePatch({ fontSize: nextSize, size: nextSize });
-            }}
-            disabled={currentFontSize >= 26}
-            aria-label="Aumentar tamaño de letra"
-          >
-            A+
-          </button>
-        </div>
-      </div>
-
-      <div className="theme-row">
         <span className="theme-label">Espacio entre líneas</span>
         <div className="segmented">
           {LINE_HEIGHTS.map((lh) => (
@@ -318,6 +325,11 @@ export function ThemeMenu({
         </div>
       </div>
 
+      {beforeMore}
+
+      <details className="theme-more">
+        <summary>Más opciones</summary>
+        <div className="theme-more-body">
       {pageWidthMatters ? (
         <div className="theme-row">
           <span className="theme-label">Ancho de página</span>
@@ -495,6 +507,9 @@ export function ThemeMenu({
           ariaLabel="Sugerir palabras del capítulo"
         />
       </div>
+          {children}
+        </div>
+      </details>
     </div>
   );
 }

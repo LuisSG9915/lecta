@@ -18,9 +18,9 @@ describe("hideSecondaryIndicators", () => {
 
   it("la hoja del lector oculta las píldoras y la línea de progreso", () => {
     const css = read("src/client/styles/reader.css").replace(/\s+/g, " ");
-    expect(css).toContain(".reader[data-hide-indicators] .reader-bar-progress");
-    expect(css).toContain(".reader[data-hide-indicators] .reader-progress-invisible-pill");
-    expect(css).toContain(".reader[data-hide-indicators] .smart-dock-pill");
+    expect(css).toContain(
+      ".reader[data-hide-indicators] :is(.dock-progress-track, .dock-progress-pct)",
+    );
   });
 
   it("viene apagado por defecto y en modo Limpia, y activo solo en modo Inmersiva", () => {

@@ -64,6 +64,7 @@ test.describe("Tarjeta de palabra (F9)", () => {
 
     const card = page.locator(".word-unified-card");
     await expect(card).toBeVisible({ timeout: 6_000 });
+    await card.getByRole("button", { name: "Más acciones" }).click();
     await expect(card.locator(".word-card-passage-actions")).toBeVisible();
     await expect(
       card.locator('button[aria-label="Resaltar con tinta"]'),
@@ -179,7 +180,7 @@ test.describe("Tarjeta de palabra (F9)", () => {
     await expect(card).toBeVisible({ timeout: 3_000 });
 
     // Guardar desde la ficha abierta por presión persiste en el Herbario.
-    await card.locator("button:has-text('Guardar en mi Herbario')").click();
+    await card.locator("button:has-text('Guardar palabra')").click();
     await expect(card.locator(".word-panel-saved-badge")).toBeVisible({ timeout: 5_000 });
     const stored = await page.evaluate(async () => {
       const dbs = await indexedDB.databases();

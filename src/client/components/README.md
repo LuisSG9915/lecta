@@ -64,8 +64,8 @@ logic lives in [../lib](../lib/README.md) and the stateful reader and notebook l
 
 - [SmartReaderDock.tsx:SmartReaderDock] (default) The single bottom dock. It switches between
   reading, audio/TTS and pure-canvas modes. Also exports
-  [SmartReaderDock.tsx:FocusSuggestion], [SmartReaderDock.tsx:formatCompactProgress] and
-  [SmartReaderDock.tsx:getCoverageBandClass].
+  [SmartReaderDock.tsx:FocusSuggestion] and
+  [SmartReaderDock.tsx:expandProgressText].
 - [WordPanel.tsx:WordPanel] (memo, default) The single word card. Exports the types
   [WordPanel.tsx:UnifiedWordPanelProps], [WordPanel.tsx:LocalLexiconEntry] and
   [WordPanel.tsx:ContextualMeaningResult].

@@ -4,7 +4,8 @@ import { createEmptyCard, type Card } from "ts-fsrs";
 import { listAllKnowledge, saveKnowledge, type SavedWord } from "../lib/idb";
 import type { EpisodicWordItem } from "../lib/practice";
 import type { DeepReadingSummary } from "../lib/deep-reading";
-import { readerTopBarTitle, recordDominated } from "./Reader";
+import { recordDominated } from "./Reader";
+import { bookDisplayName } from "../lib/cover";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -157,11 +158,8 @@ describe("recordDominated", () => {
 describe("Zen HUD & Estrategias (B.1 & B.2)", () => {
   it("la barra superior nunca muestra un nombre de archivo tipo hash", () => {
     const hashName = "3f9a1c2b7d4e5f60a1b2c3d4e5f6a7b8.epub";
-    expect(readerTopBarTitle(undefined, "", "", hashName)).toBe("Libro sin título");
-    expect(readerTopBarTitle(undefined, "", "", "el_jardin-secreto.epub")).toBe("El Jardin Secreto");
-    expect(readerTopBarTitle(undefined, "", "La Regenta", hashName)).toBe("La Regenta");
-    expect(readerTopBarTitle("Capítulo 2", "Sección", "La Regenta", hashName)).toBe("Capítulo 2");
-    expect(readerTopBarTitle(undefined, "Prólogo", "La Regenta", hashName)).toBe("Prólogo");
+    expect(bookDisplayName({ title: "", name: hashName })).toBe("Libro sin título");
+    expect(bookDisplayName({ title: "La Regenta", name: hashName })).toBe("La Regenta");
   });
 
   it("PRESET_LABELS cubre todas las estrategias de lectura", async () => {
@@ -445,7 +443,7 @@ describe("Recalibración de Luminancia, Contraste AAA y Separación de Barras Fl
     const css = await fs.readFile(cssPath, "utf-8");
 
     // Variables de separación en .reader-shell
-    expect(css).toMatch(/\.reader-shell\s*\{[^}]*--dock-clearance:\s*82px/);
+    expect(css).toMatch(/\.reader-shell\s*\{[^}]*--dock-clearance:\s*124px/);
     expect(css).toMatch(/\.reader-shell\[data-dock-ghost="true"\]\s*\{[^}]*--dock-clearance:\s*28px/);
     expect(css).toMatch(/\.reader-shell\[data-tts-active="true"\]\s*\{[^}]*--tts-clearance:\s*60px/);
 
@@ -462,14 +460,14 @@ describe("Recalibración de Luminancia, Contraste AAA y Separación de Barras Fl
     expect(css).toMatch(/\.focus-ruler__handle\s*\{[^}]*pointer-events:\s*auto/);
   });
 
-  it("dock de audio: objetivos de 44px, estado propio y compactación a iconos", async () => {
+  it("dock: barra opaca de lado a lado y objetivos táctiles amplios", async () => {
     const fs = await import("node:fs/promises");
     const path = await import("node:path");
     const css = await fs.readFile(path.resolve(process.cwd(), "src/client/styles/reader.css"), "utf-8");
-    expect(css).toMatch(/\.is-audio-mode \.dock-pill-btn,\s*\.is-audio-mode \.dock-audio-pill-btn\s*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/\.dock-audio-status\s*\{[^}]*flex:\s*1 0 100%/);
-    expect(css).toMatch(/@media \(max-width: 480px\)\s*\{\s*\.smart-reader-dock\.is-audio-mode/);
-    expect(css).toMatch(/\.is-audio-mode \.dock-audio-play-btn \.dock-action-label-collapsible\s*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/\.reader-smart-dock-wrapper\s*\{[^}]*inset-inline:\s*0;[^}]*bottom:\s*0/);
+    expect(css).toMatch(/\.smart-reader-dock\s*\{[^}]*background:\s*var\(--surface-dock\)/);
+    expect(css).toMatch(/\.dock-tool\s*\{[^}]*min-block-size:\s*3\.5rem/);
+    expect(css).toMatch(/\.dock-transport-btn\s*\{[^}]*inline-size:\s*3rem/);
   });
 });
 
