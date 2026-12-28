@@ -81,7 +81,7 @@ export function groupEntries(rows: LookupRow[]) {
 // Caché de lectura del catálogo compartido (read-only, TTL corto).
 // Reduce RUs en consultas repetidas de la misma forma. Se invalida en
 // insertEnrichment. Desactivado en tests para no contaminar entre casos.
-const isTestEnv = !!process.env.VITEST;
+const isTestEnv = process.env.NODE_ENV === "test";
 const entriesCache = createTtlCache<LexiconEntryView[]>({
   maxEntries: 2000,
   ttlMs: 60_000,

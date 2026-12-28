@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Lógica del armario: requisitos con número, contadores por ranura,
 // la prenda «más cerca» y los looks de cinco piezas.
 //

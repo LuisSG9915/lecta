@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
+    "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.test.json"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TTS_IDLE, type TtsSnapshot } from "./ttsTypes";
 import { mediaSessionReset, syncMediaSession } from "./ttsMediaSession";

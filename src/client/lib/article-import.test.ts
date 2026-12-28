@@ -1,3 +1,5 @@
+// @vitest-environment node
+// El File de jsdom convierte en texto el Blob nativo que devuelve zip.js.
 import { describe, expect, it } from "vitest";
 import { extractSharedArticleUrl } from "./share-target";
 import { buildArticleEpubFile, estimateArticleReadingMinutes } from "./article-import";

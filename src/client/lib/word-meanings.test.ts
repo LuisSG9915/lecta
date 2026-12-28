@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { backfillWordMeanings, planMeaningBackfill } from "./word-meanings";
 import type { LexiconEntry } from "./lexicon";

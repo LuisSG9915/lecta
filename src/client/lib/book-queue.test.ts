@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queueBookDelete, queueBookMeta, queueBookSync, queueBookUpload, runBookQueue } from "./book-queue";
 import * as idbModule from "./idb";

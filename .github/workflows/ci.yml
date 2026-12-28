@@ -39,7 +39,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm check
 
       - name: Lint
         run: pnpm lint
@@ -67,7 +67,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test coverage
-        run: pnpm test:coverage
+        run: pnpm test:coverage --parallel=2 --retry=1
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4

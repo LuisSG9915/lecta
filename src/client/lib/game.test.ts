@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas de la capa de IO del juego: el journal idempotente, la
 // proyección que ve la UI, los créditos de logro como recepciones y
 // los registros de perfil. IndexedDB se simula con el mismo Map por

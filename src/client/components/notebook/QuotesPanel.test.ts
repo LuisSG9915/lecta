@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { filterQuotes, quoteTone } from "./QuotesPanel";
 import type { SavedAnnotation } from "../../lib/idb";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas del planificador puro de presencia: toda la tabla cerrada
 // por modo («visits», «playful», «always», «off») con tiempos falsos —
 // cada señal lleva su `at`, nada depende de timers reales.

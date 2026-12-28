@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas del aislamiento de cuenta: generación de contexto,
 // migración anónimo→cuenta y escrituras tardías que aterrizan en la
 // base dueña. IndexedDB se simula con un Map por base; `openDB` se

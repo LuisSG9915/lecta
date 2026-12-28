@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { SavedWord } from "./idb";
 import type { EpisodicWordItem } from "./practice";

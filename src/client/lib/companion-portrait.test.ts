@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Retrato de lectura: lo puro (cifras, reparto del lienzo, nombre del
 // archivo y texto al compartir). La rasterización vive en el navegador y se
 // verificó a mano: el PNG de 1080×1350 sale con el gato en sus colores, lo

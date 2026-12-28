@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Rating, scheduleReview } from "./fsrs";
 import type { SavedWord } from "./idb";

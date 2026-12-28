@@ -109,6 +109,6 @@ Restricciones duras. Cada una cita dónde la impone el código.
 
 ## System Verification
 
-- Run: `pnpm gate` (typecheck + lint con 0 warnings + `vitest` + build +
+- Run: `pnpm gate` (`bun check` + `bun lint` con 0 warnings + `bun test` + build +
   `check:size`).
 - E2E: `pnpm test:e2e` y `pnpm test:e2e:smoke`.

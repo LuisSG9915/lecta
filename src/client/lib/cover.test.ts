@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isHashLikeIdentifier,
   humanizeFilename,
@@ -122,8 +122,19 @@ describe("cover & book identity", () => {
   describe("coverToJpegBlob & cache de portadas remotas", () => {
     it("coverToJpegBlob tolera entornos sin canvas y no lanza error", async () => {
       const blob = new Blob(["dummy cover"], { type: "image/jpeg" });
+      // jsdom no carga imágenes: se avisa la carga a mano para llegar al canvas.
+      vi.stubGlobal(
+        "Image",
+        class {
+          onload: (() => void) | null = null;
+          set src(_url: string) {
+            queueMicrotask(() => this.onload?.());
+          }
+        },
+      );
       const converted = await coverToJpegBlob(blob);
-      expect(converted).toBeDefined();
+      vi.unstubAllGlobals();
+      expect(converted).toBe(blob);
     });
 
     it("guarda y recupera portadas remotas en memoria", async () => {

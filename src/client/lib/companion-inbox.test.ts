@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas del inbox de festejos: qué premios quedan pendientes según
 // proyección, baseline importada y recibos de visto. Las reglas duras
 // son las del diseño: lo importado no celebra, lo visto no se repite,

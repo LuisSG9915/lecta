@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Regresión del bug «sesión anónima → libro de muestra → iniciar
 // sesión»: la estantería solo mostraba la muestra y ni «Sincronizar»
 // recuperaba los libros de la cuenta.

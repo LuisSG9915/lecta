@@ -1,70 +1,80 @@
 // El resumen que se imprime cuando el gate falla en pruebas. Lo que se prueba
-// aquí es el parser del log: si Vitest cambia el formato, esto se entera antes
+// aquí es el parser del log: si Bun cambia el formato, esto se entera antes
 // que una tarde de diagnóstico perdida.
 import { describe, expect, it } from "vitest";
-import { formatSummary, summarizeVitestLog } from "./test-trace.mjs";
+import { formatSummary, summarizeTestLog } from "./test-trace.mjs";
 
-// Recorte real de una salida de Vitest con un fallo (formato observado en el
-// repo el 2026-10-26).
-const LOG_CON_FALLO = `
- ❯ src/client/components/CompanionPanel.test.ts (29 tests | 1 failed) 1360ms
-   ✓ lleva el nombre del gato en el rótulo y el nivel en la cabecera 48ms
-   × con un libro abierto, el armario viste para ese libro y lo recuerda 41ms
-     → expected undefined to be 'boina'
+// Salida real de `bun test --parallel=4` (Bun 1.5.0, 2026-12-27).
+const LOG_CON_FALLO = `bun test v1.5.0 (9749a871a) 4x PARALLEL
 
-⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯
+src/shared/b.test.ts:
+⊗ src/shared/b.test.ts (worker crashed: SIGKILL)
 
- FAIL  src/client/components/CompanionPanel.test.ts > CompanionPanel > con un libro abierto, el armario viste para ese libro y lo recuerda
-AssertionError: expected undefined to be 'boina'
- ❯ src/client/components/CompanionPanel.test.ts:601:7
+src/shared/a.test.ts:
+error: expect(received).toBe(expected)
 
- Test Files  1 failed | 185 passed (186)
-      Tests  1 failed | 2632 passed (2633)
+Expected: 2
+Received: 1
+
+(fail) suite > suma [7.44ms]
+
+src/shared/c.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: carga rota
+      at /lecta/src/shared/c.test.ts:1:37
+-------------------------------
+
+
+src/shared/d.test.ts:
+(fail) tarda [50.85ms]
+  ^ this test timed out after 50ms.
+
+ 2 pass
+ 4 fail
+ 1 error
+ 1 expect() calls
+Ran 6 tests across 5 files. [388.00ms]
 `;
 
-const LOG_LIMPIO = `
- ✓ src/client/lib/companion-closet.test.ts (33 tests) 12ms
+const LOG_LIMPIO = `bun test v1.5.0 (9749a871a) 4x PARALLEL
 
- Test Files  186 passed (186)
-      Tests  2633 passed (2633)
+src/client/components/Vocabulary.test.ts:
+Not implemented: HTMLMediaElement's play() method
+
+ 5179 pass
+ 0 fail
+ 28535 expect() calls
+Ran 5179 tests across 379 files. [17.96s]
 `;
 
-const LOG_CON_WORKER_MUERTO = `
- Unhandled Error: Worker exited unexpectedly
-Serialized Error: { code: 'ERR_WORKER_OUT_OF_MEMORY' }
- Test Files  1 failed | 185 passed (186)
-`;
-
-describe("resumen de la salida de Vitest", () => {
-  it("saca archivo y prueba de una línea con «×» y de un bloque FAIL", () => {
-    const s = summarizeVitestLog(LOG_CON_FALLO);
-    // El archivo se reconoce por la cabecera «❯ … (29 tests | 1 failed)» y por
-    // el bloque FAIL; la prueba, por el bloque FAIL (que sí trae la ruta).
-    expect(s.files).toEqual(["src/client/components/CompanionPanel.test.ts"]);
-    expect(s.tests).toHaveLength(1);
-    expect(s.tests[0]).toContain("con un libro abierto");
-    expect(s.tests[0]).not.toMatch(/\d+ms$/);
-    expect(s.counts).toBe("1 failed | 2632 passed (2633)");
+describe("resumen de la salida de bun test", () => {
+  it("nombra archivo y prueba de cada fallo, sin la duración", () => {
+    const s = summarizeTestLog(LOG_CON_FALLO);
+    expect(s.tests).toContain("src/shared/a.test.ts > suite > suma");
+    expect(s.tests).toContain("src/shared/d.test.ts > tarda");
+    expect(s.counts).toBe("2 pass | 4 fail | 1 error");
   });
 
   it("no inventa fallos cuando todo pasa", () => {
-    const s = summarizeVitestLog(LOG_LIMPIO);
+    const s = summarizeTestLog(LOG_LIMPIO);
     expect(s.files).toEqual([]);
     expect(s.tests).toEqual([]);
-    expect(s.counts).toBe("2633 passed (2633)");
+    expect(s.counts).toBe("5179 pass | 0 fail");
   });
 
-  it("reconoce un worker caído aunque no haya prueba con nombre", () => {
-    const s = summarizeVitestLog(LOG_CON_WORKER_MUERTO);
-    expect(s.files).toEqual([]);
-    expect(s.tests.join(" ")).toContain("Worker exited unexpectedly");
+  it("reconoce un worker caído y un archivo que no carga", () => {
+    const s = summarizeTestLog(LOG_CON_FALLO);
+    expect(s.files).toHaveLength(4);
+    expect(s.tests).toContain("src/shared/b.test.ts > worker crashed: SIGKILL");
+    expect(s.tests).toContain("src/shared/c.test.ts > error fuera de las pruebas");
   });
 
   it("el texto para la terminal dice qué mirar", () => {
-    const s = summarizeVitestLog(LOG_CON_FALLO);
-    const texto = formatSummary(s, "/tmp/log.log");
-    expect(texto).toContain("Tests: 1 failed");
-    expect(texto).toContain("src/client/components/CompanionPanel.test.ts");
+    const texto = formatSummary(summarizeTestLog(LOG_CON_FALLO), "/tmp/log.log");
+    expect(texto).toContain("Tests: 2 pass | 4 fail");
+    expect(texto).toContain("src/shared/a.test.ts");
     expect(texto).toContain("Pruebas fallidas:");
     expect(texto).toContain("/tmp/log.log");
   });

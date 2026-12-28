@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Pruebas del sync del compañero: dos réplicas que convergen, el
 // reenvío idempotente, el sello de confirmados, la reconciliación de
 // créditos y el aislamiento por cuenta. IndexedDB se simula con un

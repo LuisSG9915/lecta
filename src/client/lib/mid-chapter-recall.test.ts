@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { State, type Card } from "ts-fsrs";
 import type { SavedWord } from "./idb";
