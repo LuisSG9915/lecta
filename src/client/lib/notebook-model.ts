@@ -140,7 +140,7 @@ export const FILTERS = [
   { id: "all", label: "Todas" },
   { id: "due", label: "Para hoy" },
   { id: "new", label: "Nuevas" },
-  { id: "learning", label: "En Práctica" },
+  { id: "learning", label: "En práctica" },
   { id: "settled", label: "Dominadas" },
 ] as const;
 
@@ -201,7 +201,7 @@ export const stateOf = (
   const stage = wordStage(word, life);
   if (stage === "new") return { label: "Nueva", level: "new" };
   if (!life.known && isDue(word.card)) return { label: "Para hoy", level: "due" };
-  if (stage === "learning") return { label: "En Práctica", level: "learning" };
+  if (stage === "learning") return { label: "En práctica", level: "learning" };
   return { label: "Dominada", level: "settled" };
 };
 

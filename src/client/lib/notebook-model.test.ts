@@ -61,7 +61,7 @@ describe("stateOf", () => {
   it("etiqueta en singular, la misma que la etapa", () => {
     expect(stateOf(word(), life({ pending: true }))).toEqual({ label: "Nueva", level: "new" });
     expect(stateOf(word({ card: card(5, future()) }), life())).toEqual({
-      label: "En Práctica",
+      label: "En práctica",
       level: "learning",
     });
     expect(stateOf(word({ card: card(20, future()) }), life())).toEqual({

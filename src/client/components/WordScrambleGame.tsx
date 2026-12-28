@@ -427,7 +427,7 @@ export function WordScrambleGame({
 
   return (
     <div className="scramble-game">
-      <div className="index-card nb-card scramble-card">
+      <div className="nb-card scramble-card">
         <p className="nb-card-front">
           <span className="scramble-card-prompt">Alquimia de Palabras</span>
           {pos ? <span className="card-pos"> · {pos}</span> : null}

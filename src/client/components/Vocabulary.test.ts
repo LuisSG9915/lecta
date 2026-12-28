@@ -125,14 +125,10 @@ vi.mock("./Companion", () => ({
   Companion: () => createElement("span", { className: "fake-cat" }),
 }));
 // El encabezado real no pinta nada sin compañero; aquí solo importa el
-// contrato: «💡 Pista» se ofrece si llega onAskHint y el reto aún no la usó,
-// y el avatar llama a onCatTap. El texto de la pista lo pinta la tarjeta.
+// contrato con Aprender y el cierre: racha, pose, frase y toque.
 vi.mock("./PracticeCompanionHeader", () => ({
   PracticeCompanionHeader: (props: {
-    onAskHint?: () => void;
     onCatTap?: () => void;
-    hintBusy?: boolean;
-    hintUsed?: boolean;
     combo?: number;
     pose?: string;
     speech?: string;
@@ -145,13 +141,6 @@ vi.mock("./PracticeCompanionHeader", () => ({
         "data-pose": props.pose,
         "data-speech": props.speech,
       },
-      props.onAskHint && !props.hintUsed
-        ? createElement(
-            "button",
-            { type: "button", disabled: props.hintBusy, onClick: props.onAskHint },
-            props.hintBusy ? "Pensando…" : "💡 Pista",
-          )
-        : null,
       props.onCatTap
         ? createElement(
             "button",
@@ -214,7 +203,9 @@ const render = () =>
   });
 const text = () => host.textContent ?? "";
 const button = (label: string) =>
-  [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+  [...host.querySelectorAll("button")].find(
+    (b) => b.textContent === label || b.getAttribute("aria-label") === label,
+  );
 const click = (label: string) =>
   act(async () => {
     button(label)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -225,8 +216,8 @@ describe("Aprender", () => {
   it("el botón principal abre la ficha guiada cuando hay palabras por aprender", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    expect(text()).toContain("1 por aprender");
-    await click("Aprender 1 palabra nueva");
+    expect(text()).toContain("1 palabra nueva por aprender");
+    await click("Aprender 1 nueva");
     expect(text()).toContain("qué crees que significa");
     expect(text()).toContain("casa");
     expect(button("Mostrar significado")).toBeTruthy();
@@ -243,7 +234,7 @@ describe("Aprender", () => {
   it("«Ya la conozco» escribe evidencia declarada y la saca de la cola", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     await click("Ya la conozco");
     expect(saveKnowledgeMock.mock.calls[0][0]).toEqual(
@@ -254,13 +245,14 @@ describe("Aprender", () => {
     expect(text()).toContain("Aprender terminado");
     // La palabra conocida ya no cuenta como pendiente.
     await click("Ver el Herbario");
-    expect(text()).toContain("1 guardadas · 0 para repasar");
+    expect(button("Todas (1)")).toBeTruthy();
+    expect(text()).toContain("Estás al día");
   });
 
   it("«Quiero aprenderla» crea la card que la trae al repaso hoy", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     await click("Quiero aprenderla");
     expect(updateWordMock.mock.calls[0][0]).toEqual(
@@ -292,7 +284,7 @@ describe("Aprender", () => {
     });
     fillMock.mockResolvedValue(word({ meaning: "hogar" }));
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     expect(text()).toContain("Sin significado guardado");
     // Sin significado no puede entrar al repaso.
@@ -313,7 +305,7 @@ describe("Aprender", () => {
     await render();
     // Sin IA la palabra sigue siendo aprendible: el héroe la ofrece y la
     // ficha permite definirla a mano en vez de dejarla bloqueada.
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     expect(button("Definir con IA")).toBeUndefined();
     expect(text()).toContain("Sin significado guardado");
@@ -346,7 +338,7 @@ describe("Aprender", () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     saveKnowledgeMock.mockRejectedValueOnce(new Error("boom"));
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     await click("Ya la conozco");
     expect(text()).toContain("No se pudo guardar");
@@ -360,7 +352,7 @@ describe("Aprender", () => {
       ),
     );
     await render();
-    await click("Aprender 5 de 7 palabras nuevas");
+    await click("Aprender 5 de 7 nuevas");
     // La tanda es de 5 aunque queden 7 pendientes por aprender.
     expect(text()).toContain("1 de 5");
     for (let i = 0; i < 3; i++) {
@@ -380,7 +372,7 @@ describe("Aprender", () => {
   it("la pantalla de cierre ya no marca sesión activa", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     expect(
       host.querySelector(".notebook")?.getAttribute("data-session"),
     ).toBe("learn");
@@ -397,11 +389,11 @@ describe("Aprender", () => {
   it("salir de Aprender sin ver ninguna ficha vuelve a la portada", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     expect(button("Terminar por hoy")?.closest(".notebook-bar")).toBeTruthy();
     await click("Terminar por hoy");
     expect(text()).not.toContain("Aprender terminado");
-    expect(host.querySelector(".nb-hero-card")).toBeTruthy();
+    expect(host.querySelector(".nb-hero")).toBeTruthy();
   });
 
   it("«Terminar por hoy» conserva el puente a repaso de lo aprendido", async () => {
@@ -410,7 +402,7 @@ describe("Aprender", () => {
       word({ form: "perro", meaning: "can", savedAt: 2 }),
     ]);
     await render();
-    await click("Aprender 2 palabras nuevas");
+    await click("Aprender 2 nuevas");
     await click("Mostrar significado");
     await click("Quiero aprenderla");
     // Sale a mitad de tanda habiendo aprendido una palabra.
@@ -422,7 +414,7 @@ describe("Aprender", () => {
   it("el teclado guía la ficha: Espacio revela y 1 decide «Ya la conozco»", async () => {
     listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     expect(text()).not.toContain("hogar");
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
@@ -597,16 +589,15 @@ describe("Filtros por idioma y libro", () => {  it("muestra selector de idioma s
 });
 
 describe("Reestructura del Cuaderno", () => {
-  it("La Mesa de Estudio y el Herbario se muestran como vista inicial", async () => {
+  it("lo de hoy y las palabras se muestran como vista inicial", async () => {
     listWordsMock.mockResolvedValue([
       word({ form: "cantar", lemma: "cantar", meaning: "entonar" }),
     ]);
     await render();
     const activeTab = host.querySelector(".nb-tabs button[aria-pressed='true']");
-    expect(activeTab?.textContent).toBe("Mi Herbario de Palabras");
-    expect(text()).toContain("La Mesa de Estudio");
-    expect(button("Aprender 1 palabra nueva")).toBeTruthy();
-    expect(text()).toContain("1 por aprender");
+    expect(activeTab?.textContent).toBe("Palabras");
+    expect(button("Aprender 1 nueva")).toBeTruthy();
+    expect(text()).toContain("1 palabra nueva por aprender");
     expect(host.querySelector(".nb-words")).toBeTruthy();
   });
 
@@ -621,7 +612,7 @@ describe("Reestructura del Cuaderno", () => {
       }),
     ]);
     await render();
-    expect(text()).toContain("Estás al día.");
+    expect(text()).toContain("Estás al día");
     expect(text()).toContain("El próximo repaso: pasado mañana");
   });
 
@@ -662,10 +653,10 @@ describe("Reestructura del Cuaderno", () => {
 
     expect(button("Todas (3)")).toBeTruthy();
     expect(button("Nuevas (1)")).toBeTruthy();
-    expect(button("En Práctica (1)")).toBeTruthy();
+    expect(button("En práctica (1)")).toBeTruthy();
     expect(button("Dominadas (1)")).toBeTruthy();
 
-    await click("En Práctica (1)");
+    await click("En práctica (1)");
     const wordsList = () => host.querySelector(".nb-words")?.textContent ?? "";
     expect(wordsList()).toContain("aprendiendo");
     expect(wordsList()).not.toContain("nueva");
@@ -677,7 +668,7 @@ describe("Reestructura del Cuaderno", () => {
     await render();
     await click("Palabras");
 
-    const exportDetails = host.querySelector("details.nb-export");
+    const exportDetails = host.querySelector('[role="group"][aria-label="Exportar"]');
     expect(exportDetails).toBeTruthy();
     const exportButtons = exportDetails?.querySelectorAll("button");
     const exportLabels = [...(exportButtons ?? [])].map((b) => b.textContent?.trim());
@@ -755,30 +746,26 @@ describe("Reestructura del Cuaderno", () => {
     expect(highlight?.textContent).toBe("corrían");
   });
 
-  it("muestra en la cabecera píldoras de dominio interactivas (Nuevas, En Práctica, Dominadas)", async () => {
+  it("«Filtros» abre el panel, y el filtro activo se ve y se quita con «Ver todas»", async () => {
     listWordsMock.mockResolvedValue([
-      word({ form: "nueva", lemma: "nueva", meaning: "m1", card: { reps: 0, stability: 1 } as never }),
-      word({ form: "aprendiendo", lemma: "aprendiendo", meaning: "m2", card: { reps: 1, stability: 5 } as never }),
-      word({ form: "asentada", lemma: "asentada", meaning: "m3", card: { reps: 3, stability: 40 } as never }),
+      word({ form: "nueva", meaning: "m1", card: { reps: 0, stability: 1 } as never }),
+      word({ form: "asentada", meaning: "m3", card: { reps: 3, stability: 40 } as never }),
     ]);
     await render();
+    const panel = host.querySelector("#nb-filters-panel") as HTMLElement;
+    expect(panel.hidden).toBe(true);
+    await click("Filtros");
+    expect(panel.hidden).toBe(false);
 
-    const pills = host.querySelectorAll(".vocab-progress-pill");
-    expect(pills.length).toBe(3);
-    const pillTexts = [...pills].map((p) => p.textContent?.trim());
-    expect(pillTexts.some((t) => t?.includes("Nuevas"))).toBe(true);
-    expect(pillTexts.some((t) => t?.includes("En Práctica"))).toBe(true);
-    expect(pillTexts.some((t) => t?.includes("Dominadas"))).toBe(true);
+    await click("Dominadas (1)");
+    const list = () => host.querySelector(".nb-words")?.textContent ?? "";
+    expect(list()).not.toContain("nueva");
+    expect(button("Filtros · 1")).toBeTruthy();
+    expect(host.querySelector(".nb-scope-notice")?.textContent).toContain("Estado: Dominadas");
 
-    // Al tocar la píldora de "Nuevas", salta a la pestaña Palabras con filtro activo
-    const nuevaPill = [...pills].find((p) => p.textContent?.includes("Nuevas")) as HTMLButtonElement;
-    await act(async () => {
-      nuevaPill.click();
-      for (let i = 0; i < 6; i++) await Promise.resolve();
-    });
-    const wordsList = host.querySelector(".nb-words")?.textContent ?? "";
-    expect(wordsList).toContain("nueva");
-    expect(wordsList).not.toContain("aprendiendo");
+    await click("Ver todas");
+    expect(list()).toContain("nueva");
+    expect(host.querySelector(".nb-scope-notice")).toBeNull();
   });
 
   it("la fila de palabra muestra barra de estabilidad FSRS, caja de cita y botón de partida rápida de 3 min", async () => {
@@ -831,7 +818,7 @@ describe("Reestructura del Cuaderno", () => {
     expect(quickGameBtn?.textContent).toContain("Partida rápida (3 min)");
   });
 
-  it("Hero Card muestra La Mesa de Estudio con el Gato, CTA único y modos libres plegados", async () => {
+  it("el bloque de hoy lleva un solo botón principal y los modos libres plegados", async () => {
     listWordsMock.mockResolvedValue([
       word({
         form: "murmullo",
@@ -841,15 +828,6 @@ describe("Reestructura del Cuaderno", () => {
       }),
     ]);
     await render();
-
-    // 1. Hero Card "La Mesa de Estudio"
-    const heroCard = host.querySelector(".nb-hero-card");
-    expect(heroCard).toBeTruthy();
-    expect(heroCard?.textContent).toContain("La Mesa de Estudio");
-
-    // Sin compañero activo no se pinta el gato y el resumen ocupa todo el ancho.
-    expect(host.querySelector(".nb-hero-cat-wrapper")).toBeNull();
-    expect(host.querySelector(".nb-hero-study-desk--solo")).toBeTruthy();
 
     // Sin gamificación en el héroe: ni barra de energía ni combo.
     expect(host.querySelector(".nb-hero-energy")).toBeNull();
@@ -883,23 +861,23 @@ describe("Reestructura del Cuaderno", () => {
     expect(freeNames).not.toContain("Más ejercicios");
   });
 
-  it("el control segmentado permite alternar entre Mi Herbario de Palabras y Citas y Hallazgos", async () => {
+  it("las pestañas alternan entre Palabras y Citas", async () => {
     listWordsMock.mockResolvedValue([
       word({ form: "relicario", meaning: "estuche" }),
     ]);
     await render();
 
-    expect(button("Mi Herbario de Palabras")).toBeTruthy();
-    expect(button("Citas y Hallazgos")).toBeTruthy();
+    expect(button("Palabras")).toBeTruthy();
+    expect(button("Citas")).toBeTruthy();
     expect(host.querySelector(".nb-words")).toBeTruthy();
 
-    // Cambiar a Citas y Hallazgos
-    await click("Citas y Hallazgos");
+    // Cambiar a Citas
+    await click("Citas");
     expect(host.querySelector(".nb-words")).toBeNull();
     expect(host.querySelector("section[aria-label='Citas guardadas']")).toBeTruthy();
 
-    // Volver a Mi Herbario de Palabras
-    await click("Mi Herbario de Palabras");
+    // Volver a Palabras
+    await click("Palabras");
     expect(host.querySelector(".nb-words")).toBeTruthy();
   });
 
@@ -931,28 +909,6 @@ describe("Reestructura del Cuaderno", () => {
     expect(text()).toContain("Repaso");
   });
 
-  it("renderiza la tira de capturadas recientemente y abre la ficha al pulsar el chip", async () => {
-    listWordsMock.mockResolvedValue([
-      word({ form: "efímero", lemma: "efímero", savedAt: 100 }),
-      word({ form: "resplandor", lemma: "resplandor", savedAt: 200 }),
-    ]);
-    await render();
-
-    const rail = host.querySelector(".nb-recent-rail");
-    expect(rail).toBeTruthy();
-    const chips = host.querySelectorAll(".nb-recent-chip");
-    expect(chips.length).toBe(2);
-    expect(chips[0].textContent).toContain("resplandor");
-    expect(chips[1].textContent).toContain("efímero");
-
-    await act(async () => {
-      (chips[0] as HTMLButtonElement).click();
-      for (let i = 0; i < 4; i++) await Promise.resolve();
-    });
-
-    expect(host.querySelector(".nb-word-detail")).toBeTruthy();
-  });
-
   describe("Cuaderno Unificado y Repaso de 1 Minuto (Track 4)", () => {
     it("oculta los modos libres y el taller si featureFlags.vocabGames está desactivado", async () => {
       const { saveFeatureFlags } = await import("../lib/settings");
@@ -968,7 +924,7 @@ describe("Reestructura del Cuaderno", () => {
         gamePanelProps.current = null;
         await render();
 
-        expect(host.querySelector(".nb-hero-card")).toBeTruthy();
+        expect(host.querySelector(".nb-hero")).toBeTruthy();
         expect(host.querySelector(".nb-free-modes")).toBeNull();
         expect(gamePanelProps.current).toBeNull();
       } finally {
@@ -1080,8 +1036,8 @@ describe("Sesión de repaso: solo lo que ya se presentó", () => {
     await render();
 
     // Alondra nunca se presentó: no está lista para repasar.
-    expect(text()).toContain("3 guardadas · 1 por aprender · 2 para repasar");
-    expect(button("Aprender 1 palabra nueva")).toBeTruthy();
+    expect(text()).toContain("2 palabras para hoy");
+    expect(button("Aprender 1 nueva")).toBeTruthy();
   });
 
   it("la sesión solo sirve lo ya presentado y vencido", async () => {
@@ -1229,7 +1185,7 @@ describe("Puente aprender → repasar", () => {
     ]);
     await render();
 
-    await click("Aprender 2 palabras nuevas");
+    await click("Aprender 2 nuevas");
     for (const label of ["Mostrar significado", "Quiero aprenderla"]) {
       await click(label);
       await click("Mostrar significado");
@@ -1245,7 +1201,7 @@ describe("Puente aprender → repasar", () => {
   it("sin palabras guardadas no aparece el puente", async () => {
     listWordsMock.mockResolvedValue([word({ form: "casa", meaning: "hogar" })]);
     await render();
-    await click("Aprender 1 palabra nueva");
+    await click("Aprender 1 nueva");
     await click("Mostrar significado");
     await click("Ya la conozco");
     expect(text()).toContain("Aprender terminado");
@@ -1567,14 +1523,14 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
         word({ form: "alondra", meaning: "ave" }),
       ]);
       await render();
-      const botones = [...host.querySelectorAll(".nb-hero-btn-flow")] as HTMLButtonElement[];
-      expect(botones.map((b) => b.textContent)).toEqual([
-        "Repasar 1 palabra",
-        "Aprender 1 palabra nueva",
+      const botones = [...host.querySelectorAll(".nb-hero-cta button")] as HTMLButtonElement[];
+      expect(botones.map((b) => b.textContent).slice(0, 2)).toEqual([
+        "Repasar",
+        "Aprender 1 nueva",
       ]);
       expect(botones[0].classList.contains("btn--primary")).toBe(true);
       expect(botones[1].classList.contains("btn--primary")).toBe(false);
-      expect(text()).toContain("para repasar hoy");
+      expect(text()).toContain("1 palabra para hoy");
     });
 
     it("sin vencidas «Aprender» vuelve a ser el principal", async () => {
@@ -1582,7 +1538,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       await render();
       const botones = [...host.querySelectorAll(".nb-hero-btn-flow")] as HTMLButtonElement[];
       expect(botones).toHaveLength(1);
-      expect(botones[0].textContent).toBe("Aprender 1 palabra nueva");
+      expect(botones[0].textContent).toBe("Aprender 1 nueva");
       expect(botones[0].classList.contains("btn--primary")).toBe(true);
     });
   });
@@ -1593,8 +1549,8 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
         Array.from({ length: 7 }, (_, i) => word({ form: `p${i}`, meaning: `m${i}` })),
       );
       await render();
-      expect(button("Aprender 5 de 7 palabras nuevas")).toBeTruthy();
-      expect(button("Aprender 7 palabras nuevas")).toBeUndefined();
+      expect(button("Aprender 5 de 7 nuevas")).toBeTruthy();
+      expect(button("Aprender 7 nuevas")).toBeUndefined();
     });
   });
 
@@ -1613,13 +1569,13 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       useAiMock.mockResolvedValue(false);
       await render();
       await startReview("Repasar 2 palabras");
-      expect(button("💡 Pista")).toBeUndefined();
+      expect(button("Pista")).toBeUndefined();
     });
 
     it("con IA se ofrece y el repaso registra cuántas pistas se pidieron", async () => {
       await render();
       await startReview("Repasar 2 palabras");
-      await click("💡 Pista");
+      await click("Pista");
       await settle();
       expect(explainMock).toHaveBeenCalledTimes(1);
       await act(async () => {
@@ -1639,7 +1595,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       );
       await render();
       await startReview("Repasar 2 palabras");
-      await click("💡 Pista");
+      await click("Pista");
       await act(async () => {
         (host.querySelector(".choice-option") as HTMLButtonElement).click();
         for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -1652,42 +1608,27 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
       });
       expect(text()).not.toContain("pista tardía");
       // La tarjeta nueva puede pedir la suya: no quedó «Pensando…» colgado.
-      expect(button("💡 Pista")).toBeTruthy();
+      expect(button("Pista")).toBeTruthy();
     });
 
-    it("una pista por reto: tocar al gato dos veces pide la pista una sola vez", async () => {
+    it("una pista por reto: al pedirla el botón se retira y la pista queda junto a la frase", async () => {
       await render();
       await startReview("Repasar 2 palabras");
-      const cat = host.querySelector('[data-testid="cat-tap"]') as HTMLElement;
-      await act(async () => {
-        cat.click();
-        for (let i = 0; i < 6; i++) await Promise.resolve();
-      });
-      await act(async () => {
-        cat.click();
-        for (let i = 0; i < 6; i++) await Promise.resolve();
-      });
+      await click("Pista");
+      await settle();
       expect(explainMock).toHaveBeenCalledTimes(1);
-      // Ya pedida: el botón se oculta y la pista se ve dentro de la tarjeta.
-      expect(button("💡 Pista")).toBeUndefined();
+      expect(button("Pista")).toBeUndefined();
       expect(host.querySelector(".nb-card .scramble-hint-box")).toBeTruthy();
     });
 
-    it("tocar al gato después de responder no pide pista: es una caricia", async () => {
+    it("después de responder ya no se ofrece la pista", async () => {
       await render();
       await startReview("Repasar 2 palabras");
       await act(async () => {
         (host.querySelector(".choice-option") as HTMLButtonElement).click();
         for (let i = 0; i < 4; i++) await Promise.resolve();
       });
-      await act(async () => {
-        (host.querySelector('[data-testid="cat-tap"]') as HTMLElement).click();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
-      expect(explainMock).not.toHaveBeenCalled();
-      expect(
-        (host.querySelector('[data-testid="cat-state"]') as HTMLElement).dataset.pose,
-      ).toBe("pet");
+      expect(button("Pista")).toBeUndefined();
     });
   });
 
@@ -1873,7 +1814,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
         word({ form: "con", meaning: "algo", savedAt: 1 }),
       ]);
       await render();
-      await click("Aprender 2 palabras nuevas");
+      await click("Aprender 2 nuevas");
       expect(cardFront()).toBe("con");
     });
 
@@ -1885,7 +1826,7 @@ describe("Plan de simplificación — Fase 1 (comportamiento)", () => {
         word({ form: "con", meaning: "algo", savedAt: 1 }),
       ]);
       await render();
-      await click("Aprender 3 palabras nuevas");
+      await click("Aprender 3 nuevas");
       await click("Mostrar significado");
       await click("Quiero aprenderla");
       expect(cardFront()).toBe("sinuno");
@@ -1964,7 +1905,7 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await click("Repasar 1 palabra");
     await click("Terminar por hoy");
     expect(text()).not.toContain("Terminado por hoy.");
-    expect(host.querySelector(".nb-hero-card")).toBeTruthy();
+    expect(host.querySelector(".nb-hero")).toBeTruthy();
   });
 
   // ---- Repaso del Cuaderno (docs/designs/2026-11-13-cuaderno-repaso.md) ----
@@ -2041,7 +1982,7 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     expect(statuses).toHaveLength(1);
     const foot = host.querySelector(".nb-answer-foot")!;
     expect(foot.getAttribute("role")).toBe("status");
-    expect(foot.textContent).toContain(`Incorrecto: era “${currentForm()}”`);
+    expect(foot.textContent).toContain(`La respuesta era «${currentForm()}».`);
     expect(host.querySelector(".nb-card .nb-card-back")).toBeNull();
     expect(
       host.querySelector(".choice-list")!.compareDocumentPosition(foot) &
@@ -2079,24 +2020,23 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     await render();
     await click("Repasar 2 palabras");
     await tap(pick(true));
-    expect(catState().dataset.combo).toBe("1");
     await click("Continuar");
     await tap(pick(true));
-    expect(catState().dataset.combo).toBe("2");
     await click("Continuar");
     expect(catState().dataset.combo).toBe("2");
   });
 
-  it("D5: al fallar el gato acaricia y nombra la palabra; al avanzar vuelve a idle", async () => {
+  it("al responder, la palabra ocupa el hueco y «Ya la sé» se retira", async () => {
     seed();
     await render();
     await click("Repasar 2 palabras");
+    expect(host.querySelector(".nb-blank")).toBeTruthy();
+    expect(button("Ya la sé")).toBeTruthy();
     const form = currentForm();
     await tap(pick(false));
-    expect(catState().dataset.pose).toBe("pet");
-    expect(catState().dataset.speech).toBe(`Era «${form}». La próxima la tienes.`);
-    await click("Continuar");
-    expect(catState().dataset.pose).toBe("idle");
+    expect(host.querySelector(".nb-blank")).toBeNull();
+    expect(host.querySelector(".nb-blank-filled")?.textContent).toBe(form);
+    expect(button("Ya la sé")).toBeUndefined();
   });
 
   it("una sesión nueva empieza arriba y sin la frase ni la racha de la anterior", async () => {
@@ -2112,7 +2052,7 @@ describe("Plan de simplificación — Fase 2 (superficie)", () => {
     expect(catState().dataset.combo).toBe("1");
     await click("Ver el Herbario");
     scrollTo.mockClear();
-    await click("Aprender 3 palabras nuevas");
+    await click("Aprender 3 nuevas");
     expect(catState().dataset.combo).toBe("0");
     // Sin la frase de la sesión anterior: solo el saludo de Aprender.
     expect(catState().dataset.speech).toBe("Vamos a conocer estas palabras de tus libros.");
@@ -2143,8 +2083,6 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
     act(async () => {
       for (let i = 0; i < 8; i++) await Promise.resolve();
     });
-  const pill = (stage: "new" | "learning" | "settled") =>
-    host.querySelector(`.vocab-progress-item--${stage} .vocab-progress-count`)?.textContent;
   const exposureFor = (keys: string[]) =>
     loadSessionMock.mockImplementation(async (clave) =>
       clave === LEARN_EXPOSURE_KEY
@@ -2178,14 +2116,14 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
       word({ form: "roble", savedAt: 2, card: { reps: 6, stability: 20, due: future() } as never }),
     ];
 
-    it("«Nuevas» es exactamente lo que el encabezado llama «por aprender»", async () => {
+    it("«Nuevas» es exactamente lo que ofrece el botón «Aprender»", async () => {
       listWordsMock.mockResolvedValue(palabras());
       exposureFor(["es:cedro"]);
       await render();
-      expect(text()).toContain("1 por aprender");
-      expect(pill("new")).toBe("1");
-      expect(pill("learning")).toBe("2");
-      expect(pill("settled")).toBe("1");
+      expect(text()).toContain("Aprender 1 nueva");
+      expect(button("Nuevas (1)")).toBeTruthy();
+      expect(button("En práctica (2)")).toBeTruthy();
+      expect(button("Dominadas (1)")).toBeTruthy();
     });
 
     it("la fila lleva la misma etiqueta que la píldora, en singular", async () => {
@@ -2196,7 +2134,7 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
         alondra: "Nueva",
         // Presentada y vencida: «Para hoy» se superpone a su etapa (en práctica).
         cedro: "Para hoy",
-        brisa: "En Práctica",
+        brisa: "En práctica",
         roble: "Dominada",
       });
     });
@@ -2207,9 +2145,9 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
         { key: "es:sol", language: "es", lemma: "sol", known: true, source: "declared", updatedAt: 1 },
       ]);
       await render();
-      expect(pill("new")).toBe("0");
-      expect(pill("settled")).toBe("1");
-      expect(text()).not.toContain("por aprender");
+      expect(button("Nuevas (0)")).toBeTruthy();
+      expect(button("Dominadas (1)")).toBeTruthy();
+      expect(text()).not.toContain("Aprender 1");
     });
 
     it("el filtro «Nuevas» lista las mismas palabras que cuenta la píldora", async () => {
@@ -2220,15 +2158,6 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
       expect(rowStates()).toEqual([["alondra", "Nueva"]]);
     });
 
-    it("la barra de progreso usa los mismos nombres que las píldoras", async () => {
-      listWordsMock.mockResolvedValue(palabras());
-      exposureFor(["es:cedro"]);
-      await render();
-      const titulos = [...host.querySelectorAll(".vocab-progress-seg")].map((n) =>
-        n.getAttribute("title"),
-      );
-      expect(titulos).toEqual(["1 dominadas", "2 en práctica", "1 nuevas"]);
-    });
   });
 
   describe("Revisión en navegador · el significado no se repite", () => {
@@ -2277,7 +2206,7 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
     it("D1: «atrás» en una sesión la termina como «Terminar por hoy»", async () => {
       listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
       await render();
-      await click("Aprender 1 palabra nueva");
+      await click("Aprender 1 nueva");
       expect(host.querySelector(".notebook")?.getAttribute("data-session")).toBe("learn");
       const id = (history.state as { lecta?: number } | null)?.lecta ?? 0;
       expect(id).toBeGreaterThan(0);
@@ -2290,25 +2219,9 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
         for (let i = 0; i < 6; i++) await Promise.resolve();
       });
       expect(host.querySelector(".notebook")?.getAttribute("data-session")).toBeNull();
-      expect(host.querySelector(".nb-hero-card")).toBeTruthy();
+      expect(host.querySelector(".nb-hero")).toBeTruthy();
     });
 
-    it("F8: «Ver todas» quita el filtro y baja a la lista", async () => {
-      const scroll = vi.fn();
-      const original = Element.prototype.scrollIntoView;
-      Element.prototype.scrollIntoView = scroll;
-      try {
-        listWordsMock.mockResolvedValue([word({ meaning: "hogar" })]);
-        await render();
-        await click("Ver todas (1) →");
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 5));
-        });
-        expect(scroll).toHaveBeenCalled();
-      } finally {
-        Element.prototype.scrollIntoView = original;
-      }
-    });
   });
 
   describe("U3 · un solo aviso de deshacer", () => {
@@ -2340,7 +2253,7 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
       listWordsMock.mockResolvedValue([word({ form: "casa", meaning: "hogar" })]);
       listAnnotationsMock.mockResolvedValue([cita]);
       await render();
-      await click("Citas y Hallazgos");
+      await click("Citas");
       await settle();
     };
 
@@ -2370,115 +2283,6 @@ describe("Plan de simplificación — Fase 3 (cifras, texto y accesibilidad)", (
     });
   });
 
-  describe("U5 · chips recientes", () => {
-    it("son una lista real de botones, sin roles que pisen el del botón", async () => {
-      listWordsMock.mockResolvedValue([
-        word({ form: "efímero", savedAt: 1 }),
-        word({ form: "resplandor", savedAt: 2 }),
-      ]);
-      await render();
-      const lista = host.querySelector("ul.nb-recent-track");
-      expect(lista).toBeTruthy();
-      const items = lista!.querySelectorAll(":scope > li > button.nb-recent-chip");
-      expect(items).toHaveLength(2);
-      expect(lista!.querySelector("[role=listitem]")).toBeNull();
-      expect(lista!.querySelector(".nb-recent-chip-star svg")).toBeTruthy();
-      expect(host.querySelector(".nb-recent-chip-star")?.textContent).not.toContain("★");
-    });
-  });
-
-  describe("U6 · gato de la portada", () => {
-    const companion = () => ({
-      enabled: true,
-      state: { xp: 0 },
-      name: "Misi",
-      stage: 1,
-      mood: "awake",
-      accessories: [],
-    });
-
-    it("sin compañero activo no se pinta", async () => {
-      listWordsMock.mockResolvedValue([word({ form: "casa" })]);
-      companionMock.current = { ...companion(), enabled: false };
-      await render();
-      expect(host.querySelector(".nb-hero-cat-wrapper")).toBeNull();
-      expect(host.querySelector(".nb-hero-study-desk--solo")).toBeTruthy();
-    });
-
-    it("clic y teclado hacen lo mismo", async () => {
-      listWordsMock.mockResolvedValue([word({ form: "casa" })]);
-      companionMock.current = companion();
-      await render();
-      const gato = () => host.querySelector(".nb-hero-cat-wrapper") as HTMLElement;
-      expect(gato()).toBeTruthy();
-      expect(host.querySelector(".nb-hero-study-desk--solo")).toBeNull();
-      await act(async () => {
-        gato().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
-      // El teclado también cambia la frase, no solo la pose.
-      expect(host.querySelector(".nb-hero-cat-bubble")?.textContent).toContain(
-        "¡A leer y repasar con ganas!",
-      );
-    });
-  });
-
-  describe("U7 · el chip lleva a la palabra aunque haya filtros", () => {
-    it("quita el filtro que la escondía y abre la ficha", async () => {
-      listWordsMock.mockResolvedValue([
-        word({
-          form: "brisa",
-          meaning: "viento suave",
-          savedAt: 9,
-          card: { reps: 2, stability: 1, due: future() } as never,
-        }),
-        word({
-          form: "roble",
-          meaning: "árbol",
-          savedAt: 1,
-          card: { reps: 6, stability: 20, due: future() } as never,
-        }),
-      ]);
-      await render();
-      await click("Dominadas (1)");
-      expect(rowStates()).toEqual([["roble", "Dominada"]]);
-      const chip = [...host.querySelectorAll(".nb-recent-chip")].find((c) =>
-        (c.textContent ?? "").includes("brisa"),
-      ) as HTMLButtonElement;
-      await act(async () => {
-        chip.click();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
-      expect(rowStates().map(([form]) => form)).toContain("brisa");
-      expect(host.querySelector(".nb-word-detail")?.textContent).toContain("viento suave");
-    });
-
-    it("también vence una búsqueda que no la incluía", async () => {
-      listWordsMock.mockResolvedValue([
-        word({ form: "brisa", meaning: "viento suave", savedAt: 9 }),
-        word({ form: "roble", meaning: "árbol", savedAt: 1 }),
-      ]);
-      await render();
-      const input = host.querySelector(".nb-search input") as HTMLInputElement;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-          input,
-          "roble",
-        );
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
-      expect(rowStates().map(([form]) => form)).toEqual(["roble"]);
-      const chip = [...host.querySelectorAll(".nb-recent-chip")].find((c) =>
-        (c.textContent ?? "").includes("brisa"),
-      ) as HTMLButtonElement;
-      await act(async () => {
-        chip.click();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-      });
-      expect(rowStates().map(([form]) => form)).toContain("brisa");
-    });
-  });
 });
 
 describe("Plan de simplificación — Fase 4 (limpieza y rendimiento)", () => {
@@ -2538,7 +2342,7 @@ describe("Plan de simplificación — Fase 4 (limpieza y rendimiento)", () => {
     for (const [label, esperadas] of [
       ["Todas (3)", 3],
       ["Nuevas (1)", 1],
-      ["En Práctica (1)", 1],
+      ["En práctica (1)", 1],
       ["Dominadas (1)", 1],
     ] as const) {
       await click(label);
@@ -2782,7 +2586,7 @@ describe("Prioridad 1 · Repaso sin agobio, 2 gestos, rescate honesto, sanguijue
     listWordsMock.mockResolvedValue(many);
     await render();
 
-    expect(text()).toContain("Tu dosis de hoy: 5 palabras (~2 min)");
+    expect(text()).toContain("5 palabras para hoyUnos 2 minutos");
     expect(text()).toContain("25 acumuladas en tu Herbario");
     expect(button("Repartir en la semana")).toBeTruthy();
 

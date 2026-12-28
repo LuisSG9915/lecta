@@ -39,7 +39,6 @@ import {
 import {
   blankWordInContext,
   buildAdaptivePracticeQueue,
-  conciseMeaning,
   EXERCISE_RATING,
   pickContextEntryForReview,
   pickDistractors,
@@ -73,7 +72,6 @@ import { triggerHaptic, triggerPurrHaptic } from "../lib/haptics";
 import { loadNativeLanguage } from "../lib/settings";
 
 import type { UsePracticeCompanionResult } from "./usePracticeCompanion";
-import type { CompanionPose } from "../components/Companion";
 
 // Modos con opciones: el resultado se ve al tocar una opción (answerOption) y
 // la pose de resultado se mantiene hasta el cambio de reto.
@@ -88,7 +86,6 @@ const GRADE_REACTS: ReadonlySet<PracticeMode> = new Set([
   "clozeNew",
   "write",
 ]);
-const PET_PHRASES = ["Prrr…", "¡Mrrau!", "Aquí sigo contigo."];
 import { useUserPlan } from "../lib/account-plan";
 
 export type UseReviewSessionArgs = {
@@ -127,12 +124,8 @@ export function useReviewSession({
 }: UseReviewSessionArgs) {
   const {
     combo,
-    setCatPose,
     setCatSpeech,
     setCombo,
-    settleCatAfter,
-    resultPose,
-    setResultPose,
     resetCat,
   } = practiceCompanion;
   const [queue, setQueue] = useState<{ total: number; items: QueueItem[] } | null>(null);
@@ -180,7 +173,7 @@ export function useReviewSession({
   // al historial como `hints` del repaso.
   const hintForRef = useRef<string | null>(null);
   const hintsUsedRef = useRef(0);
-  // Espejo de hintsUsedRef para pintar: el botón «💡 Pista» se oculta cuando
+  // Espejo de hintsUsedRef para pintar: el botón «Pista» se oculta cuando
   // el reto actual ya pidió su pista (una por reto).
   const [hintUsed, setHintUsed] = useState(false);
   // Un fallo en el reto actual (también antes de un rescate a un modo más
@@ -190,7 +183,6 @@ export function useReviewSession({
   // Palabras falladas (Again) en esta sesión: ReviewDone distingue entre
   // un repaso con fallos reales y una sesión 100 % acertada.
   const [sessionFailedCount, setSessionFailedCount] = useState(0);
-  const petIndexRef = useRef(0);
 
   const resetExercise = () => {
     setRevealed(false);
@@ -570,28 +562,13 @@ export function useReviewSession({
 
       if (GRADE_REACTS.has(item.mode)) {
         if (ratingToCorrect(rating)) {
-          const next = combo + 1;
-          setCombo(next);
-          setCatPose(next >= 3 ? "playful_hop" : "celebrate");
-          setCatSpeech(
-            next >= 3
-              ? `¡Imparable! Racha de ${next} aciertos`
-              : rating === Rating.Easy
-                ? "¡Excelente trabajo!"
-                : "¡Muy bien!",
-          );
+          setCombo(combo + 1);
           triggerHaptic("success");
           triggerPurrHaptic();
         } else {
           setCombo(0);
-          setCatPose("pet");
-          setCatSpeech(`Era «${item.word.form}».`);
           triggerHaptic(rating === Rating.Again ? 8 : 12);
         }
-        settleCatAfter(2200);
-      } else if (OPTION_MODES.has(item.mode)) {
-        // La pose de resultado duraba lo que el reto: al avanzar se limpia.
-        resetCat();
       }
 
       if (rating === Rating.Again) setSessionFailedCount((n) => n + 1);
@@ -631,18 +608,6 @@ export function useReviewSession({
     }
   };
 
-  // Frase del gato al fallar una opción: nombra la respuesta correcta.
-  const wrongAnswerSpeech = (item: QueueItem): string => {
-    if (item.mode === "choose") return `Era «${item.word.form}». La próxima la tienes.`;
-    const options =
-      item.mode === "context"
-        ? (item.item?.options ?? [])
-        : (item.entry?.senses ?? []).map((sense) => sense.definition);
-    const answer = item.mode === "context" ? item.item?.answerIndex : item.correctIndex;
-    const text = answer != null ? options[answer] : undefined;
-    return text ? `Era «${conciseMeaning(text, 60)}».` : "¡Ánimo! Vamos con la siguiente.";
-  };
-
   // Ejercicios con opciones («elegir palabra», «acepción», «contexto»):
   // al tocar una opción se anota el resultado y se muestra cuál era
   // correcta; «Continuar» aplica la calificación (acierto = Hard,
@@ -653,22 +618,13 @@ export function useReviewSession({
     triggerHaptic(correct ? 14 : 24);
     setAnswered({ picked, correct });
     // Racha en un solo punto: aquí, donde el lector ve el resultado; grade no
-    // la vuelve a sumar en los modos con opciones. La pose se mantiene
-    // mientras dure el reto (sin temporizador).
-    let pose: CompanionPose;
+    // la vuelve a sumar en los modos con opciones.
     if (correct) {
-      const next = combo + 1;
-      setCombo(next);
-      pose = next >= 3 ? "playful_hop" : "celebrate";
-      setCatSpeech(next >= 3 ? `¡En racha! x${next}` : "¡Exacto!");
+      setCombo(combo + 1);
       triggerPurrHaptic();
     } else {
       setCombo(0);
-      pose = "pet";
-      setCatSpeech(wrongAnswerSpeech(item));
     }
-    setCatPose(pose);
-    setResultPose(pose);
     // Los ejercicios con ítem del catálogo («contexto») también anotan
     // el intento en su estadística editorial; no bloquea el repaso.
     // El repaso lo registra `grade` al confirmar con «Continuar»: un
@@ -720,24 +676,11 @@ export function useReviewSession({
       const nextDone = new Set(matchDone).add(meaningKey);
       setMatchDone(nextDone);
       setMatchSel(null);
-      const next = combo + 1;
-      setCombo(next);
-      setCatPose(next >= 3 ? "playful_hop" : "celebrate");
-      setCatSpeech(
-        nextDone.size === tanda.length
-          ? "¡Tanda de parejas completada con éxito!"
-          : next >= 3
-            ? `¡Parejas en racha! x${next}`
-            : "¡Pareja encontrada!",
-      );
-      settleCatAfter(2200);
+      setCombo(combo + 1);
       if (tanda.length > 0 && nextDone.size === tanda.length)
         void finishMatchTanda(tanda, matchFails);
     } else {
       setCombo(0);
-      setCatPose("pet");
-      setCatSpeech("Esa no. Prueba otra.");
-      settleCatAfter(2200);
       setMatchFails((fails) => ({ ...fails, [matchSel]: (fails[matchSel] ?? 0) + 1 }));
       setMatchFlash(meaningKey);
       window.clearTimeout(matchFlashTimer.current);
@@ -804,8 +747,7 @@ export function useReviewSession({
     setAnswered(null);
     setBridgeText("");
     setBridgeResult(null);
-    setCatPose("greet");
-    setCatSpeech(rescueMode === "choose" ? speech : "¡Tranquilo! Probemos con el significado.");
+    setCatSpeech(rescueMode === "choose" ? speech : "Probemos con el significado.");
     setHintText(rescued.hint ?? null);
     setCombo(0);
     return true;
@@ -824,21 +766,13 @@ export function useReviewSession({
     if (correct) {
       triggerHaptic(14);
       triggerPurrHaptic();
-      const next = combo + 1;
-      setCombo(next);
-      const pose: CompanionPose = next >= 3 ? "playful_hop" : "celebrate";
-      setCatPose(pose);
-      setResultPose(pose);
-      setCatSpeech(next >= 3 ? `¡Precisión en racha! x${next}` : "¡Palabra exacta!");
+      setCombo(combo + 1);
       setBridgeResult({ correct: true, expected: item.word.form });
       return;
     }
-    if (tryRescue(item, "¡Casi! Vamos a elegirla en su escena.")) return;
+    if (tryRescue(item, "Casi. Vamos a elegirla en su escena.")) return;
     triggerHaptic(24);
     setCombo(0);
-    setCatPose("pet");
-    setResultPose("pet");
-    setCatSpeech(`Era «${item.word.form}». La próxima la tienes.`);
     setBridgeResult({ correct: false, expected: item.word.form });
   };
 
@@ -964,7 +898,7 @@ export function useReviewSession({
     }
   };
 
-  // Una pista por reto: el gato, el botón «💡 Pista» y los minijuegos pasan por
+  // Una pista por reto: el botón «Pista» y los minijuegos pasan por
   // aquí. Una pista de rescate (tryRescue) no cuenta. «Escribir» no pide pista.
   const askCatHint = () => {
     if (!current || hintBusy || !canHint) return;
@@ -974,7 +908,6 @@ export function useReviewSession({
     hintsUsedRef.current += 1;
     setHintUsed(true);
     setHintBusy(true);
-    setCatSpeech("Pensando en una pista…");
     const scope = captureDbScope();
     // Si la cola ya avanzó, la respuesta tardía no se pinta sobre otra tarjeta.
     const stillHere = () => hintForRef.current === forKey;
@@ -983,14 +916,11 @@ export function useReviewSession({
         if (!stillHere()) return;
         if (res.ok && res.explanation) {
           setHintText(res.explanation);
-          setCatSpeech("¡Aquí tienes una pista!");
-          setCatPose("greet");
         } else {
           const fallback = current.word.meaning
             ? `Significado: «${current.word.meaning.slice(0, 50)}…»`
             : "Intenta recordar el pasaje del libro.";
           setHintText(fallback);
-          setCatSpeech("Pista del cuaderno");
         }
       })
       .catch(() => {
@@ -999,38 +929,12 @@ export function useReviewSession({
           ? `Significado: «${current.word.meaning.slice(0, 50)}…»`
           : "Intenta recordar el pasaje del libro.";
         setHintText(fallback);
-        setCatSpeech("Pista del cuaderno");
       })
       .finally(() => {
         if (stillHere()) setHintBusy(false);
       });
   };
 
-  // Caricia: pose «pet» y vuelta a la pose de resultado del reto.
-  const pet = () => {
-    setCatPose("pet");
-    setCatSpeech(PET_PHRASES[petIndexRef.current % PET_PHRASES.length]);
-    petIndexRef.current += 1;
-    settleCatAfter(1200, resultPose);
-  };
-
-  // Toque al gato: el primero de cada reto pide la pista si la hay y aún no se
-  // respondió; el resto, y todos sin pista posible, son una caricia.
-  const catTap = () => {
-    if (
-      current &&
-      !answered &&
-      !writePick &&
-      current.mode !== "write" &&
-      canHint &&
-      !hintUsed &&
-      !hintBusy
-    ) {
-      askCatHint();
-      return;
-    }
-    pet();
-  };
 
   // «Terminar por hoy» desde la cabecera: califica la respuesta pendiente
   // (opción tocada o autocalificación de «Escribir») y cierra. Si el guardado
@@ -1200,7 +1104,6 @@ export function useReviewSession({
     bridgeInputRef,
     bridgeResult,
     bridgeText,
-    catTap,
     exitSession,
     hintUsed,
     beginQueue,

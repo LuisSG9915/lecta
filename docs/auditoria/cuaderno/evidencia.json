@@ -1,15 +1,15 @@
 {
   "tool": "audit-cuaderno",
   "version": 1,
-  "generado": "2026-11-29T11:18:57.419Z",
-  "commit": "5d6caaed7fd6",
+  "generado": "2026-12-28T01:31:04.893Z",
+  "commit": null,
   "queja": "no recuerdo para nada las palabras al dar iniciar sesión fluida… primero tengo que aprenderme las palabras, de ahí sí puedo practicar",
   "resumen": {
     "total": 27,
     "confirmadas": 7,
-    "parciales": 0,
+    "parciales": 4,
     "movidas": 0,
-    "corregidas": 20,
+    "corregidas": 16,
     "regresiones": 0
   },
   "claims": [
@@ -22,30 +22,30 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/NotebookHero.tsx:212 ~ /\\) : reviewWordCount > 0 \\? \\(/",
+          "detalle": "src/client/components/notebook/NotebookHero.tsx:95 ~ /\\{dose > 0 \\? \\(/",
           "evidencia": {
             "file": "src/client/components/notebook/NotebookHero.tsx",
-            "line": 212,
-            "text": ") : reviewWordCount > 0 ? ("
+            "line": 95,
+            "text": "{dose > 0 ? ("
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/NotebookHero.tsx:246 ~ /\\) : learnableCount > 0 \\? \\(/",
+          "detalle": "src/client/components/notebook/NotebookHero.tsx:109 ~ /\\{learnableCount > 0 \\? \\(/",
           "evidencia": {
             "file": "src/client/components/notebook/NotebookHero.tsx",
-            "line": 246,
-            "text": ") : learnableCount > 0 ? ("
+            "line": 109,
+            "text": "{learnableCount > 0 ? ("
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/LearnSessionView.tsx:100 ~ /onClick=\\{\\(\\) => startLearn\\(\\)\\}/",
+          "detalle": "src/client/components/notebook/LearnSessionView.tsx:102 ~ /onClick=\\{\\(\\) => startLearn\\(\\)\\}/",
           "evidencia": {
             "file": "src/client/components/notebook/LearnSessionView.tsx",
-            "line": 100,
+            "line": 102,
             "text": "onClick={() => startLearn()}"
           }
         },
@@ -67,21 +67,17 @@
       "checks": [
         {
           "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:288 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
-          "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 288,
-            "text": "() => reviewQueue(scopedWords, knownKeys, exposure),"
-          }
+          "estado": "NO_COINCIDE",
+          "detalle": "ningún archivo del Cuaderno contiene /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
+          "evidencia": {}
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/learn.ts:151 ~ /!isLearnPending\\(word, knownKeys, exposure\\) &&/",
+          "detalle": "src/client/lib/learn.ts:178 ~ /!isLearnPending\\(word, knownKeys, exposure\\) &&/",
           "evidencia": {
             "file": "src/client/lib/learn.ts",
-            "line": 151,
+            "line": 178,
             "text": "!isLearnPending(word, knownKeys, exposure) &&"
           }
         },
@@ -92,8 +88,8 @@
           "evidencia": {}
         }
       ],
-      "estado": "CORREGIDO",
-      "coincidencias": "3/3"
+      "estado": "PARCIAL",
+      "coincidencias": "2/3"
     },
     {
       "id": "C3-tarjeta-nueva-vence-al-crearse",
@@ -114,10 +110,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/fsrs.ts:33 ~ /return createEmptyCard\\(now\\);/",
+          "detalle": "src/client/lib/fsrs.ts:44 ~ /return createEmptyCard\\(now\\);/",
           "evidencia": {
             "file": "src/client/lib/fsrs.ts",
-            "line": 33,
+            "line": 44,
             "text": "if (!card || typeof card !== \"object\") return createEmptyCard(now);"
           }
         },
@@ -144,40 +140,40 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/practice.ts:438 ~ /if \\(isNew \\|\\| stability < 2\\.5\\) \\{/",
+          "detalle": "src/client/lib/practice.ts:502 ~ /if \\(isNew \\|\\| stability < 2\\.5\\) \\{/",
           "evidencia": {
             "file": "src/client/lib/practice.ts",
-            "line": 438,
+            "line": 502,
             "text": "if (isNew || stability < 2.5) {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:421 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
+          "detalle": "src/client/hooks/useReviewSession.ts:423 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 421,
+            "line": 423,
             "text": "if (!isEligible(ch.word, mode)) {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/PracticeCard.tsx:411 ~ /Toca la palabra que falta\\./",
+          "detalle": "src/client/components/notebook/PracticeCard.tsx:618 ~ /Toca la palabra que falta\\./",
           "evidencia": {
             "file": "src/client/components/notebook/PracticeCard.tsx",
-            "line": 411,
-            "text": "<p className=\"meta\">Toca la palabra que falta.</p>"
+            "line": 618,
+            "text": "<p className=\"meta nb-choice-prompt\">Toca la palabra que falta.</p>"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/PracticeCard.tsx:523 ~ /className=\"nb-answer-foot\" role=\"status\"/",
+          "detalle": "src/client/components/notebook/PracticeCard.tsx:301 ~ /className=\"nb-answer-foot\" role=\"status\"/",
           "evidencia": {
             "file": "src/client/components/notebook/PracticeCard.tsx",
-            "line": 523,
+            "line": 301,
             "text": "<div className=\"nb-answer-foot\" role=\"status\">"
           }
         }
@@ -200,10 +196,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/LearnSessionView.tsx:100 ~ /onClick=\\{\\(\\) => startLearn\\(\\)\\}/",
+          "detalle": "src/client/components/notebook/LearnSessionView.tsx:102 ~ /onClick=\\{\\(\\) => startLearn\\(\\)\\}/",
           "evidencia": {
             "file": "src/client/components/notebook/LearnSessionView.tsx",
-            "line": 100,
+            "line": 102,
             "text": "onClick={() => startLearn()}"
           }
         }
@@ -220,20 +216,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/idb.ts:1768 ~ /return all\\.filter\\(\\(word\\) => !word\\.deleted\\);/",
+          "detalle": "src/client/lib/idb.ts:1792 ~ /return all\\.filter\\(\\(word\\) => !word\\.deleted\\);/",
           "evidencia": {
             "file": "src/client/lib/idb.ts",
-            "line": 1768,
+            "line": 1792,
             "text": "return all.filter((word) => !word.deleted);"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useNotebookData.ts:87 ~ /listSavedWords\\(/",
+          "detalle": "src/client/hooks/useNotebookData.ts:95 ~ /listSavedWords\\(/",
           "evidencia": {
             "file": "src/client/hooks/useNotebookData.ts",
-            "line": 87,
+            "line": 95,
             "text": "void listSavedWords(undefined, scope)"
           }
         }
@@ -244,27 +240,27 @@
     {
       "id": "C7-copia-no-dice-cuantas-faltan",
       "tipo": "corregido",
-      "titulo": "El botón dice qué hace y con cuántas palabras (la tanda real y de cuántas hay); no promete minutos",
+      "titulo": "El botón dice qué hace y con cuántas palabras (la tanda real y de cuántas hay); la duración va aparte, en el bloque de hoy",
       "porque": "«~2 min» y «1 min» describían la misma sesión, y «Aprender 43 palabras nuevas» abría una tanda de 5. Ahora el botón lleva la cifra de la tanda (`Aprender 5 de 43`) y desaparece la promesa de duración.",
       "checks": [
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:314 ~ /Aprender \\$\\{learnBatch\\} de \\$\\{learnable\\.length\\}/",
+          "detalle": "src/client/components/Vocabulary.tsx:303 ~ /Aprender \\$\\{learnBatch\\} de \\$\\{learnable\\.length\\}/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 314,
+            "line": 303,
             "text": "? `Aprender ${learnBatch} de ${learnable.length} ${learnNoun}`"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/NotebookHero.tsx:229 ~ /Repasar \\{Math\\.min\\(REVIEW_SESSION_SIZE, reviewWordCount\\)\\}/",
+          "detalle": "src/client/components/notebook/NotebookHero.tsx:99 ~ /Repasar \\$\\{count\\(dose,/",
           "evidencia": {
             "file": "src/client/components/notebook/NotebookHero.tsx",
-            "line": 229,
-            "text": "Repasar {Math.min(REVIEW_SESSION_SIZE, reviewWordCount)}{\" \"}"
+            "line": 99,
+            "text": "aria-label={`Repasar ${count(dose, \"palabra\", \"palabras\")}`}"
           }
         },
         {
@@ -286,21 +282,21 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:790 ~ /por aprender/",
+          "detalle": "src/client/components/Vocabulary.tsx:493 ~ /por aprender/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 790,
-            "text": "learnable.length > 0 ? ` · ${learnable.length} por aprender` : \"\""
+            "line": 493,
+            "text": "// Sin vencidas, la estantería ofrece las que faltan por aprender."
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:791 ~ /para repasar/",
+          "detalle": "src/client/components/notebook/NotebookHero.tsx:16 ~ /para repasar/",
           "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 791,
-            "text": "} · ${reviewWords.length} para repasar`"
+            "file": "src/client/components/notebook/NotebookHero.tsx",
+            "line": 16,
+            "text": "/** Palabras por aprender (abre la ficha) y para repasar (abre la sesión). */"
           }
         }
       ],
@@ -316,20 +312,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/practice.ts:482 ~ /export function rescueChallenge\\(/",
+          "detalle": "src/client/lib/practice.ts:538 ~ /export function rescueChallenge\\(/",
           "evidencia": {
             "file": "src/client/lib/practice.ts",
-            "line": 482,
+            "line": 538,
             "text": "export function rescueChallenge("
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:767 ~ /challenge\\.level <= 1/",
+          "detalle": "src/client/hooks/useReviewSession.ts:732 ~ /challenge\\.level <= 1/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 767,
+            "line": 732,
             "text": "if (!challenge || challenge.level <= 1) return false;"
           }
         }
@@ -346,10 +342,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:878 ~ /mode=\\{workshopOpen \\? \"ai_workshop\" : \"dashboard\"\\}/",
+          "detalle": "src/client/components/Vocabulary.tsx:936 ~ /mode=\\{workshopOpen \\? \"ai_workshop\" : \"dashboard\"\\}/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 878,
+            "line": 936,
             "text": "mode={workshopOpen ? \"ai_workshop\" : \"dashboard\"}"
           }
         },
@@ -412,20 +408,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/notebook-model.ts:243 ~ /const isEligible = \\(word: SavedWord, mode: PracticeMode\\) => \\{/",
+          "detalle": "src/client/lib/notebook-model.ts:242 ~ /const isEligible = \\(word: SavedWord, mode: PracticeMode\\) => \\{/",
           "evidencia": {
             "file": "src/client/lib/notebook-model.ts",
-            "line": 243,
+            "line": 242,
             "text": "export const isEligible = (word: SavedWord, mode: PracticeMode) => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:421 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
+          "detalle": "src/client/hooks/useReviewSession.ts:423 ~ /if \\(!isEligible\\(ch\\.word, mode\\)\\) \\{/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 421,
+            "line": 423,
             "text": "if (!isEligible(ch.word, mode)) {"
           }
         }
@@ -462,10 +458,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/LearnSessionView.tsx:92 ~ /Repasar esta palabra/",
+          "detalle": "src/client/components/notebook/LearnSessionView.tsx:94 ~ /Repasar esta palabra/",
           "evidencia": {
             "file": "src/client/components/notebook/LearnSessionView.tsx",
-            "line": 92,
+            "line": 94,
             "text": "? \"Repasar esta palabra\""
           }
         }
@@ -482,10 +478,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/lib/learn.ts:135 ~ /export function reviewQueue\\(/",
+          "detalle": "src/client/lib/learn.ts:159 ~ /export function reviewQueue\\(/",
           "evidencia": {
             "file": "src/client/lib/learn.ts",
-            "line": 135,
+            "line": 159,
             "text": "export function reviewQueue("
           }
         },
@@ -512,36 +508,32 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:287 ~ /reviewWords/",
+          "detalle": "src/client/components/Vocabulary.tsx:273 ~ /reviewWords/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 287,
+            "line": 273,
             "text": "const reviewWords = useMemo("
           }
         },
         {
           "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/FreeModes.tsx:46 ~ /disabled=.*eligibleCount\\.cloze === 0/",
-          "evidencia": {
-            "file": "src/client/components/notebook/FreeModes.tsx",
-            "line": 46,
-            "text": "disabled={eligibleCount.cloze === 0}"
-          }
+          "estado": "NO_COINCIDE",
+          "detalle": "ningún archivo del Cuaderno contiene /disabled=.*eligibleCount\\.cloze === 0/",
+          "evidencia": {}
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/FreeModes.tsx:139 ~ /Los modos libres usan palabras que ya viste/",
+          "detalle": "src/client/components/notebook/FreeModes.tsx:88 ~ /Los modos libres usan palabras que ya viste/",
           "evidencia": {
             "file": "src/client/components/notebook/FreeModes.tsx",
-            "line": 139,
+            "line": 88,
             "text": "? \"Los modos libres usan palabras que ya viste. Aprende primero las nuevas.\""
           }
         }
       ],
-      "estado": "CORREGIDO",
-      "coincidencias": "3/3"
+      "estado": "PARCIAL",
+      "coincidencias": "2/3"
     },
     {
       "id": "C16-pista-respeta-ia-y-se-registra",
@@ -552,30 +544,30 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:276 ~ /const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";/",
+          "detalle": "src/client/components/Vocabulary.tsx:258 ~ /const canHint = hasSession && useAi && userPlan\\?\\.plan !== \"free\";/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 276,
+            "line": 258,
             "text": "const canHint = hasSession && useAi && userPlan?.plan !== \"free\";"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:543 ~ /hints: hintsUsedRef\\.current,/",
+          "detalle": "src/client/hooks/useReviewSession.ts:550 ~ /hints: hintsUsedRef\\.current,/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 543,
+            "line": 550,
             "text": "hints: hintsUsedRef.current,"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:801 ~ /const stillHere = \\(\\) => hintForRef\\.current === forKey;/",
+          "detalle": "src/client/hooks/useReviewSession.ts:913 ~ /const stillHere = \\(\\) => hintForRef\\.current === forKey;/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 801,
+            "line": 913,
             "text": "const stillHere = () => hintForRef.current === forKey;"
           }
         }
@@ -592,20 +584,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:764 ~ /const tryRescue = \\(item: QueueItem, speech: string\\): boolean =>/",
+          "detalle": "src/client/hooks/useReviewSession.ts:728 ~ /const tryRescue = \\(item: QueueItem, speech: string\\): boolean =>/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 764,
+            "line": 728,
             "text": "const tryRescue = (item: QueueItem, speech: string): boolean => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:768 ~ /const rescueMode: PracticeMode \\| null = isEligible\\(item\\.word, \"choose\"\\)/",
+          "detalle": "src/client/hooks/useReviewSession.ts:733 ~ /const rescueMode: PracticeMode \\| null = isEligible\\(item\\.word, \"choose\"\\)/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 768,
+            "line": 733,
             "text": "const rescueMode: PracticeMode | null = isEligible(item.word, \"choose\")"
           }
         }
@@ -622,20 +614,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:524 ~ /wordsRef\\.current\\?\\.find\\(\\(w\\) => w\\.key === queued\\.key/",
+          "detalle": "src/client/hooks/useReviewSession.ts:531 ~ /wordsRef\\.current\\?\\.find\\(\\(w\\) => w\\.key === queued\\.key/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 524,
+            "line": 531,
             "text": "wordsRef.current?.find((w) => w.key === queued.key && !w.deleted) ?? queued;"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useNotebookData.ts:106 ~ /return m && \\(m\\.updatedAt \\?\\? 0\\) >= \\(w\\.updatedAt \\?\\? 0\\) \\? m : w;/",
+          "detalle": "src/client/hooks/useNotebookData.ts:115 ~ /return m && \\(m\\.updatedAt \\?\\? 0\\) >= \\(w\\.updatedAt \\?\\? 0\\) \\? m : w;/",
           "evidencia": {
             "file": "src/client/hooks/useNotebookData.ts",
-            "line": 106,
+            "line": 115,
             "text": "return m && (m.updatedAt ?? 0) >= (w.updatedAt ?? 0) ? m : w;"
           }
         }
@@ -652,30 +644,30 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:447 ~ /Esta palabra necesita un significado o una oración para repasarse\\./",
+          "detalle": "src/client/hooks/useReviewSession.ts:450 ~ /Esta palabra necesita un significado o una oración para repasarse\\./",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 447,
+            "line": 450,
             "text": "setSaveError(\"Esta palabra necesita un significado o una oración para repasarse.\");"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:367 ~ /Parejas necesita al menos dos palabras con significado\\./",
+          "detalle": "src/client/hooks/useReviewSession.ts:378 ~ /Parejas necesita al menos dos palabras con significado\\./",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 367,
+            "line": 378,
             "text": "setPracticeNote(\"Parejas necesita al menos dos palabras con significado.\");"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useReviewSession.ts:372 ~ /items\\.length % MATCH_TANDA === 1/",
+          "detalle": "src/client/hooks/useReviewSession.ts:383 ~ /items\\.length % MATCH_TANDA === 1/",
           "evidencia": {
             "file": "src/client/hooks/useReviewSession.ts",
-            "line": 372,
+            "line": 383,
             "text": "if (items.length % MATCH_TANDA === 1) queueItems = items.slice(0, -1);"
           }
         }
@@ -722,20 +714,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/FreeModes.tsx:39 ~ /<details className=\"nb-free-modes\">/",
+          "detalle": "src/client/components/notebook/FreeModes.tsx:40 ~ /<details className=\"nb-free-modes\">/",
           "evidencia": {
             "file": "src/client/components/notebook/FreeModes.tsx",
-            "line": 39,
+            "line": 40,
             "text": "<details className=\"nb-free-modes\">"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/FreeModes.tsx:40 ~ /Más formas de practicar</summary>/",
+          "detalle": "src/client/components/notebook/FreeModes.tsx:41 ~ /Más formas de practicar</summary>/",
           "evidencia": {
             "file": "src/client/components/notebook/FreeModes.tsx",
-            "line": 40,
+            "line": 41,
             "text": "<summary className=\"nb-free-modes-label\">Más formas de practicar</summary>"
           }
         },
@@ -770,10 +762,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/ReviewDone.tsx:69 ~ /Racha de \\$\\{streakDays\\} días\\./",
+          "detalle": "src/client/components/notebook/ReviewDone.tsx:97 ~ /Racha de \\$\\{streakDays\\} días\\./",
           "evidencia": {
             "file": "src/client/components/notebook/ReviewDone.tsx",
-            "line": 69,
+            "line": 97,
             "text": "{streakDays && streakDays > 1 ? ` Racha de ${streakDays} días.` : \"\"}"
           }
         }
@@ -789,13 +781,9 @@
       "checks": [
         {
           "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/notebook/ReviewDone.tsx:65 ~ /Terminado por hoy\\.</p>/",
-          "evidencia": {
-            "file": "src/client/components/notebook/ReviewDone.tsx",
-            "line": 65,
-            "text": "<p className=\"nb-done-title\">Terminado por hoy.</p>"
-          }
+          "estado": "NO_COINCIDE",
+          "detalle": "ningún archivo del Cuaderno contiene /Terminado por hoy\\.</p>/",
+          "evidencia": {}
         },
         {
           "tipo": "ausente",
@@ -806,16 +794,16 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:775 ~ /\\(\\) => void review\\.exitSession\\(\\)/",
+          "detalle": "src/client/components/Vocabulary.tsx:853 ~ /\\(\\) => void review\\.exitSession\\(\\)/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 775,
+            "line": 853,
             "text": "onClick={sessionKind === \"queue\" ? () => void review.exitSession() : exitLearn}"
           }
         }
       ],
-      "estado": "CORREGIDO",
-      "coincidencias": "3/3"
+      "estado": "PARCIAL",
+      "coincidencias": "2/3"
     },
     {
       "id": "C21-una-sola-cuenta-del-ciclo-de-vida",
@@ -836,10 +824,10 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useHerbarioView.ts:144 ~ /const lifecycle = useCallback\\(/",
+          "detalle": "src/client/hooks/useHerbarioView.ts:145 ~ /const lifecycle = useCallback\\(/",
           "evidencia": {
             "file": "src/client/hooks/useHerbarioView.ts",
-            "line": 144,
+            "line": 145,
             "text": "const lifecycle = useCallback("
           }
         },
@@ -868,20 +856,20 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:564 ~ /const restoreQuote = async \\(\\) =>/",
+          "detalle": "src/client/components/Vocabulary.tsx:610 ~ /const restoreQuote = async \\(\\) =>/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 564,
+            "line": 610,
             "text": "const restoreQuote = async () => {"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:554 ~ /No se pudo quitar la cita\\. Intenta de nuevo\\./",
+          "detalle": "src/client/components/Vocabulary.tsx:600 ~ /No se pudo quitar la cita\\. Intenta de nuevo\\./",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 554,
+            "line": 600,
             "text": "setSaveError(\"No se pudo quitar la cita. Intenta de nuevo.\");"
           }
         }
@@ -892,19 +880,9 @@
     {
       "id": "C23-chips-gato-y-glifos-accesibles",
       "tipo": "corregido",
-      "titulo": "Chips recientes como lista de botones sin glifos de texto; el chip limpia lo que esconde la palabra; el gato solo con compañero activo y con el mismo manejador en clic y teclado",
+      "titulo": "Sin glifos de texto ni roles que pisen botones; «Ver todas» quita el filtro que esconde palabras (los chips recientes y el gato de la portada salieron con el rediseño de 2026-12-27)",
       "porque": "Los chips eran botones con role=listitem, tocarlos no hacía nada visible bajo un filtro, el gato se pintaba con el compañero apagado y su teclado no hacía lo mismo que el clic.",
       "checks": [
-        {
-          "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:851 ~ /<ul className=\"nb-recent-track\">/",
-          "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 851,
-            "text": "<ul className=\"nb-recent-track\">"
-          }
-        },
         {
           "tipo": "ausente",
           "estado": "COINCIDE",
@@ -914,26 +892,16 @@
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:246 ~ /setFilter\\(\"all\"\\);/",
+          "detalle": "src/client/components/notebook/HerbarioPanel.tsx:164 ~ /setFilter\\(\"all\"\\);/",
           "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 246,
+            "file": "src/client/components/notebook/HerbarioPanel.tsx",
+            "line": 164,
             "text": "setFilter(\"all\");"
-          }
-        },
-        {
-          "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:341 ~ /const heroCompanion = companion\\?\\.enabled && companion\\.state \\? companion : null;/",
-          "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 341,
-            "text": "const heroCompanion = companion?.enabled && companion.state ? companion : null;"
           }
         }
       ],
       "estado": "CORREGIDO",
-      "coincidencias": "4/4"
+      "coincidencias": "2/2"
     },
     {
       "id": "C24-sin-codigo-muerto-y-calculos-memoizados",
@@ -949,37 +917,33 @@
         },
         {
           "tipo": "presente",
-          "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:288 ~ /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
-          "evidencia": {
-            "file": "src/client/components/Vocabulary.tsx",
-            "line": 288,
-            "text": "() => reviewQueue(scopedWords, knownKeys, exposure),"
-          }
+          "estado": "NO_COINCIDE",
+          "detalle": "ningún archivo del Cuaderno contiene /\\(\\) => reviewQueue\\(scopedWords, knownKeys, exposure\\),/",
+          "evidencia": {}
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/hooks/useHerbarioView.ts:200 ~ /const deferredQuery = useDeferredValue\\(query\\);/",
+          "detalle": "src/client/hooks/useHerbarioView.ts:184 ~ /const deferredQuery = useDeferredValue\\(query\\);/",
           "evidencia": {
             "file": "src/client/hooks/useHerbarioView.ts",
-            "line": 200,
+            "line": 184,
             "text": "const deferredQuery = useDeferredValue(query);"
           }
         },
         {
           "tipo": "presente",
           "estado": "COINCIDE",
-          "detalle": "src/client/components/Vocabulary.tsx:294 ~ /const eligibleCount = useMemo\\(/",
+          "detalle": "src/client/components/Vocabulary.tsx:283 ~ /const eligibleCount = useMemo\\(/",
           "evidencia": {
             "file": "src/client/components/Vocabulary.tsx",
-            "line": 294,
+            "line": 283,
             "text": "const eligibleCount = useMemo(() => {"
           }
         }
       ],
-      "estado": "CORREGIDO",
-      "coincidencias": "4/4"
+      "estado": "PARCIAL",
+      "coincidencias": "3/4"
     }
   ],
   "research": [
@@ -1192,7 +1156,7 @@
       "titulo": "Héroe con un solo botón principal y cifras separadas",
       "objetivo": "Que el botón principal diga qué hace y con cuántas palabras (Aprender / Repasar / Seguir leyendo) y que desaparezcan «Repaso rápido» y el bloque «Por aprender».",
       "archivos": [
-        "src/client/components/Vocabulary.tsx (nb-hero-cta, título del héroe, notebook-count)",
+        "src/client/components/Vocabulary.tsx (nb-hero-cta, título del bloque de hoy)",
         "src/client/components/Vocabulary.test.ts"
       ],
       "aceptacion": [

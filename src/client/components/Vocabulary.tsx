@@ -52,7 +52,6 @@ import {
   type PracticeMode,
   MODES,
   ratingString,
-  GROUP_PAGE,
   UNDO_NOTICE_MS,
   retentionCheckAged,
   isEligible,
@@ -209,7 +208,6 @@ export function Vocabulary({
   }, []);
 
   const workshopAnchorRef = useRef<HTMLDivElement>(null);
-  const wordsTabsRef = useRef<HTMLDivElement>(null);
   // Palabras del taller ya acreditadas en este montaje: superar el
   // reto califica una sola vez — reintentarlo en la misma sesión no
   // debe inflar la estabilidad FSRS como si fueran repasos espaciados.
@@ -220,9 +218,7 @@ export function Vocabulary({
   // Compañero en juegos y repasos (animado / tranquilo / oculto) y su interactividad.
   const practiceCompanion = usePracticeCompanion();
   const {
-    catPose,
     setCatPose,
-    catSpeech,
     setCatSpeech,
     combo,
   } = practiceCompanion;
@@ -243,75 +239,16 @@ export function Vocabulary({
     bookAuthor,
     bookName,
     bookTitle,
-    collapsed,
-    filter,
     filtered,
     isWordKnown,
     knownKeys,
     learnPending,
     nextDueTs,
-    order,
-    progressStats,
     scopedWords,
     setBookFilter,
-    setCollapsed,
-    setExpanded,
-    setFilter,
     setLanguageFilter,
-    setListLimit,
-    setOpenWords,
-    setOrder,
-    setQuery,
     wordBookTitle,
   } = view;
-
-  const recentWords = useMemo(() => {
-    return [...all]
-      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))
-      .slice(0, 8);
-  }, [all]);
-
-  // «Ver todas»: ya se está en «Mi Herbario», así que además de la pestaña
-  // quita el filtro y baja a la lista.
-  const showAllWords = () => {
-    setTab("words");
-    setFilter("all");
-    setTimeout(() => {
-      const el = wordsTabsRef.current;
-      if (el && typeof el.scrollIntoView === "function") {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }, 0);
-  };
-
-  const handleRecentChipClick = (word: SavedWord) => {
-    if (tab !== "words") setTab("words");
-    // La palabra tiene que quedar a la vista: un filtro, la búsqueda, otro
-    // idioma/libro o el orden por estado podían dejarla fuera de la lista.
-    setFilter("all");
-    setQuery("");
-    setLanguageFilter("all");
-    setBookFilter("all");
-    if (order === "estado") setOrder("fecha");
-    setListLimit(GROUP_PAGE);
-    const bh = word.bookHash ?? "";
-    setExpanded((prev) => new Set(prev).add(bh));
-    if (bh && collapsed.has(bh)) {
-      setCollapsed((prev) => {
-        const next = new Set(prev);
-        next.delete(bh);
-        return next;
-      });
-    }
-    setOpenWords((prev) => new Set(prev).add(word.key));
-    setTimeout(() => {
-      const detailId = `word-detail-${word.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-      const el = document.getElementById(detailId)?.parentElement || document.getElementById(detailId);
-      if (el && typeof el.scrollIntoView === "function") {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-    }, 100);
-  };
 
   // La corrección IA de «escribir» pide sesión; sin ella el ejercicio
   // queda en autocalificación directa.
@@ -360,7 +297,7 @@ export function Vocabulary({
   // La ficha sirve tandas de LEARN_SESSION_SIZE: el botón dice cuántas
   // abre de verdad y de cuántas pendientes, no promete todas.
   const learnBatch = Math.min(LEARN_SESSION_SIZE, learnable.length);
-  const learnNoun = learnable.length === 1 ? "palabra nueva" : "palabras nuevas";
+  const learnNoun = learnable.length === 1 ? "nueva" : "nuevas";
   const learnLabel =
     learnable.length > learnBatch
       ? `Aprender ${learnBatch} de ${learnable.length} ${learnNoun}`
@@ -388,10 +325,8 @@ export function Vocabulary({
       .slice(0, 10);
   }, [scopedWords, isWordKnown, latestReviewByKey]);
 
-  // El gato de la portada solo se pinta con el compañero activado (igual que en
-  // las sesiones); clic y teclado hacen exactamente lo mismo.
-  const heroCompanion = companion?.enabled && companion.state ? companion : null;
-  const petHeroCat = () => {
+  // Toque al gato en la ficha de «Aprender».
+  const petCat = () => {
     triggerHaptic("selection");
     playCompanionSound("purr");
     setCatPose((p) => (p === "idle" ? "greet" : "idle"));
@@ -806,6 +741,22 @@ export function Vocabulary({
       : learn && !learn.done && learn.items.length > 0
         ? "learn"
         : undefined;
+  const sessionTotal = (sessionKind === "learn" ? learn?.total : queue?.total) ?? 1;
+  const sessionStep = Math.min(
+    sessionKind === "learn" && learn ? learn.total - learn.items.length + 1 : done + 1,
+    sessionTotal,
+  );
+  // Una pista por reto y antes de responder. «Descifrar» y «Ordenar frase»
+  // llevan la suya en el juego.
+  const showHint =
+    sessionKind === "queue" &&
+    canHint &&
+    !review.hintUsed &&
+    !review.answered &&
+    !review.bridgeResult &&
+    !review.revealed &&
+    current !== undefined &&
+    !["write", "scramble", "syntax"].includes(current.mode);
   // Al empezar una sesión: arriba de todo (la portada pudo quedar desplazada y
   // el gato quedaría bajo la barra fija) y el gato sin la frase ni la racha
   // de la sesión anterior.
@@ -881,7 +832,7 @@ export function Vocabulary({
         />
       ) : null}
       <header className="notebook-bar">
-        {isOverlay ? (
+        {isOverlay && !sessionKind ? (
           <button
             type="button"
             className="btn--quiet"
@@ -904,44 +855,51 @@ export function Vocabulary({
             Terminar por hoy
           </button>
         ) : null}
-        <h1 className="notebook-title">
+        <h1 className={sessionKind ? "visually-hidden" : "notebook-title"}>
           {learn ? "Aprender" : queue ? "Repaso" : "Herbario"}
         </h1>
-        <span className="notebook-count">
-          {learn
-            ? `${Math.min(learn.total - learn.items.length + 1, learn.total)} de ${learn.total}`
-            : queue
-              ? `${Math.min(done + 1, queue.total)} de ${queue.total}`
-              : words
-                ? `${scopedWords.length === all.length ? all.length : `${scopedWords.length} de ${all.length}`} guardadas${
-                    learnable.length > 0 ? ` · ${learnable.length} por aprender` : ""
-                  } · ${
-                    reviewWords.length > REVIEW_SESSION_SIZE
-                      ? `${REVIEW_SESSION_SIZE} de ${reviewWords.length}`
-                      : reviewWords.length
-                  } para repasar`
-                : ""}
-        </span>
+        {sessionKind ? (
+          <>
+            <span className="notebook-count">
+              {sessionStep} de {sessionTotal}
+            </span>
+            <span className="nb-session-hint">
+              {showHint ? (
+                <button
+                  type="button"
+                  className="nb-hint-btn"
+                  aria-label={review.hintBusy ? "Pensando…" : "Pista"}
+                  title="Pedir una pista"
+                  disabled={review.hintBusy}
+                  onClick={review.askCatHint}
+                >
+                  <Icon name="bulb" size={22} />
+                </button>
+              ) : null}
+            </span>
+            <div
+              className="nb-session-track"
+              role="progressbar"
+              aria-label="Avance de la sesión"
+              aria-valuenow={sessionStep}
+              aria-valuemin={1}
+              aria-valuemax={sessionTotal}
+            >
+              <span style={{ inlineSize: `${(sessionStep / sessionTotal) * 100}%` }} />
+            </div>
+          </>
+        ) : null}
       </header>
 
       <div className="notebook-main">
         {!queue && !learn ? (
           <>
-            {/* Hero Card: "La Mesa de Estudio con el Gato" */}
             <NotebookHero
               wordCount={all.length}
               learnableCount={learnable.length}
               reviewWordCount={reviewWords.length}
               learnLabel={learnLabel}
               nextDueTs={nextDueTs}
-              progressStats={progressStats}
-              filter={filter}
-              setFilter={setFilter}
-              setTab={setTab}
-              heroCompanion={heroCompanion}
-              catPose={catPose}
-              catSpeech={catSpeech}
-              onPetCat={petHeroCat}
               startLearn={() => startLearn()}
               startAdaptiveFlow={() => startAdaptiveFlow()}
               onStartAudioReview={
@@ -957,8 +915,7 @@ export function Vocabulary({
               spreadingBacklog={spreadingBacklog}
               onClose={onClose}
             >
-              {/* Modos libres: un solo plegable, cerrado por defecto. El héroe
-                  se queda con un botón principal; lo demás está a un toque. */}
+              {/* Modos libres: un solo plegable, cerrado por defecto. */}
               {isFeatureFlagEnabled("vocabGames") && (
                 <FreeModes
                   eligibleCount={eligibleCount}
@@ -971,42 +928,6 @@ export function Vocabulary({
                 />
               )}
             </NotebookHero>
-
-            {recentWords.length > 0 ? (
-              <div className="nb-recent-rail" aria-label="Guardadas recientemente en tu lectura">
-                <div className="nb-recent-head">
-                  <span className="nb-recent-label">Guardadas recientemente en tu lectura</span>
-                  <button
-                    type="button"
-                    className="btn--quiet nb-recent-all-btn"
-                    onClick={showAllWords}
-                    aria-label={`Ver todas las ${all.length} palabras en Mi Herbario`}
-                  >
-                    {`Ver todas (${all.length}) →`}
-                  </button>
-                </div>
-                <ul className="nb-recent-track">
-                  {recentWords.slice(0, 5).map((w) => (
-                    <li key={w.key}>
-                      <button
-                        type="button"
-                        className="nb-recent-chip"
-                        onClick={() => handleRecentChipClick(w)}
-                        title={w.meaning ? `${w.lemma || w.form}: ${w.meaning}` : `Ver ficha de ${w.lemma || w.form}`}
-                      >
-                        <span className="nb-recent-chip-star" aria-hidden="true">
-                          <Icon name="star" size={12} />
-                        </span>
-                        <span className="nb-recent-chip-text">{w.lemma || w.form}</span>
-                        {w.meaning ? (
-                          <span className="nb-recent-chip-meaning">· {w.meaning}</span>
-                        ) : null}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
 
             {isFeatureFlagEnabled("vocabGames") && (
               <div ref={workshopAnchorRef}>
@@ -1042,14 +963,14 @@ export function Vocabulary({
               </div>
             )}
 
-            <div ref={wordsTabsRef} className="segmented nb-tabs" role="group" aria-label="Secciones del Herbario">
+            <div className="nb-tabs" role="group" aria-label="Secciones del Herbario">
               <button
                 type="button"
                 data-active={tab === "words" || undefined}
                 aria-pressed={tab === "words"}
                 onClick={() => setTab("words")}
               >
-                Mi Herbario de Palabras
+                Palabras
               </button>
               <button
                 type="button"
@@ -1057,7 +978,7 @@ export function Vocabulary({
                 aria-pressed={tab === "quotes"}
                 onClick={() => setTab("quotes")}
               >
-                Citas y Hallazgos
+                Citas
               </button>
               {onOpenJourney || activityVersion ? (
                 <button
@@ -1164,7 +1085,7 @@ export function Vocabulary({
             wordBookTitle={wordBookTitle}
             startAdaptiveFlow={startAdaptiveFlow}
             revealButtonRef={revealButtonRef}
-            onCatTap={petHeroCat}
+            onCatTap={petCat}
           />
         ) : null}
 

@@ -128,14 +128,7 @@ export function LearnSessionView({
         <p className="meta nb-practice-meta">
           Lee la frase del libro: ¿qué crees que significa aquí?
         </p>
-        <div className="index-card nb-card">
-          <div className="game-book-eco-row">
-            <span className="game-book-eco-pill">
-              {wordBookTitle(learn.items[0])
-                ? `Eco de: ${wordBookTitle(learn.items[0])}`
-                : "De tus lecturas recientes"}
-            </span>
-          </div>
+        <div className="nb-card">
           <p className="nb-card-front">
             <strong>{learn.items[0].form}</strong>
             <button
@@ -163,6 +156,9 @@ export function LearnSessionView({
               highlightTarget
               lemma={learn.items[0].lemma ?? undefined}
             />
+          ) : null}
+          {learn.items[0].context && wordBookTitle(learn.items[0]) ? (
+            <p className="nb-source">{wordBookTitle(learn.items[0])}</p>
           ) : null}
           {learn.revealed ? (
             learn.items[0].meaning ? (

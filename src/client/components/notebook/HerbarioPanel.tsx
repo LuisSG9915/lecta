@@ -86,6 +86,7 @@ export function HerbarioPanel({
     expanded,
     filter,
     filtered,
+    filtersOpen,
     flatWords,
     groupEntries,
     hasScreenWorks,
@@ -99,6 +100,7 @@ export function HerbarioPanel({
     setCollapsed,
     setExpanded,
     setFilter,
+    setFiltersOpen,
     setLanguageFilter,
     setListLimit,
     setOrder,
@@ -109,6 +111,7 @@ export function HerbarioPanel({
     toggleWordOpen,
     wordBookTitle,
   } = view;
+  const activeFilters = activeExtraFiltersCount + (filter !== "all" ? 1 : 0);
 
   return (
     <section aria-label="Palabras guardadas">
@@ -136,12 +139,21 @@ export function HerbarioPanel({
         </section>
       ) : null}
 
-      {languageFilter !== "all" || bookFilter !== "all" ? (
+      {languageFilter !== "all" || bookFilter !== "all" || filter !== "all" ? (
         <div className="nb-scope-notice">
           <span>
-            {bookFilter !== "all"
-              ? `Solo palabras de «${bookTitle(bookFilter)}»`
-              : `Solo palabras en ${languageName(languageFilter)}`}
+            {[
+              bookFilter !== "all"
+                ? `Solo palabras de «${bookTitle(bookFilter)}»`
+                : languageFilter !== "all"
+                  ? `Solo palabras en ${languageName(languageFilter)}`
+                  : "",
+              filter !== "all"
+                ? `Estado: ${FILTERS.find(({ id }) => id === filter)!.label}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           <button
             type="button"
@@ -149,6 +161,7 @@ export function HerbarioPanel({
             onClick={() => {
               setLanguageFilter("all");
               setBookFilter("all");
+              setFilter("all");
               setListLimit(GROUP_PAGE);
             }}
           >
@@ -167,6 +180,7 @@ export function HerbarioPanel({
           <div className="nb-tools">
             <label className="nb-search">
               <span className="visually-hidden">Buscar en el Herbario</span>
+              <Icon name="search" size={18} />
               <input
                 type="search"
                 value={query}
@@ -174,13 +188,25 @@ export function HerbarioPanel({
                   setQuery(event.target.value);
                   setListLimit(GROUP_PAGE);
                 }}
-                placeholder="Buscar palabra, significado, cita o nota…"
+                placeholder="Buscar palabra o frase"
                 autoComplete="off"
               />
             </label>
 
-            <div className="nb-tools-row">
+            <button
+              type="button"
+              className="nb-filters-toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="nb-filters-panel"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <Icon name="sliders" size={18} />
+              {activeFilters > 0 ? `Filtros · ${activeFilters}` : "Filtros"}
+            </button>
+
+            <div id="nb-filters-panel" className="nb-filters-panel" hidden={!filtersOpen}>
               <div className="nb-filters" role="group" aria-label="Filtrar palabras">
+                <span className="meta">Estado</span>
                 {FILTERS.map(({ id, label }) => {
                   const count = countForFilter(id);
                   if (id === "due" && count === 0 && filter !== "due") return null;
@@ -201,38 +227,6 @@ export function HerbarioPanel({
                   );
                 })}
               </div>
-
-              <details className="nb-more-filters">
-                <summary className="meta">
-                  <Icon name="sliders" size={14} />
-                  Más filtros
-                  {activeExtraFiltersCount > 0
-                    ? ` · ${activeExtraFiltersCount} activo${activeExtraFiltersCount === 1 ? "" : "s"}`
-                    : ""}
-                </summary>
-                <div className="nb-more-filters-content">
-                  <div className="nb-filters" role="group" aria-label="Ritmo de repaso">
-                    <span className="meta">Ritmo de repaso</span>
-                    {(
-                      [
-                        { id: "relaxed", label: "Fluido", hint: "Repasa menos seguido: aceptas olvidar un poco más" },
-                        { id: "standard", label: "Equilibrado", hint: "Equilibrio entre esfuerzo y memoria" },
-                        { id: "intensive", label: "Firme", hint: "Repasa más seguido para olvidar menos" },
-                      ] as const
-                    ).map(({ id, label, hint }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="theme-option"
-                        title={hint}
-                        data-active={retentionHorizon === id || undefined}
-                        aria-pressed={retentionHorizon === id}
-                        onClick={() => changeRetentionHorizon(id)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
 
                 {availableLanguages.length > 1 ? (
                   <div
@@ -335,6 +329,7 @@ export function HerbarioPanel({
                 ) : null}
 
                 <div className="nb-filters" role="group" aria-label="Ordenar palabras">
+                  <span className="meta">Orden</span>
                   {ORDERS.map(({ id, label }) => (
                     <button
                       key={id}
@@ -351,15 +346,32 @@ export function HerbarioPanel({
                     </button>
                   ))}
                 </div>
-              </div>
-            </details>
 
-              <details className="nb-export">
-                <summary className="meta">
-                  <Icon name="download" size={14} />
-                  Exportar
-                </summary>
-                <div className="nb-export-menu">
+                  <div className="nb-filters" role="group" aria-label="Ritmo de repaso">
+                    <span className="meta">Ritmo de repaso</span>
+                    {(
+                      [
+                        { id: "relaxed", label: "Fluido", hint: "Repasa menos seguido: aceptas olvidar un poco más" },
+                        { id: "standard", label: "Equilibrado", hint: "Equilibrio entre esfuerzo y memoria" },
+                        { id: "intensive", label: "Firme", hint: "Repasa más seguido para olvidar menos" },
+                      ] as const
+                    ).map(({ id, label, hint }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="theme-option"
+                        title={hint}
+                        data-active={retentionHorizon === id || undefined}
+                        aria-pressed={retentionHorizon === id}
+                        onClick={() => changeRetentionHorizon(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                <div className="nb-filters" role="group" aria-label="Exportar">
+                  <span className="meta">Exportar</span>
                   <button type="button" className="btn--quiet" onClick={exportCsv}>
                     CSV
                   </button>
@@ -380,7 +392,6 @@ export function HerbarioPanel({
                     Herbario (.md)
                   </button>
                 </div>
-              </details>
             </div>
           </div>
 
@@ -502,6 +513,7 @@ export function HerbarioPanel({
                     onLearn={() => startLearn(word)}
                     onRemove={() => void remove(word)}
                     onSpeak={() => void speakWord(word.form, word.language)}
+                    source={wordBookTitle(word)}
                     bookTitle={wordBookTitle(word) ?? bookTitle(word.bookHash)}
                     resolveBookTitle={(h) => (h ? bookTitle(h) : undefined)}
                     onQuickGame={
