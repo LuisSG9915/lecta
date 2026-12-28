@@ -42,9 +42,10 @@ describe("Welcome", () => {
     expect(host.querySelector("#modal-magic-email")).toBeTruthy();
   });
 
-  it("sin pelaje pendiente usa el naranja", () => {
+  it("sin pelaje elegido no nombra ninguno", () => {
     act(() => root.render(h(Welcome, { offline: false })));
-    expect(host.textContent).toContain("Naranja Miel");
+    expect(host.textContent).toContain("Mantén pulsada una palabra, entiéndela y sigue leyendo.");
+    expect(host.textContent).not.toContain("te acompaña");
   });
 
   it("sin red muestra el aviso y no los formularios", () => {
@@ -85,6 +86,22 @@ describe("AuthForms", () => {
     expect(onSuccess).toHaveBeenCalled();
   });
 
+  it("abre con un solo campo de correo y la contraseña queda a un toque", () => {
+    act(() => root.render(h(Welcome, { offline: false })));
+    const press = (label: string) =>
+      act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+    expect(host.querySelector('[role="tab"]')).toBeNull();
+    expect(host.querySelectorAll("input")).toHaveLength(1);
+    expect(host.querySelector('button[type="submit"]')?.textContent).toBe("Enviar enlace de acceso");
+    press("Usar contraseña");
+    expect(host.querySelector('button[type="submit"]')?.textContent).toBe("Entrar");
+    expect(document.activeElement?.id).toBe("modal-email");
+    press("Crear cuenta con contraseña");
+    expect(host.querySelector('button[type="submit"]')?.textContent).toBe("Crear cuenta");
+    press("Usar un enlace por correo");
+    expect(host.querySelector("#modal-magic-email")).toBeTruthy();
+  });
+
   it("sin onClose no pinta el botón Cerrar", () => {
     act(() => root.render(h(AuthForms, { onSuccess: () => undefined })));
     expect(host.querySelector("[aria-label='Cerrar']")).toBeNull();
@@ -102,8 +119,17 @@ describe("AuthForms", () => {
       "/?probar=marianela",
       "/?probar=lazarillo",
       "/?probar=alice-wonderland",
-      "/?probar=christmas-carol",
     ]);
+    expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
+      "Leer Marianela",
+      "Leer El Lazarillo de Tormes",
+      "Leer Alice's Adventures in Wonderland",
+    ]);
+    // La genérica de Gutenberg no se usa; si otra no llega, va la tipográfica.
+    expect(links[1].querySelector("img")).toBeNull();
+    expect(host.querySelectorAll(".cover--generated")).toHaveLength(1);
+    act(() => links[0].querySelector("img")!.dispatchEvent(new Event("error")));
+    expect(host.querySelectorAll(".cover--generated")).toHaveLength(2);
     act(() => root.render(h(Welcome, { offline: true })));
     expect(host.querySelector(".welcome-trial")).toBeNull();
     act(() => root.render(h(Welcome, { offline: false, resetToken: "t1" })));

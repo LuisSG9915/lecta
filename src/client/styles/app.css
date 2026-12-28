@@ -1110,9 +1110,12 @@ button.app-nav-sync-indicator:focus-visible {
 .auth-aux-actions {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-  margin-top: var(--s-3);
+  align-items: center;
+  margin-block-start: var(--s-2);
+}
+
+.auth-aux-actions > .btn--quiet {
+  min-block-size: 44px;
 }
 
 /* Selector de tema (variante texto y swatches) */
@@ -1343,62 +1346,127 @@ button.app-nav-sync-indicator:focus-visible {
   }
 }
 
-/* Bienvenida sin sesión (cuenta obligatoria). Papel con grano, filete fino,
-   gato elegido arriba; sin sombras propias. */
+/* Bienvenida sin sesión (cuenta obligatoria): abierta sobre el papel. Los
+   clásicos descansan en la misma repisa que la Biblioteca. */
 .welcome {
-  min-height: 100vh;
+  min-block-size: 100dvh;
   display: grid;
-  place-items: center;
-  padding: var(--s-6) var(--s-4);
+  align-items: center;
+  padding: calc(env(safe-area-inset-top) + var(--s-5)) var(--s-4)
+    calc(env(safe-area-inset-bottom) + var(--s-5));
   background-color: var(--paper);
   background-image: var(--grain);
 }
-.welcome-card {
+
+.welcome-body {
   inline-size: min(28rem, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding: var(--s-5);
-  background: var(--paper-raised);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-2);
-  box-shadow: var(--shadow-1);
-}
-.welcome-cat {
-  inline-size: 6rem;
-  block-size: 6rem;
   margin-inline: auto;
-}
-.welcome-title {
-  font-family: var(--font-book);
-  font-weight: 500;
-  font-size: var(--fs-xl);
-  line-height: 1.1;
-  text-wrap: balance;
-  margin: 0;
-}
-.welcome-lede {
-  color: var(--ink-soft);
-  margin: 0;
-}
-.welcome-trial {
   display: grid;
-  gap: var(--s-2);
+  gap: var(--s-6);
 }
+
+.welcome-cat {
+  inline-size: 4rem;
+  block-size: 4rem;
+}
+
+.welcome-title {
+  margin: var(--s-3) 0 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-2xl);
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.welcome-lede {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-soft);
+}
+
+.welcome-trial-title {
+  margin: 0 0 var(--s-3);
+  font-family: var(--font-book);
+  font-size: var(--fs-lg);
+  font-weight: 400;
+  color: var(--ink);
+}
+
 .welcome-trial-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2) var(--s-4);
-  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: end;
+  gap: var(--s-3);
   margin: 0;
   padding: 0;
+  list-style: none;
+  border-block-end: 3px solid var(--rule-strong);
 }
+
 .welcome-trial-link {
-  color: var(--ink);
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  text-decoration: none;
 }
+
+.welcome-trial-link .cover {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 2px 2px 0 0;
+}
+
+/* Aquí no hay hoja: el título del formulario va sobre el papel. */
+.welcome-access .sheet-head {
+  position: static;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  background: none;
+}
+
+.welcome-access .status {
+  margin: 0 0 var(--s-3);
+}
+
+.welcome-access .field input {
+  min-block-size: 3rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-2);
+}
+
+.welcome-access .btn--primary {
+  min-block-size: 3.25rem;
+}
+
+@media (min-width: 64rem) {
+  .welcome-body {
+    inline-size: min(60rem, 100%);
+    grid-template-columns: 1fr 24rem;
+    gap: var(--s-6) var(--s-8);
+  }
+
+  .welcome-access {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}
+
+.auth-note {
+  margin: var(--s-1) 0 0;
+}
+
+.auth-legal {
+  margin-block-start: var(--s-5);
+  text-align: center;
+}
+
+.auth-legal > .btn--quiet {
+  min-block-size: 44px;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
 .welcome-offline {
   padding: var(--s-3);
   border: 1px solid var(--rule-strong);

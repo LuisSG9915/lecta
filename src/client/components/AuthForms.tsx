@@ -1,11 +1,19 @@
 // Formularios de acceso (entrar, crear cuenta, enlace por correo, recuperar y
 // restablecer contraseña). Los usan la hoja de «Tú» (Account) y la bienvenida
 // (Welcome) — docs/designs/2026-11-12-planes-y-landing.md.
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authClient } from "../lib/auth";
 import TurnstileBox, { turnstileSiteKey } from "./TurnstileBox";
 
 export type AuthMode = "signin" | "signup" | "magic" | "forgot" | "reset";
+
+const FIRST_FIELD: Record<AuthMode, string> = {
+  signin: "modal-email",
+  signup: "modal-signup-email",
+  magic: "modal-magic-email",
+  forgot: "modal-forgot-email",
+  reset: "modal-reset-password",
+};
 
 export function translateAuthError(message?: string): string {
   if (!message) return "No se pudo completar la acción.";
@@ -229,74 +237,50 @@ export default function AuthForms({
     });
   };
 
+  // El enlace pulsado desaparece con su formulario: el foco pasa al campo nuevo.
+  const switched = useRef(false);
+  useEffect(() => {
+    if (switched.current) document.getElementById(FIRST_FIELD[authMode])?.focus();
+  }, [authMode]);
+  const switchTo = (mode: AuthMode) => {
+    switched.current = true;
+    setError("");
+    setMessage("");
+    setAuthMode(mode);
+  };
+  const switchLink = (mode: AuthMode, label: string) => (
+    <button type="button" className="btn--quiet" onClick={() => switchTo(mode)}>
+      {label}
+    </button>
+  );
+
   return (
     <>
-      <div className="sheet-head">
-        <strong className="sheet-title">
-          {authMode === "reset"
-            ? "Restablecer contraseña"
-            : authMode === "forgot"
-              ? "Recuperar acceso"
-              : authMode === "magic"
-                ? "Enlace por correo"
-                : authMode === "signup"
-                  ? "Crear cuenta"
-                  : "Iniciar sesión"}
-        </strong>
-        {onClose ? (
-          <button
-            type="button"
-            className="btn--quiet"
-            onClick={onClose}
-            aria-label="Cerrar"
-            data-autofocus
-          >
-            Cerrar
-          </button>
-        ) : null}
-      </div>
-
-      {authMode === "signin" || authMode === "signup" || authMode === "magic" ? (
-        <div className="auth-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            className="auth-tab-btn"
-            aria-selected={authMode === "signin"}
-            onClick={() => {
-              setError("");
-              setMessage("");
-              setAuthMode("signin");
-            }}
-          >
-            Iniciar sesión
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="auth-tab-btn"
-            aria-selected={authMode === "signup"}
-            onClick={() => {
-              setError("");
-              setMessage("");
-              setAuthMode("signup");
-            }}
-          >
-            Crear cuenta
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="auth-tab-btn"
-            aria-selected={authMode === "magic"}
-            onClick={() => {
-              setError("");
-              setMessage("");
-              setAuthMode("magic");
-            }}
-          >
-            Enlace por correo
-          </button>
+      {/* En la bienvenida el campo de correo va directo, sin rótulo encima. */}
+      {onClose || authMode !== "magic" ? (
+        <div className="sheet-head">
+          <strong className="sheet-title">
+            {authMode === "reset"
+              ? "Restablecer contraseña"
+              : authMode === "forgot"
+                ? "Recuperar acceso"
+                : authMode === "magic"
+                  ? "Entrar o crear cuenta"
+                  : authMode === "signup"
+                    ? "Crear cuenta"
+                    : "Iniciar sesión"}
+          </strong>
+          {onClose ? (
+            <button
+              type="button"
+              className="btn--quiet"
+              onClick={onClose}
+              aria-label="Cerrar"
+              data-autofocus
+            >
+              Cerrar
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -345,17 +329,9 @@ export default function AuthForms({
             </button>
           </div>
           <div className="auth-aux-actions">
-            <button
-              type="button"
-              className="btn--quiet"
-              onClick={() => {
-                setError("");
-                setMessage("");
-                setAuthMode("forgot");
-              }}
-            >
-              ¿Olvidaste tu contraseña?
-            </button>
+            {switchLink("magic", "Usar un enlace por correo")}
+            {switchLink("signup", "Crear cuenta con contraseña")}
+            {switchLink("forgot", "¿Olvidaste tu contraseña?")}
           </div>
         </form>
       ) : null}
@@ -398,17 +374,8 @@ export default function AuthForms({
             </button>
           </div>
           <div className="auth-aux-actions">
-            <button
-              type="button"
-              className="btn--quiet"
-              onClick={() => {
-                setError("");
-                setMessage("");
-                setAuthMode("signin");
-              }}
-            >
-              ¿Ya tienes cuenta? Inicia sesión
-            </button>
+            {switchLink("magic", "Usar un enlace por correo")}
+            {switchLink("signin", "Ya tengo cuenta")}
           </div>
         </form>
       ) : null}
@@ -421,16 +388,14 @@ export default function AuthForms({
             sendMagicLink();
           }}
         >
-          <p className="meta">
-            Acceso sin contraseña. Te enviaremos un enlace a tu correo: al abrirlo entras, y si es
-            tu primera vez creamos tu cuenta. El enlace vence en 10 minutos.
-          </p>
           <label htmlFor="modal-magic-email">Correo</label>
           <input
             id="modal-magic-email"
             type="email"
             required
             autoComplete="email"
+            placeholder="ana@ejemplo.com"
+            aria-describedby="magic-note"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
@@ -441,12 +406,17 @@ export default function AuthForms({
             <button
               type="submit"
               className="btn btn--primary"
-              disabled={busy || !email.trim()}
+              disabled={busy}
               style={{ width: "100%" }}
             >
               Enviar enlace de acceso
             </button>
           </div>
+          <p id="magic-note" className="meta auth-note">
+            Te llega un enlace que vence en 10 minutos. Si es tu primera vez, al abrirlo creamos tu
+            cuenta.
+          </p>
+          <div className="auth-aux-actions">{switchLink("signin", "Usar contraseña")}</div>
         </form>
       ) : null}
 
@@ -481,17 +451,7 @@ export default function AuthForms({
             </button>
           </div>
           <div className="auth-aux-actions">
-            <button
-              type="button"
-              className="btn--quiet"
-              onClick={() => {
-                setError("");
-                setMessage("");
-                setAuthMode("signin");
-              }}
-            >
-              Volver a iniciar sesión
-            </button>
+            {switchLink("signin", "Volver a iniciar sesión")}
           </div>
         </form>
       ) : null}
@@ -523,11 +483,10 @@ export default function AuthForms({
         </form>
       ) : null}
       {onShowLegal ? (
-        <div style={{ marginTop: "var(--s-3)", textAlign: "center" }}>
+        <div className="auth-legal">
           <button
             type="button"
             className="btn--quiet"
-            style={{ fontSize: "var(--fs-xs)", color: "var(--ink-soft)" }}
             onClick={() => onShowLegal("privacy")}
           >
             Aviso de Privacidad y Términos de Uso

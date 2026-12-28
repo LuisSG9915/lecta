@@ -767,6 +767,7 @@ export default function Account({
   const authModalNode = (
     <Dialog label="Tu cuenta" onClose={closeAuthModal}>
       <AuthForms
+        initialMode="magic"
         resetToken={resetToken}
         onSuccess={() => {
           setShowAuthModal(false);

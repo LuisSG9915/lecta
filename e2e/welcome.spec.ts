@@ -22,7 +22,7 @@ test.describe("Bienvenida sin sesión", () => {
     await page.goto("/");
     await expect(page.locator(".welcome")).toBeVisible({ timeout: 10_000 });
     const links = page.locator(".welcome-trial-link");
-    await expect(links).toHaveCount(4);
+    await expect(links).toHaveCount(3);
     await expect(links.first()).toHaveAttribute("href", "/?probar=marianela");
   });
 });
