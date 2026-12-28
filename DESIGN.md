@@ -369,6 +369,11 @@ Portada corta: quién eres, tu plan en una línea y seis filas con icono, títul
 descripción. Los ajustes viven en su detalle, con el control siempre a la derecha
 de su texto. Al pie, el estado de la sincronización en letra pequeña.
 
+### Acceso
+Abierto sobre el papel: el gato, el lema, tres clásicos con portada en la repisa y un
+solo campo de correo con su botón, el único relleno sólido. La contraseña espera
+tras un enlace; sin pestañas. En escritorio, el acceso va a la derecha.
+
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);
 palabras previstas con subrayado punteado sin fondo. El texto nunca cambia de

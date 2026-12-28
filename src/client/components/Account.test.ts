@@ -224,7 +224,7 @@ describe("Account componente Tú y Login", () => {
     }
   });
 
-  it("pulsar «Iniciar sesión o crear cuenta» abre el diálogo modal con pestañas", async () => {
+  it("pulsar «Iniciar sesión o crear cuenta» abre el diálogo con el campo de correo", async () => {
     render(
       h(Account, {
         presentation: "page",
@@ -245,25 +245,14 @@ describe("Account componente Tú y Login", () => {
     expect(modal).toBeTruthy();
     expect(modal?.getAttribute("aria-label")).toBe("Tu cuenta");
 
-    // Pestañas Iniciar sesión / Crear cuenta
-    const tabs = modal?.querySelectorAll(".auth-tab-btn");
-    expect(tabs?.length).toBe(3);
-    expect(tabs?.[0].textContent).toBe("Iniciar sesión");
-    expect(tabs?.[1].textContent).toBe("Crear cuenta");
-    expect(tabs?.[2].textContent).toBe("Enlace por correo");
-    expect(tabs?.[0].getAttribute("aria-selected")).toBe("true");
-
-    // Formulario de entrar
+    expect(modal?.querySelector(".sheet-title")?.textContent).toBe("Entrar o crear cuenta");
+    expect(modal?.querySelector('[role="tab"]')).toBeNull();
     expect(modal?.querySelector('input[type="email"]')).toBeTruthy();
-    expect(modal?.querySelector('input[type="password"]')).toBeTruthy();
-    const submitBtn = modal?.querySelector<HTMLButtonElement>('button[type="submit"]');
-    expect(submitBtn?.textContent).toBe("Entrar");
-
-    // Enlaces auxiliares
-    expect(modal?.textContent).toContain("¿Olvidaste tu contraseña?");
+    expect(modal?.querySelector('input[type="password"]')).toBeNull();
+    expect(modal?.querySelector('button[type="submit"]')?.textContent).toBe("Enviar enlace de acceso");
   });
 
-  it("permite alternar entre pestañas y modos de acceso en el modal", async () => {
+  it("permite pasar entre los modos de acceso en el modal", async () => {
     render(
       h(Account, {
         presentation: "page",
@@ -280,30 +269,23 @@ describe("Account componente Tú y Login", () => {
 
     const modal = document.querySelector(".dialog")!;
 
-    // Cambiar a Crear cuenta
-    const signupTab = modal.querySelectorAll<HTMLButtonElement>(".auth-tab-btn")[1];
-    await act(async () => signupTab.click());
-    await flush();
+    const press = async (label: string) => {
+      await act(async () =>
+        [...modal.querySelectorAll("button")].find((b) => b.textContent === label)!.click(),
+      );
+      await flush();
+    };
+    const submitLabel = () => modal.querySelector('button[type="submit"]')?.textContent;
 
-    expect(signupTab.getAttribute("aria-selected")).toBe("true");
-    expect(modal.querySelector('button[type="submit"]')?.textContent).toBe("Crear cuenta");
+    await press("Usar contraseña");
+    expect(submitLabel()).toBe("Entrar");
+    expect(modal.textContent).toContain("¿Olvidaste tu contraseña?");
+    await press("Crear cuenta con contraseña");
+    expect(submitLabel()).toBe("Crear cuenta");
     expect(modal.textContent).toContain("Mínimo 8 caracteres");
-
-    // Cambiar a Enlace por correo (magic link)
-    const magicTab = modal.querySelectorAll<HTMLButtonElement>(".auth-tab-btn")[2];
-    await act(async () => magicTab.click());
-    await flush();
-
-    expect(modal.querySelector('button[type="submit"]')?.textContent).toBe("Enviar enlace de acceso");
-    // En enlace mágico NO hay campo de contraseña
+    await press("Usar un enlace por correo");
+    expect(submitLabel()).toBe("Enviar enlace de acceso");
     expect(modal.querySelector('input[type="password"]')).toBeNull();
-
-    // Volver a contraseña
-    const backBtn = modal.querySelectorAll<HTMLButtonElement>(".auth-tab-btn")[0];
-    await act(async () => backBtn.click());
-    await flush();
-
-    expect(modal.querySelector('button[type="submit"]')?.textContent).toBe("Entrar");
   });
 
   it("con sesión iniciada muestra correo, sincronización y opciones de cuenta", async () => {
