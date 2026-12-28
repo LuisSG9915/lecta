@@ -262,11 +262,22 @@ export function timeOfDayGreeting(): string {
 }
 
 // La misma fracción que guarda el lector; posiciones antiguas sin
-// «progress» caen al índice de sección, sin mínimos inventados.
+// «progress» caen al índice de sección, sin mínimos inventados. Un libro
+// recién descargado aún no tiene capítulos contados: su fracción sí vale.
 const progressOf = (position: SavedBookPosition | undefined, sectionCount: number | undefined) =>
-  position && sectionCount
-    ? (position.progress ?? Math.min(1, position.sectionIndex / sectionCount))
-    : 0;
+  position?.progress ??
+  (position && sectionCount ? Math.min(1, position.sectionIndex / sectionCount) : 0);
+
+/** «16 %», «Empezado» si no hay con qué medirlo, o null sin posición. */
+const progressLabel = (
+  position: SavedBookPosition | undefined,
+  sectionCount: number | undefined,
+): string | null => {
+  if (!position) return null;
+  return position.progress != null || sectionCount
+    ? `${Math.round(progressOf(position, sectionCount) * 100)} %`
+    : "Empezado";
+};
 
 export default function Shelf({
   library: rawLibrary = [],
@@ -1247,12 +1258,12 @@ export default function Shelf({
                   <p className="meta shelf-hero-progress">
                     {heroBook.sectionCount
                       ? `${chapterPlaceText(heroBook.hash, heroPosition, heroBook.sectionCount)} · ${heroPercent} %`
-                      : "Lectura en curso"}
+                      : progressLabel(heroPosition, undefined)}
                   </p>
                 ) : heroBook.paperOnly ? (
                   <p className="meta shelf-hero-progress">Papel</p>
                 ) : null}
-                {heroBook.sectionCount && heroPosition ? (
+                {heroPosition && (heroBook.sectionCount || heroPosition.progress != null) ? (
                   <div
                     className="thread shelf-hero-thread"
                     role="progressbar"
@@ -1427,13 +1438,12 @@ export default function Shelf({
                             ? "En la nube"
                             : null;
                 const detail =
-                  position && total
-                    ? `${Math.round(progressOf(position, total) * 100)} %`
-                    : book.localOnly && book.estimatedMinutes
-                      ? `~${book.estimatedMinutes} min`
-                      : kind
-                        ? null
-                        : "Sin empezar";
+                  progressLabel(position, total) ??
+                  (book.localOnly && book.estimatedMinutes
+                    ? `~${book.estimatedMinutes} min`
+                    : kind
+                      ? null
+                      : "Sin empezar");
                 const coverTooltip =
                   cov && coverageIsReliable(cov)
                     ? `${bookTitle} · ~${cov.percent}% vocabulario conocido`
@@ -1588,7 +1598,7 @@ export default function Shelf({
                             const tot = optionsBook.sectionCount ?? 0;
                             return pos && tot
                               ? `${chapterPlaceText(optionsBook.hash, pos, tot)} · ${Math.round(progressOf(pos, tot) * 100)}% leído`
-                              : "Sin empezar";
+                              : (progressLabel(pos, tot) ?? "Sin empezar");
                           })()}
                     </p>
                     {optionsCoverage ? (

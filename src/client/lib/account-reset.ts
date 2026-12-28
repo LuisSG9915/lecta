@@ -8,7 +8,7 @@ import {
 } from "./account-cleanup";
 import { clearPendingPositions } from "./positions-sync";
 import { clearReadingSyncQueues } from "./reading-sync";
-import { resetGameCache } from "./game";
+import { emitGameChanged, resetGameCache } from "./game";
 import { registerAccountResetHandler, accountFetch } from "./account-fetch";
 import { savePlan } from "./account-plan";
 
@@ -53,6 +53,7 @@ export async function applyRemoteReset(
     // deleteAccountDb dejó activa la base anónima: reactivar la cuenta
     // vacía para que lo que sigue (sync, escrituras) aterrice donde debe.
     await setDbUser(userId);
+    emitGameChanged();
     return true;
   } finally {
     resumeSync();

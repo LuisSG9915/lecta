@@ -300,6 +300,22 @@ describe("Journey (Camino)", () => {
     expect(text()).toContain("Pasaporte de Sellos");
   });
 
+  it("cuenta las palabras como los filtros del Herbario", async () => {
+    const saved = (form: string, over = {}) =>
+      ({ key: `es:${form}`, form, lemma: form, language: "es", savedAt: 1, bookHash: "book-1", ...over }) as unknown as SavedWord;
+    const card = (stability: number, reps: number) => ({ state: 2, reps, lapses: 0, stability, difficulty: 5, due: 0, last_review: 0 });
+    mockWords = [
+      saved("nunca-vista"),
+      // Vista en la ficha y aún sin repasos: ya no es nueva.
+      saved("vista", { card: card(0, 0) }),
+      saved("firme", { card: card(20, 4) }),
+    ];
+    mockSession["learnExposure:v1"] = JSON.stringify({ version: 1, seen: { "es:vista": { at: 1, verdict: "learn" } }, updatedAt: 1 });
+    await render();
+    await openRow("Vocabulario");
+    expect(container?.querySelector(".vocab-progress-legend")?.textContent).toBe("Dominadas1En práctica1Nuevas1");
+  });
+
   it("abre el Herbario y un libro en curso desde los detalles", async () => {
     const onOpenBook = vi.fn();
     const onOpenVocab = vi.fn();

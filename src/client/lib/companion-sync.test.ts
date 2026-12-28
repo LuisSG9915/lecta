@@ -713,6 +713,21 @@ describe("aviso al juego tras el pull", () => {
     expect((await game.loadGame(scope)).xp).toBeGreaterThan(0);
   });
 
+  it("si la subida falla, lo que ya bajó se avisa igual", async () => {
+    const { idb, sync, game } = await freshModules();
+    const scope = await mount(idb, new FakeDb());
+    await idb.appendCompanionEvents([ev("local-e")], scope);
+    serverFor("u1").events.set("de-otro", savedEv("de-otro", 100));
+    requestHook = (req) => (req.method === "GET" ? null : new Response("roto", { status: 500 }));
+    const notified: number[] = [];
+    game.subscribeGame(() => notified.push(1));
+
+    // El ciclo siguiente no traerá nada nuevo: este aviso es el único.
+    expect(await sync.syncCompanion(scope)).toBeNull();
+    expect(notified).toHaveLength(1);
+    requestHook = null;
+  });
+
   it("un pull sin novedades no vuelve a avisar", async () => {
     const { idb, sync, game } = await freshModules();
     const scope = await mount(idb, new FakeDb());

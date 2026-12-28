@@ -499,22 +499,27 @@ async function cycle(initialBound: DbScope): Promise<CompanionSyncResult | null>
     // divergente (mismo id, otro contenido) no se reenvía nunca — el
     // servidor ya tiene SU versión — y lo bajado no vuelve a subir.
     await persistAcked(sets, bound);
+    // Si se incorporó algo nuevo, la caché proyectada quedó vieja: se suelta y
+    // se avisa — así la UI muestra lo bajado sin recargar.
+    // (Recibir ítems que ya se tenían — barrido completo cada ciclo —
+    // no cuenta: avisar por ellos re-dispararía el planificador.)
+    const announce = () => {
+      resetGameCache();
+      emitGameChanged();
+    };
     const credits = await reconcileCredits(bound);
-    if (credits === null) return null;
-    if (!(await pushCompanionChanges(bound))) return null;
+    const pushed = credits !== null && (await pushCompanionChanges(bound));
+    if (!pushed) {
+      // El ciclo que viene no traerá nada nuevo que anunciar: se avisa ya.
+      if (applied > 0 && isDbScopeActive(bound)) announce();
+      return null;
+    }
     if (!isDbScopeActive(bound)) return null;
     await saveSessionValue(LAST_SYNC_KEY, String(Date.now()), bound);
     const pending = pendingCount(
       await pendingBatch(bound, ackedSets(await readCompanionAcked(bound))),
     );
-    // Si se incorporó algo nuevo, la caché proyectada quedó vieja:
-    // se suelta y se avisa — así la UI muestra lo bajado sin recargar.
-    // (Recibir ítems que ya se tenían — barrido completo cada ciclo —
-    // no cuenta: avisar por ellos re-dispararía el planificador.)
-    if (applied > 0 || credits > 0) {
-      resetGameCache();
-      emitGameChanged();
-    }
+    if (applied > 0 || credits > 0) announce();
     return { pulled, pending };
   } catch {
     return null;

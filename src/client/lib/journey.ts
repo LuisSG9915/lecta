@@ -43,7 +43,11 @@ export interface WordStages {
   total: number;
 }
 
-export function wordStages(words: SavedWord[]): WordStages {
+export function wordStages(
+  words: SavedWord[],
+  /** Clasificación del Herbario; sin ella decide solo la tarjeta. */
+  stageOf?: (word: SavedWord) => "new" | "learning" | "settled",
+): WordStages {
   let newCount = 0;
   let learningCount = 0;
   let settledCount = 0;
@@ -51,7 +55,7 @@ export function wordStages(words: SavedWord[]): WordStages {
 
   const active = words.filter((w) => !w.deleted);
   for (const w of active) {
-    const lvl = markLevel(w.card);
+    const lvl = stageOf ? stageOf(w) : markLevel(w.card);
     if (lvl === "new") {
       newCount++;
     } else if (lvl === "learning") {

@@ -553,3 +553,29 @@ describe("contexto de lectura del lector", () => {
     expect(runs.n).toBeLessThanOrEqual(4);
   });
 });
+
+describe("cuenta reiniciada en otro dispositivo", () => {
+  it("el gato carga aunque la base se vacíe y se reabra a mitad de su lectura", async () => {
+    await idb.setDbUser("u1");
+    // La primera lectura del estado queda en vuelo.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const real = game.loadGame;
+    const spy = vi.spyOn(game, "loadGame").mockImplementationOnce(async (scope) => {
+      const state = await real(scope);
+      await gate;
+      return state;
+    });
+    renderProvider("u1", h(Probe));
+    await flush();
+    expect(probeText()).toContain("|null|");
+    // applyRemoteReset: pasa por la base anónima y vuelve a la misma cuenta.
+    await act(async () => {
+      await idb.setDbUser(null);
+      await idb.setDbUser("u1");
+      release();
+    });
+    expect(await flushUntil(() => probeText().includes("|state|"))).toBe(true);
+    spy.mockRestore();
+  });
+});

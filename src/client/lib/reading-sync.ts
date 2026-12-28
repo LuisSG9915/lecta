@@ -987,6 +987,7 @@ export async function pullMissingUserBooksFromCloud(
           data: buffer,
         },
         bound,
+        { opened: false },
       );
       downloaded++;
     }

@@ -798,8 +798,8 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
   la derecha centrado; el divisor va debajo de toda la fila, nunca entre título
   y descripción.
 - **Breakpoint de escritorio: `64rem`.** El mini-reproductor «Continuar leyendo»
-  es un ítem compacto del riel lateral (`AppNav.tsx`) en ≥64rem; la píldora
-  flotante solo existe en móvil.
+  es un ítem compacto del riel lateral (`AppNav.tsx`) en ≥64rem; en móvil no
+  hay píldora flotante.
 - **Camino es una página** (`Journey.tsx`, `presentation="page"`, dentro de `app-main`): portada corta
   (Hoy, Esta semana, dos cifras, Tu semana) y filas que abren un detalle con su propia capa de «atrás»
   (`useCloseOnBack`). La hoja (`presentation="overlay"`) solo queda sobre un libro abierto. Un día con
@@ -846,10 +846,8 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
   «Récords personales» y «Tu horizonte de palabras». La grilla de 2 columnas
   del análisis vive en `.journey-insights .journey-fold-body` (los bloques ya
   no son hijos directos del `section`).
-- **Mini-reproductor móvil**: pastilla compacta anclada a la derecha
-  (`.mini-reader-bar`, `left:auto; right:var(--s-3)`); el título va en
-  `.visually-hidden` para lector de pantalla y el botón es «Continuar» con
-  `aria-label` completo. En escritorio sigue siendo el ítem del riel.
+- **«Continuar» fuera de Biblioteca**: solo en el riel de escritorio (`.mini-reader-rail`). En móvil no hay
+  píldora flotante: tapaba las listas (retirada el 2026-12-27).
 - **Explora**: una sola píldora visible por libro — la de **afinidad**
   (`.book-affinity-pill`); la categoría/mood solo vive en los chips de
   filtro superiores. `CommunityShelf` mantiene sus `discover-tag-pill`

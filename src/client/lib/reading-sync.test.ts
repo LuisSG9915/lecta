@@ -811,6 +811,7 @@ describe("BYO-EPUB Cloud Sync (reading-sync)", () => {
         addedAt: 200,
       }),
       expect.anything(),
+      { opened: false },
     );
   });
 });

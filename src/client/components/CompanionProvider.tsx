@@ -398,7 +398,12 @@ export function CompanionProvider({
         loadGameSnapshot(bound).catch(() => null),
         loadCompanionDevicePrefs(bound),
       ]);
-      if (!alive || !isDbScopeActive(bound) || bound.userId !== userId) {
+      if (!alive) return;
+      if (!isDbScopeActive(bound)) {
+        // La base se vació y se reabrió para esta misma cuenta (reinicio
+        // pedido en otro dispositivo): lo leído ya no vale, pero userId no
+        // cambió y nadie más volvería a pedirlo.
+        if (captureDbScope().userId === userId) void refresh();
         return;
       }
       // El sonido es preferencia del dispositivo: el módulo de audio

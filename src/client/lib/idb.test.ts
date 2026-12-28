@@ -345,3 +345,20 @@ describe("Herbario multicontexto: appendWordContext, saveWord y mergeKnowledgeRe
     expect(contexts?.[0].text).toBe("La brisa del puerto.");
   });
 });
+
+describe("saveBook y el último libro leído", () => {
+  beforeEach(() => {
+    dbs.clear();
+  });
+
+  it("guardar una descarga no la convierte en el último libro abierto", async () => {
+    const idb = await import("./idb");
+    await idb.setDbUser("u-latest");
+    const data = new Blob(["x"]);
+    await idb.saveBook({ hash: "leido", name: "a.epub", addedAt: 1, data });
+    await idb.saveBook({ hash: "bajado", name: "b.epub", addedAt: 2, data }, undefined, {
+      opened: false,
+    });
+    expect(await idb.loadLatestBookHash()).toBe("leido");
+  });
+});

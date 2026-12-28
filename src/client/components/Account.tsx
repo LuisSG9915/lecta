@@ -1350,7 +1350,7 @@ export default function Account({
                 className="btn--quiet"
                 onClick={() => void handleClearDict()}
               >
-                Liberar memoria ({cachedDictWords} palabras)
+                Liberar memoria
               </button>
             ) : (
               <span className="meta">Sin palabras cacheadas</span>

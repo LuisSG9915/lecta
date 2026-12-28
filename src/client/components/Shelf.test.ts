@@ -1111,6 +1111,43 @@ describe("Shelf - Continuar escuchando", () => {
     expect(onRemove).toHaveBeenCalledWith("h-art-1");
   });
 
+  it("un libro recién descargado, aún sin capítulos contados, dice su avance y no «Sin empezar»", async () => {
+    const { loadShelfBootstrap } = await import("../lib/idb");
+    const position = (bookHash: string, progress?: number) => ({
+      bookHash,
+      sectionIndex: 3,
+      scrollTop: 0,
+      ratio: 0,
+      progress,
+      updatedAt: Date.now(),
+    });
+    vi.mocked(loadShelfBootstrap).mockResolvedValueOnce({
+      positions: [position("h-a", 0.8), position("h-b", 0.16), position("h-c")],
+      savedWords: [],
+      latestHash: "h-a",
+      readingDays: [],
+      intervals: [],
+      rawGoal: undefined,
+    } as never);
+    const book = (hash: string, title: string) => ({ hash, name: `${title}.epub`, title, addedAt: 1 });
+    await act(async () => {
+      root.render(
+        h(Shelf, {
+          library: [book("h-a", "Uno"), book("h-b", "Dos"), book("h-c", "Tres"), book("h-d", "Cuatro")],
+          onSelect: vi.fn(),
+          onRemove: vi.fn(),
+        } as never),
+      );
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+    const text = host.textContent ?? "";
+    expect(text).toContain("80 %");
+    expect(text).toContain("16 %");
+    // Con posición pero sin fracción ni capítulos no se sabe cuánto: se dice que está empezado.
+    expect(text).toContain("Empezado");
+    expect(text.match(/Sin empezar/g)).toHaveLength(1);
+  });
+
   it("muestra la dosis diaria de 5 palabras (~2 min) cuando hay backlog grande, sin gritar 38 pendientes", async () => {
     const { loadShelfBootstrap } = await import("../lib/idb");
     vi.mocked(loadShelfBootstrap).mockResolvedValueOnce({

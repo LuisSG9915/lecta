@@ -56,6 +56,15 @@ const CoachCard = lazy(() => import("./CoachCard"));
 const ExlibrisModal = lazy(() => import("./ExlibrisModal"));
 const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
 import PlanNote from "./PlanNote";
+import {
+  isLearnPending,
+  isWordKnownBy,
+  knownKeysFor,
+  LEARN_EXPOSURE_KEY,
+  parseLearnExposure,
+  type LearnExposure,
+} from "../lib/learn";
+import { wordStage } from "../lib/notebook-model";
 import { Companion } from "./Companion";
 import { detailRowId, useDetailView } from "../hooks/useDetailView";
 import { useUserPlan } from "../lib/account-plan";
@@ -213,6 +222,7 @@ export default function Journey({
   const [intervals, setIntervals] = useState<SavedInterval[]>([]);
   const [words, setWords] = useState<SavedWord[]>([]);
   const [knownWords, setKnownWords] = useState<KnownWord[]>([]);
+  const [exposure, setExposure] = useState<LearnExposure>(() => parseLearnExposure(null));
   const [positions, setPositions] = useState<SavedBookPosition[]>([]);
   const [reviews, setReviews] = useState<SavedReview[]>([]);
   const [readingEvents, setReadingEvents] = useState<ReadingEvent[]>([]);
@@ -254,8 +264,9 @@ export default function Journey({
       withDeadline(listReadingEvents(undefined, scope), [] as ReadingEvent[]),
       withDeadline(Promise.resolve(loadSessionValue(COMPANION_LETTERS_KEY, scope)), null),
       withDeadline(Promise.resolve(loadSessionValue(READING_GOAL_KEY, scope)), null),
+      withDeadline(Promise.resolve(loadSessionValue(LEARN_EXPOSURE_KEY, scope)), null),
     ])
-      .then(([ints, wrds, pos, revs, knw, events, rawLetters, rawGoal]) => {
+      .then(([ints, wrds, pos, revs, knw, events, rawLetters, rawGoal, rawExposure]) => {
         if (cancelled) return;
         setNowMs(Date.now());
         setIntervals(ints.value);
@@ -263,6 +274,7 @@ export default function Journey({
         setPositions(pos.value);
         setReviews(revs.value);
         setKnownWords(knw.value || []);
+        setExposure(parseLearnExposure(rawExposure.value));
         setReadingEvents(events.value || []);
 
         const parsedLetters = parseCompanionLetters(rawLetters.value);
@@ -279,7 +291,7 @@ export default function Journey({
           setSelectedGoalMinutes(mins);
         }
 
-        const degraded = [ints, wrds, pos, revs, knw, events, rawLetters, rawGoal].some(
+        const degraded = [ints, wrds, pos, revs, knw, events, rawLetters, rawGoal, rawExposure].some(
           (item) => item.timedOut,
         );
         if (!cancelled) setLoadIssue(degraded);
@@ -332,7 +344,16 @@ export default function Journey({
 
   const totalMs = useMemo(() => totalReadingMs(intervals), [intervals]);
   const totalMinutes = useMemo(() => Math.round(totalMs / 60_000), [totalMs]);
-  const stages = useMemo(() => wordStages(words), [words]);
+  // La misma clasificación que los filtros del Herbario: dos pantallas, una cuenta.
+  const stages = useMemo(() => {
+    const knownKeys = knownKeysFor(knownWords);
+    return wordStages(words, (word) =>
+      wordStage(word, {
+        pending: isLearnPending(word, knownKeys, exposure),
+        known: isWordKnownBy(word, knownKeys),
+      }),
+    );
+  }, [words, knownWords, exposure]);
   const settledTotal = stages.settledCount + stages.masteredCount;
   const dueCount = useMemo(
     () => words.filter((w) => isReviewDueWord(w, new Date(nowMs))).length,
@@ -1076,21 +1097,21 @@ export default function Journey({
                             <div
                               className="vocab-progress-seg vocab-progress-seg--settled"
                               style={{ inlineSize: `${settledPct}%` }}
-                              title={`Asentada: ${settledTotal}`}
+                              title={`Dominadas: ${settledTotal}`}
                             />
                           ) : null}
                           {learningPct > 0 ? (
                             <div
                               className="vocab-progress-seg vocab-progress-seg--learning"
                               style={{ inlineSize: `${learningPct}%` }}
-                              title={`Aprendiendo: ${stages.learningCount}`}
+                              title={`En práctica: ${stages.learningCount}`}
                             />
                           ) : null}
                           {newPct > 0 ? (
                             <div
                               className="vocab-progress-seg vocab-progress-seg--new"
                               style={{ inlineSize: `${newPct}%` }}
-                              title={`Nueva: ${stages.newCount}`}
+                              title={`Nuevas: ${stages.newCount}`}
                             />
                           ) : null}
                         </div>
@@ -1098,19 +1119,19 @@ export default function Journey({
                         <div className="vocab-progress-legend">
                           <span className="vocab-progress-item vocab-progress-item--settled">
                             <span className="vocab-progress-dot" aria-hidden="true" />
-                            <span className="vocab-progress-name">Asentada</span>
+                            <span className="vocab-progress-name">Dominadas</span>
                             <strong className="vocab-progress-count">{settledTotal}</strong>
                           </span>
                           <span className="vocab-progress-item vocab-progress-item--learning">
                             <span className="vocab-progress-dot" aria-hidden="true" />
-                            <span className="vocab-progress-name">Aprendiendo</span>
+                            <span className="vocab-progress-name">En práctica</span>
                             <strong className="vocab-progress-count">
                               {stages.learningCount}
                             </strong>
                           </span>
                           <span className="vocab-progress-item vocab-progress-item--new">
                             <span className="vocab-progress-dot" aria-hidden="true" />
-                            <span className="vocab-progress-name">Nueva</span>
+                            <span className="vocab-progress-name">Nuevas</span>
                             <strong className="vocab-progress-count">
                               {stages.newCount}
                             </strong>

@@ -392,7 +392,7 @@ describe("App · mini-barra «Continuar»", () => {
     const vocab = host.querySelector<HTMLButtonElement>('nav.app-nav [data-dest="vocabulary"]');
     await act(async () => vocab!.click());
     await flush();
-    expect(host.textContent).toContain("42% leído");
+    expect(host.querySelector(".mini-reader-rail")?.getAttribute("title")).toContain("42% leído");
   });
 });
 
@@ -965,28 +965,20 @@ describe("App · navegación principal (Fase 2)", () => {
     await flush();
     expect(host.querySelector(".reader-stub")).toBeNull();
 
-    // En Biblioteca no se muestra MiniReaderBar porque ya está el héroe
-    expect(host.querySelector(".mini-reader-bar")).toBeNull();
+    // En Biblioteca no se ofrece porque ya está el héroe
+    expect(host.querySelector(".mini-reader-rail")).toBeNull();
 
-    // Al cambiar a Cuaderno (o Perfil), la MiniReaderBar aparece
+    // En las demás vistas el riel de escritorio ofrece «Continuar»; nada flota en móvil.
     const nav = host.querySelector("nav.app-nav");
     const vocabBtn = nav?.querySelector<HTMLButtonElement>('[data-dest="vocabulary"]');
     await act(async () => vocabBtn!.click());
     await flush();
 
-    const bar = host.querySelector(".mini-reader-bar");
+    const bar = host.querySelector(".mini-reader-rail");
     expect(bar).toBeTruthy();
-    // Pastilla compacta: el título es solo para lector de pantalla y
-    // el botón se acorta a «Continuar» con aria-label completo.
-    expect(bar?.textContent).toContain("b.epub");
-    expect(bar?.textContent).toContain("Continuar");
-    const labeledBtn = bar?.querySelector<HTMLButtonElement>('[aria-label*="Continuar leyendo"]');
-    expect(labeledBtn).toBeTruthy();
-
-    // Al pulsar «Continuar», reabre el lector
-    const resumeBtn = bar?.querySelector<HTMLButtonElement>(".mini-reader-resume");
-    expect(resumeBtn).toBeTruthy();
-    await act(async () => resumeBtn!.click());
+    expect(bar?.getAttribute("aria-label")).toBe("Continuar leyendo b.epub");
+    expect(host.querySelector(".mini-reader-bar")).toBeNull();
+    await act(async () => (bar as HTMLButtonElement).click());
     await flush();
 
     expect(host.querySelector(".reader-stub")).toBeTruthy();
@@ -1140,7 +1132,7 @@ describe("App · navegación principal (Fase 2)", () => {
     const vocabBtn = nav?.querySelector<HTMLButtonElement>('[data-dest="vocabulary"]');
     await act(async () => vocabBtn!.click());
     await flush();
-    expect(host.querySelector(".mini-reader-bar")).toBeNull();
+    expect(host.querySelector(".mini-reader-rail")).toBeNull();
   });
 });
 

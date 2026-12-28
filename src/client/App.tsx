@@ -2507,8 +2507,8 @@ export default function App() {
     book !== null &&
     (book.ownerUserId === currentOwnerUserId || book.ownerUserId === null);
 
-  // El libro a medio leer que alimenta la píldora «Lectura en curso»
-  // (móvil) y el ítem «Continuar» del riel lateral (escritorio).
+  // El libro a medio leer del ítem «Continuar» del riel lateral (escritorio).
+  // En móvil se retoma desde Biblioteca: nada flota sobre las listas.
   const miniReaderBook =
     lastReadBook &&
     (lastReadBook.ownerUserId === currentOwnerUserId ||
@@ -3002,38 +3002,6 @@ export default function App() {
             </Suspense>
           ) : null}
 
-          {miniReaderBook ? (
-            <aside className="mini-reader-bar" aria-label="Lectura en curso">
-              <div className="mini-reader-cover">
-                <BookCover
-                  book={{
-                    hash: miniReaderBook.hash,
-                    name: miniReaderBook.name,
-                    title: miniReaderBook.title,
-                    author: miniReaderBook.author,
-                    cover: miniReaderBook.cover,
-                  }}
-                  progress={miniReaderBook.progress}
-                />
-              </div>
-              <div className="mini-reader-info">
-                <strong className="mini-reader-title visually-hidden">
-                  {bookDisplayName(miniReaderBook)}
-                </strong>
-                <span className="mini-reader-progress">
-                  {Math.round((miniReaderBook.progress ?? 0) * 100)}% leído
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn--primary mini-reader-resume"
-                aria-label={`Continuar leyendo ${bookDisplayName(miniReaderBook)}`}
-                onClick={resumeMiniReader}
-              >
-                Continuar
-              </button>
-            </aside>
-          ) : null}
           <AppNav
             active={activeNav}
             onNavigate={navigateTo}

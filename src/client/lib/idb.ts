@@ -1315,7 +1315,12 @@ export function normalizeStoredBook(
   return normalizeStoredBookRecord(book);
 }
 
-export async function saveBook(book: SaveBookInput, scope?: DbScope): Promise<StoredBook> {
+export async function saveBook(
+  book: SaveBookInput,
+  scope?: DbScope,
+  // Una descarga en segundo plano no es una lectura: no pasa a ser el libro actual.
+  { opened = true }: { opened?: boolean } = {},
+): Promise<StoredBook> {
   if (typeof navigator !== "undefined" && navigator.storage?.persist) {
     void navigator.storage.persist().catch(() => false);
   }
@@ -1374,7 +1379,7 @@ export async function saveBook(book: SaveBookInput, scope?: DbScope): Promise<St
     const transaction = db.transaction(["books", "session"], "readwrite");
     await Promise.all([
       transaction.objectStore("books").put(stored),
-      transaction.objectStore("session").put(stored.hash, SESSION_KEY),
+      opened ? transaction.objectStore("session").put(stored.hash, SESSION_KEY) : undefined,
       transaction.done,
     ]);
     return normalizeStoredBookRecord(stored);

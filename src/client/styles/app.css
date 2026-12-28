@@ -105,10 +105,6 @@
   transition: margin-left var(--dur-2) var(--ease-out);
 }
 
-.app:has(.mini-reader-bar) .app-main {
-  padding-block-end: calc(124px + env(safe-area-inset-bottom, 0px) + var(--s-4));
-}
-
 /* ---------- Barra de navegación principal (AppNav) ---------- */
 
 .app-nav {
@@ -393,7 +389,7 @@ button.app-nav-sync-indicator:focus-visible {
 
   /* Ítem «Continuar» del riel: pegado al pie, justo arriba del
      indicador de sincronía. En la barra inferior de móvil no se
-     muestra (ahí vive la píldora flotante). */
+     muestra. */
   .app-nav-resume {
     display: block;
     margin-top: auto;
@@ -421,8 +417,7 @@ button.app-nav-sync-indicator:focus-visible {
     margin-left: 5rem;
   }
 
-  .app-main,
-  .app:has(.mini-reader-bar) .app-main {
+  .app-main {
     margin-left: calc(5rem + (100% - 5rem - min(72rem, calc(100% - 5rem - 2.5rem))) / 2);
     inline-size: min(72rem, calc(100% - 5rem - 2.5rem));
     padding-block-end: var(--s-7);
@@ -453,11 +448,6 @@ button.app-nav-sync-indicator:focus-visible {
   }
 }
 
-/* Durante la sesión la píldora de lectura en curso no tapa «Continuar». */
-.app[data-nav="vocabulary"]:has(.notebook[data-session]) .mini-reader-bar {
-  display: none;
-}
-
 /* Teclado virtual en pantalla táctil: evitar solapar inputs */
 @media (pointer: coarse) {
   .app:has(:is(input, textarea, select):focus) .app-nav {
@@ -484,10 +474,6 @@ button.app-nav-sync-indicator:focus-visible {
   transition: bottom var(--dur-2) var(--ease-out);
 }
 
-.app:has(.mini-reader-bar) .app-notices {
-  bottom: calc(124px + env(safe-area-inset-bottom) + var(--s-3));
-}
-
 /* En sesión no hay barra abajo, pero «Continuar» puede estar fijo al borde:
    el aviso queda por encima de él (48 px + margen). */
 .app[data-nav="vocabulary"]:has(.notebook[data-session]) .app-notices {
@@ -501,8 +487,7 @@ button.app-nav-sync-indicator:focus-visible {
 }
 
 @media (min-width: 64rem) {
-  .app-notices,
-  .app:has(.mini-reader-bar) .app-notices {
+  .app-notices {
     bottom: var(--s-5);
     left: 5rem;
   }
@@ -1258,84 +1243,7 @@ button.app-nav-sync-indicator:focus-visible {
   }
 }
 
-/* Píldora persistente de Lectura en Curso (MiniReaderBar): compacta y
-   anclada a la derecha para no tapar los rieles horizontales del
-   Cuaderno/Biblioteca. El título solo va para lector de pantalla. */
-.mini-reader-bar {
-  position: fixed;
-  bottom: calc(56px + env(safe-area-inset-bottom) + 8px);
-  left: auto;
-  right: var(--s-3, 12px);
-  width: auto;
-  max-width: min(20rem, calc(100vw - 24px));
-  background: var(--paper-raised);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-pill);
-  box-shadow: var(--shadow-2);
-  padding: 6px 8px 6px 6px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  z-index: 20;
-}
-
-@media (min-width: 64rem) {
-  /* En escritorio la lectura en curso vive en el riel lateral
-     (ítem «Continuar»); la píldora flotante se retira porque
-     tapaba el carrusel de «Guardadas recientemente». */
-  .mini-reader-bar {
-    display: none;
-  }
-}
-
-.mini-reader-cover {
-  width: 28px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 2px 6px 6px 2px;
-  overflow: hidden;
-  box-shadow: var(--shadow-book, var(--shadow-cover));
-}
-
-.mini-reader-cover .cover {
-  width: 100%;
-  height: 100%;
-}
-
-.mini-reader-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mini-reader-title {
-  font-family: var(--font-book);
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mini-reader-progress {
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-soft);
-}
-
-.mini-reader-resume {
-  flex-shrink: 0;
-  font-size: 0.84rem;
-  padding: 6px 14px;
-  min-height: 44px;
-  border-radius: var(--r-pill);
-  white-space: nowrap;
-}
-
-/* Espaciado inferior seguro frente a MiniReaderBar + AppNav (OBJ-07).
+/* Espaciado inferior seguro frente a AppNav (OBJ-07).
    Las vistas de página dentro de .app-main (.shelf, .notebook--page,
    .account-page) heredan el espacio de .app-main; aquí solo se reservan
    los paneles superpuestos fuera de .app-main. */
