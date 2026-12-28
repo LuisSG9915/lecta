@@ -104,7 +104,7 @@ export function GrammarGame({
 
   return (
     <div className="grammar-game" role="region" aria-label="Juego de categoría gramatical">
-      <div className="index-card nb-card grammar-card">
+      <div className="nb-card grammar-card">
         <p className="grammar-card-prompt meta">
           ¿Qué papel juega «<strong>{targetWord}</strong>» en esta escena?
         </p>

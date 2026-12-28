@@ -12,7 +12,11 @@ export interface PracticeContextProps {
   // en la ficha de «Aprender» y en los modos que no ocultan la forma.
   highlightTarget?: boolean;
   lemma?: string;
+  /** Palabra que rellena el hueco «_____» una vez respondido el reto. */
+  filledWith?: string;
 }
+
+const BLANK = "_____";
 
 function renderContent(
   rawText: string,
@@ -20,7 +24,22 @@ function renderContent(
   slotTarget?: boolean,
   highlightTarget?: boolean,
   lemma?: string,
+  filledWith?: string,
 ) {
+  if (target === BLANK && rawText.includes(BLANK)) {
+    const at = rawText.indexOf(BLANK);
+    return (
+      <>
+        {rawText.slice(0, at)}
+        {filledWith ? (
+          <span className="nb-blank-filled">{filledWith}</span>
+        ) : (
+          <span className="nb-blank" role="img" aria-label="hueco" />
+        )}
+        {rawText.slice(at + BLANK.length)}
+      </>
+    );
+  }
   if (target && slotTarget) {
     const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const regex = new RegExp(`(${escaped})`, "gi");
@@ -69,6 +88,7 @@ export function PracticeContext({
   slotTarget = false,
   highlightTarget = false,
   lemma,
+  filledWith,
 }: PracticeContextProps) {
   const [expanded, setExpanded] = useState(false);
   const { snippet, isTrimmed } = smartContextSnippet(text, target, { language });
@@ -80,7 +100,7 @@ export function PracticeContext({
   if (!isTrimmed) {
     return (
       <p className={baseClass}>
-        “{renderContent(text, target, slotTarget, highlightTarget, lemma)}”
+        “{renderContent(text, target, slotTarget, highlightTarget, lemma, filledWith)}”
       </p>
     );
   }
@@ -88,7 +108,7 @@ export function PracticeContext({
   return (
     <div className="card-context-box">
       <p className={baseClass}>
-        “{renderContent(snippet, target, slotTarget, highlightTarget, lemma)}”
+        “{renderContent(snippet, target, slotTarget, highlightTarget, lemma, filledWith)}”
       </p>
       <button
         type="button"
@@ -100,7 +120,7 @@ export function PracticeContext({
       </button>
       {expanded ? (
         <p className={`${baseClass} card-context--full`}>
-          “{renderContent(text, target, slotTarget, highlightTarget, lemma)}”
+          “{renderContent(text, target, slotTarget, highlightTarget, lemma, filledWith)}”
         </p>
       ) : null}
     </div>

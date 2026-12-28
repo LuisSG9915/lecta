@@ -13,6 +13,7 @@ export function WordRow({
   onLearn,
   onRemove,
   onSpeak,
+  source,
   bookTitle,
   resolveBookTitle,
   onQuickGame,
@@ -26,6 +27,8 @@ export function WordRow({
   onLearn: () => void;
   onRemove: () => void;
   onSpeak: () => void;
+  /** Libro bajo el significado; se omite si la lista ya va agrupada por libro. */
+  source?: string;
   bookTitle?: string;
   resolveBookTitle?: (hash: string | undefined) => string | undefined;
   onQuickGame?: () => void;
@@ -52,9 +55,11 @@ export function WordRow({
   }
   const bookCount = bookIds.size;
   const totalQuotes = (word.context ? 1 : 0) + extraContexts.length;
+  const seenIn =
+    bookCount >= 2 ? `Vista en ${bookCount} libros` : totalQuotes >= 2 ? `${totalQuotes} citas` : "";
 
   return (
-    <li className="nb-word nb-editorial-card">
+    <li className="nb-word">
       <button
         type="button"
         className="nb-word-row"
@@ -64,12 +69,6 @@ export function WordRow({
       >
         <span className="nb-word-row-head">
           <strong className="nb-word-form nb-word-lemma">{word.lemma || word.form}</strong>
-          {word.pos ? <span className="nb-badge-pos card-pos">{word.pos}</span> : null}
-          {bookCount >= 2 ? (
-            <span className="nb-badge-books">Vista en {bookCount} libros</span>
-          ) : totalQuotes >= 2 ? (
-            <span className="nb-badge-books">{totalQuotes} citas</span>
-          ) : null}
           <span className="nb-state" data-level={state.level}>
             {state.label}
           </span>
@@ -77,6 +76,9 @@ export function WordRow({
         {/* Abierta, el significado ya se lee completo en el detalle: no se repite. */}
         {word.meaning && !isOpen ? (
           <span className="nb-word-preview">{word.meaning}</span>
+        ) : null}
+        {!isOpen && (source || seenIn) ? (
+          <span className="nb-word-source">{[source, seenIn].filter(Boolean).join(" · ")}</span>
         ) : null}
       </button>
 

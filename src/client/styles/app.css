@@ -441,6 +441,18 @@ button.app-nav-sync-indicator:focus-visible {
   }
 }
 
+/* La sesión ocupa toda la pantalla: sin cabecera de la app ni el hueco de la
+   barra inferior. */
+.app[data-nav="vocabulary"]:has(.notebook[data-session]) {
+  .app-header {
+    display: none;
+  }
+
+  .app-main {
+    padding-block-end: 0;
+  }
+}
+
 /* Durante la sesión la píldora de lectura en curso no tapa «Continuar». */
 .app[data-nav="vocabulary"]:has(.notebook[data-session]) .mini-reader-bar {
   display: none;

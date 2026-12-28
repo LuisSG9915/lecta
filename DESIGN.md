@@ -349,6 +349,15 @@ Palabra en Literata grande, significado en Literata y la frase del libro tras un
 filete, sin cajas ni títulos. Guardar y «Ya la sé» quedan fijos al pie; subrayar,
 reflexión, postal, preguntar y la pronunciación lenta esperan en «Más acciones».
 
+### Herbario y repaso
+La portada va abierta, sin cajas: cuántas palabras tocan hoy, «Repasar» como único
+relleno sólido y lo demás como texto. La lista son filas con filete: palabra en
+Literata, significado, libro y un punto de color con su estado escrito. Estado,
+orden, idioma, libro, ritmo y exportar viven tras un solo botón «Filtros».
+La sesión ocupa toda la pantalla: salida, avance y pista arriba; la frase del libro
+al centro con el hueco subrayado; las opciones abajo. Al responder, la palabra
+ocupa el hueco en salvia. Sin gato ni racha mientras se repasa.
+
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);
 palabras previstas con subrayado punteado sin fondo. El texto nunca cambia de

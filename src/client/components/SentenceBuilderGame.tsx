@@ -477,7 +477,7 @@ export function SentenceBuilderGame({
     // ejercicio.
     return (
       <div className="sentence-builder-game sentence-cloze-game" role="region" aria-label="Cita del capítulo">
-        <div className="index-card nb-card sentence-builder-card sentence-cloze-card">
+        <div className="nb-card sentence-builder-card sentence-cloze-card">
           <p className="sentence-card-prompt meta">
             <span className="sentence-card-title">Cita del Capítulo</span>
           </p>
@@ -504,7 +504,7 @@ export function SentenceBuilderGame({
         role="region"
         aria-label="Juego de completar el espacio contextual"
       >
-        <div className="index-card nb-card sentence-builder-card sentence-cloze-card">
+        <div className="nb-card sentence-builder-card sentence-cloze-card">
           <p className="sentence-card-prompt meta">
             <span className="sentence-card-title">Cita del Capítulo:</span> Completa la frase del capítulo:
           </p>
@@ -623,7 +623,7 @@ export function SentenceBuilderGame({
       role="region"
       aria-label="Juego de ordenar la oración"
     >
-      <div className="index-card nb-card sentence-builder-card">
+      <div className="nb-card sentence-builder-card">
         <p className="sentence-card-prompt meta">
           <span className="sentence-card-title">Telar de Frases:</span> Ordena los fragmentos para «<strong>{targetWord}</strong>»:
         </p>

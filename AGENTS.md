@@ -770,7 +770,8 @@ Diseño: `docs/designs/2026-11-12-planes-y-landing.md`.
     conocimiento, exposición, «Usar IA»), `useHerbarioView` (filtros, ámbito, listas
     derivadas, nombres de libros), `useLearnSession` (ficha de Aprender),
     `useReviewSession` (cola, calificación FSRS, modos, pistas, rescate, cierre) y
-    `usePracticeCompanion` (pose, frase y racha del gato).
+    `usePracticeCompanion` (pose, frase y racha del gato en Aprender y en el cierre;
+    el repaso no pinta gato).
   - Componentes en `src/client/components/notebook/`: `NotebookHero`, `FreeModes`,
     `HerbarioPanel`, `WordRow`, `LearnSessionView`, `PracticeCard`, `ReviewDone`,
     `QuotesPanel`. Reciben el objeto del hook (`view`, `session`, `review`) y no leen
@@ -807,7 +808,8 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
   truncar. El mapa de tinta de 28 días usa celdas compactas.
 - **Cuaderno**: los cofres pendientes van en una fila de tarjetas compactas
   tintadas (`GamePanel.tsx`). La barra del Herbario es una sola (`.nb-tools` en
-  `notebook.css`) con «Ritmo de repaso» dentro de «Más filtros».
+  `notebook.css`) con un solo botón «Filtros» (estado, idioma, libro,
+  orden, ritmo de repaso y exportar).
 - **Explora**: una sola etiqueta de mood por libro (`tags.slice(0, 1)`) + la
   píldora de afinidad; los selectores de estrategia llevan `aria-pressed`.
 - **Tú** (`Account.tsx`): todo el contenido en tarjetas `.account-card`

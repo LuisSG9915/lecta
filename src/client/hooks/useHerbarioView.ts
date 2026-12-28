@@ -23,7 +23,6 @@ import {
   GROUP_PAGE,
   type WordLifecycle,
   wordOrigin,
-  wordStage,
   stateOf,
   STATE_RANK,
   matchesFilter,
@@ -71,6 +70,8 @@ export function useHerbarioView({
   const [bookFilter, setBookFilter] = useState<string>(initialBookFilter ?? "all");
   const [originFilter, setOriginFilter] = useState<WordOrigin | "all">("all");
   const [query, setQuery] = useState("");
+  // Panel «Filtros» abierto o cerrado.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -149,23 +150,6 @@ export function useHerbarioView({
     [knownKeys, exposure, isWordKnown],
   );
 
-  // Estadísticas de progreso del cuaderno: las píldoras del héroe
-  // cuentan con la misma clasificación (wordStage) que los filtros y
-  // las filas, así el número de cada píldora coincide con su filtro.
-  const progressStats = useMemo(() => {
-    let settled = 0;
-    let learning = 0;
-    let newWords = 0;
-
-    for (const w of activeScoped) {
-      const stage = wordStage(w, lifecycle(w));
-      if (stage === "settled") settled += 1;
-      else if (stage === "learning") learning += 1;
-      else newWords += 1;
-    }
-
-    return { total: activeScoped.length, settled, learning, newWords };
-  }, [activeScoped, lifecycle]);
   const nextDueTs = useMemo(() => {
     const futureTimestamps = scopedWords
       .filter((w) => !w.deleted && w.card?.due && !isDue(w.card) && !isWordKnown(w))
@@ -275,6 +259,8 @@ export function useHerbarioView({
 
   return {
     activeExtraFiltersCount,
+    filtersOpen,
+    setFiltersOpen,
     activeScoped,
     availableBooks,
     availableLanguages,
@@ -304,7 +290,6 @@ export function useHerbarioView({
     openWords,
     order,
     originFilter,
-    progressStats,
     query,
     scopedWords,
     searchIndex,

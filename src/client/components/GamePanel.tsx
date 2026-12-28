@@ -788,6 +788,18 @@ export function GamePanel(props: GamePanelProps) {
     );
   }
 
+  // En el Herbario solo se asoma cuando hay un cofre: la siguiente meta y el
+  // nivel se ven en la ficha del gato.
+  if (
+    !showIdentity &&
+    mode === "dashboard" &&
+    !roundFinished &&
+    !revealed &&
+    !chestError &&
+    chests.length === 0
+  )
+    return null;
+
   return (
     <section
       className="game cat-anim"
@@ -1124,7 +1136,7 @@ export function GamePanel(props: GamePanelProps) {
         </ul>
       ) : null}
 
-      {nextGoal ? (
+      {showIdentity && nextGoal ? (
         <div
           className="game-next-goal"
           aria-label={`Siguiente meta: ${nextGoal.info.name}`}

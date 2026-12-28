@@ -63,12 +63,12 @@ export const CLAIMS = [
       {
         tipo: "presente",
         file: "@notebook",
-        expect: "\\) : reviewWordCount > 0 \\? \\(",
+        expect: "\\{dose > 0 \\? \\(",
       },
       {
         tipo: "presente",
         file: "@notebook",
-        expect: "\\) : learnableCount > 0 \\? \\(",
+        expect: "\\{learnableCount > 0 \\? \\(",
       },
       {
         tipo: "presente",
@@ -211,7 +211,7 @@ export const CLAIMS = [
     id: "C7-copia-no-dice-cuantas-faltan",
     tipo: "corregido",
     titulo:
-      "El botón dice qué hace y con cuántas palabras (la tanda real y de cuántas hay); no promete minutos",
+      "El botón dice qué hace y con cuántas palabras (la tanda real y de cuántas hay); la duración va aparte, en el bloque de hoy",
     porque:
       "«~2 min» y «1 min» describían la misma sesión, y «Aprender 43 palabras nuevas» abría una tanda de 5. Ahora el botón lleva la cifra de la tanda (`Aprender 5 de 43`) y desaparece la promesa de duración.",
     checks: [
@@ -223,7 +223,7 @@ export const CLAIMS = [
       {
         tipo: "presente",
         file: "@notebook",
-        expect: "Repasar \\{Math\\.min\\(REVIEW_SESSION_SIZE, reviewWordCount\\)\\}",
+        expect: "Repasar \\$\\{count\\(dose,",
       },
       {
         tipo: "ausente",
@@ -665,15 +665,10 @@ export const CLAIMS = [
     id: "C23-chips-gato-y-glifos-accesibles",
     tipo: "corregido",
     titulo:
-      "Chips recientes como lista de botones sin glifos de texto; el chip limpia lo que esconde la palabra; el gato solo con compañero activo y con el mismo manejador en clic y teclado",
+      "Sin glifos de texto ni roles que pisen botones; «Ver todas» quita el filtro que esconde palabras (los chips recientes y el gato de la portada salieron con el rediseño de 2026-12-27)",
     porque:
       "Los chips eran botones con role=listitem, tocarlos no hacía nada visible bajo un filtro, el gato se pintaba con el compañero apagado y su teclado no hacía lo mismo que el clic.",
     checks: [
-      {
-        tipo: "presente",
-        file: "@notebook",
-        expect: '<ul className="nb-recent-track">',
-      },
       {
         tipo: "ausente",
         file: "@notebook",
@@ -685,11 +680,6 @@ export const CLAIMS = [
         tipo: "presente",
         file: "@notebook",
         expect: 'setFilter\\("all"\\);',
-      },
-      {
-        tipo: "presente",
-        file: "@notebook",
-        expect: "const heroCompanion = companion\\?\\.enabled && companion\\.state \\? companion : null;",
       },
     ],
   },
@@ -1005,7 +995,7 @@ export const PHASES = [
     objetivo:
       "Que el botón principal diga qué hace y con cuántas palabras (Aprender / Repasar / Seguir leyendo) y que desaparezcan «Repaso rápido» y el bloque «Por aprender».",
     archivos: [
-      "src/client/components/Vocabulary.tsx (nb-hero-cta, título del héroe, notebook-count)",
+      "src/client/components/Vocabulary.tsx (nb-hero-cta, título del bloque de hoy)",
       "src/client/components/Vocabulary.test.ts",
     ],
     aceptacion: [

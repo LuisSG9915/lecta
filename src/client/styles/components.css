@@ -855,33 +855,6 @@ mark.saved-word[data-level="settled"] {
   }
 }
 
-/* ---------- Tarjeta de índice (repaso) ---------- */
-
-.index-card {
-  border: var(--border);
-  border-radius: var(--r-2);
-  background-color: var(--paper-raised);
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(1.65rem - 1px),
-    var(--rule) calc(1.65rem - 1px),
-    var(--rule) 1.65rem
-  );
-  padding: var(--s-5);
-  position: relative;
-}
-
-.index-card::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: var(--s-6);
-  inline-size: 1px;
-  background: var(--vermilion-bright);
-  opacity: 0.5;
-}
-
 /* ---------- Creador de Tarjetas de Cita ---------- */
 
 .quote-modal {

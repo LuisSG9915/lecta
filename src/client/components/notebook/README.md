@@ -11,12 +11,12 @@ which view to show, and passes each view the hook's result object (`view`, `lear
 
 ## Interface
 
-- [NotebookHero.tsx:NotebookHero] Cover of the Cuaderno: today's summary, progress by
-  stage, the primary button (review or learn), and a slot for the free modes.
+- [NotebookHero.tsx:NotebookHero] Today's block: how many words are due, the single
+  solid button (review or learn), and a slot for the free modes.
   [NotebookHero.tsx:NotebookTab] is `"words" | "quotes" | "activity"`.
 - [FreeModes.tsx:FreeModes] Collapsible «Más formas de practicar» grid with the free modes
   and the workshop with the cat.
-- [HerbarioPanel.tsx:HerbarioPanel] «Mi Herbario de Palabras» tab: the 30-day check-up,
+- [HerbarioPanel.tsx:HerbarioPanel] «Palabras» tab: the 30-day check-up,
   filters (`FILTERS`), ordering (`ORDERS`), export, and the word list (flat, or grouped by book
   in pages of `GROUP_PAGE`). It receives `UseHerbarioViewResult`.
 - [WordRow.tsx:WordRow] One word row. It renders the highlighted context
@@ -33,7 +33,7 @@ which view to show, and passes each view the hook's result object (`view`, `lear
   reviewed, the next due time (`formatInterval`), and the companion streak. It also
   re-exports `findEpisodicHighlightRange`, `renderHighlightedContext`,
   `getStabilitySegments` and `safeStability`.
-- [QuotesPanel.tsx:QuotesPanel] «Citas y Hallazgos» tab: saved passages with CSV export,
+- [QuotesPanel.tsx:QuotesPanel] «Citas» tab: saved passages with CSV export,
   copy, remove, and quote-card actions. [QuotesPanel.tsx:QuoteCardRequest] is the payload
   that `onQuoteCard` receives.
 

@@ -14,13 +14,11 @@ import {
 } from "../../lib/practice";
 import {
   type QueueItem,
-  MODES,
   EXERCISE_MODES,
   VERIFY_PLAN_REQUIRED,
 } from "../../lib/notebook-model";
 import { PracticeContext } from "../PracticeContext";
 import PlanNote from "../PlanNote";
-import { PracticeCompanionHeader } from "../PracticeCompanionHeader";
 import { WordScrambleGame } from "../WordScrambleGame";
 import { SentenceBuilderGame } from "../SentenceBuilderGame";
 import { speakWord } from "../../lib/speech";
@@ -28,6 +26,14 @@ import Icon from "../Icon";
 
 import type { UseReviewSessionResult } from "../../hooks/useReviewSession";
 import type { UsePracticeCompanionResult } from "../../hooks/usePracticeCompanion";
+
+// Qué se pide en los modos de «Mostrar respuesta».
+const SELF_PROMPT: Partial<Record<QueueItem["mode"], string>> = {
+  meaning: "¿Recuerdas qué significa?",
+  form: "¿Qué palabra es?",
+  cloze: "¿Qué palabra falta?",
+  clozeNew: "¿Qué palabra falta?",
+};
 
 type PracticeCardProps = {
   /** Ejercicio en curso (la cola no está vacía). */
@@ -57,13 +63,11 @@ export function PracticeCard({
     bridgeInputRef,
     bridgeResult,
     bridgeText,
-    catTap,
     checkWriteSentence,
     choiceOptions,
     cloze,
     clozeNewText,
     continueRef,
-    done,
     firstGradeRef,
     grade,
     grading,
@@ -79,7 +83,6 @@ export function PracticeCard({
     missed,
     parkCurrentWord,
     pickMeaning,
-    queueTotal,
     reveal,
     revealButtonRef,
     revealed,
@@ -106,32 +109,13 @@ export function PracticeCard({
     writePick,
     writeText,
   } = review;
-  const {
-    catPose,
-    catSpeech,
-    combo,
-    companionMode,
-    setCatPose,
-    setCatSpeech,
-    setCombo,
-    settleCatAfter,
-    updateCompanionMode,
-  } = practiceCompanion;
+  const { catSpeech, combo, setCatSpeech, setCombo } = practiceCompanion;
 
-  // Minijuegos: la racha suma al resolver (grade no la repite) y el gato
-  // vuelve a «idle» pasados 2,2 s para no celebrar en el reto siguiente.
-  const solveReaction = (speech: string, streakSpeech: (n: number) => string) => {
-    const next = combo + 1;
-    setCombo(next);
-    setCatPose(next >= 3 ? "playful_hop" : "celebrate");
-    setCatSpeech(next >= 3 ? streakSpeech(next) : speech);
-    settleCatAfter(2200);
-  };
+  // Minijuegos: la racha suma al resolver (grade no la repite).
+  const solveReaction = () => setCombo(combo + 1);
   const wrongReaction = (speech: string) => {
-    setCatPose("pet");
     setCatSpeech(speech);
     setCombo(0);
-    settleCatAfter(2200);
   };
   const isLeech = current.mode !== "match" && (current.word.card?.lapses ?? 0) >= 4;
   const activeContext = reviewContext ?? current.word.context;
@@ -161,45 +145,18 @@ export function PracticeCard({
       </p>
     ) : null;
 
-  return (
-    <div className="nb-practice">
-      <PracticeCompanionHeader
-        pose={catPose}
-        speech={catSpeech}
-        combo={combo}
-        mode={companionMode}
-        onModeChange={updateCompanionMode}
-        onAskHint={canHint && current.mode !== "write" ? askCatHint : undefined}
-        onCatTap={catTap}
-        hintBusy={hintBusy}
-        hintUsed={hintUsed}
-        progress={{
-          current: done + 1,
-          total: queueTotal,
-        }}
-        instruction={
-          current.mode === "bridge"
-            ? "Recupera la palabra exacta de tu Herbario para esta escena."
-            : current.mode === "scramble"
-              ? "Toca las fichas en orden para completar la palabra del pasaje."
-              : current.mode === "syntax"
-                ? "Ordena los fragmentos con sentido para reconstruir la frase literaria."
-                : current.mode === "match"
-                  ? "Empareja cada término con su significado correspondiente."
-                  : undefined
-        }
-      />
-      <div className="nb-practice-progress-row">
-        <span className="game-book-eco-pill">
-          {activeBookTitle
-            ? `Eco de: ${activeBookTitle}`
-            : "De tus lecturas recientes"}
-        </span>
-        <span className="nb-practice-counter meta">
-          {MODES.find((m) => m.id === current.mode)?.label ?? ""}
-        </span>
-      </div>
+  // De qué libro sale la frase. Las oraciones del catálogo no son de ninguno.
+  const source =
+    activeBookTitle && current.mode !== "context" && current.mode !== "clozeNew" ? (
+      <p className="nb-source">{activeBookTitle}</p>
+    ) : null;
+  const resolved = Boolean(answered || bridgeResult || revealed);
 
+  return (
+    <div className="nb-practice" data-mode={current.mode}>
+      {missed && catSpeech && !resolved ? (
+        <p className="nb-practice-note" role="status">{catSpeech}</p>
+      ) : null}
       {isLeech ? (
         <div className="nb-leech-banner" role="note">
           <p className="meta">
@@ -279,7 +236,7 @@ export function PracticeCard({
         </>
       ) : current.mode === "bridge" ? (
         <>
-          <div className="index-card nb-card">
+          <div className="nb-card">
             {bridgeParts ? (
               <p className="card-context nb-bridge-quote">
                 “{bridgeParts.before}
@@ -300,6 +257,7 @@ export function PracticeCard({
             ) : (
               <p className="nb-card-front">{bridgeGloss || current.word.meaning}</p>
             )}
+            {source}
             <p className="meta">
               Escribe la palabra precisa que corresponde a esta glosa.
             </p>
@@ -344,7 +302,7 @@ export function PracticeCard({
                 <p className="nb-answer-verdict">
                   {bridgeResult.correct
                     ? "Correcto"
-                    : `Incorrecto: era “${bridgeResult.expected}”`}
+                    : `La palabra era «${bridgeResult.expected}».`}
                 </p>
                 <p className="nb-card-back">
                   <strong>{current.word.form}</strong>
@@ -394,15 +352,15 @@ export function PracticeCard({
           hintBusy={hintBusy}
           onAskHint={canHint ? askCatHint : undefined}
           onSolve={(metrics) => {
-            solveReaction("¡Palabra descifrada!", (n) => `¡En racha! x${n}`);
+            solveReaction();
             void grade(
               current,
               metrics?.usedHint || hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
             );
           }}
           onWrong={() => {
-            if (tryRescue(current, "¡No pasa nada! El gato te ayuda: inténtalo en contexto.")) return;
-            wrongReaction("Casi... ¡revisa el orden de las letras!");
+            if (tryRescue(current, "No pasa nada: inténtalo en contexto.")) return;
+            wrongReaction("Casi. Revisa el orden de las letras.");
           }}
         />
       ) : current.mode === "syntax" ? (
@@ -417,20 +375,20 @@ export function PracticeCard({
           hintBusy={hintBusy}
           onAskHint={canHint ? askCatHint : undefined}
           onSolve={(metrics) => {
-            solveReaction("¡Oración ordenada!", (n) => `¡Sintaxis en racha! x${n}`);
+            solveReaction();
             void grade(
               current,
               metrics?.usedHint || hintUsed ? EXERCISE_RATING.withHint : EXERCISE_RATING.correct,
             );
           }}
           onWrong={() => {
-            if (tryRescue(current, "¡No pasa nada! Reconozcamos la palabra primero.")) return;
+            if (tryRescue(current, "No pasa nada: primero reconoce la palabra.")) return;
             wrongReaction("Revisa el orden de las palabras.");
           }}
         />
       ) : current.mode === "write" ? (
         <>
-          <div className="index-card nb-card">
+          <div className="nb-card">
             <p className="nb-card-front">
               Escribe una oración con «<strong>{current.word.form}</strong>»
             </p>
@@ -447,6 +405,7 @@ export function PracticeCard({
                 lemma={current.word.lemma ?? undefined}
               />
             ) : null}
+            {activeContext ? source : null}
           </div>
 
           <div className="write-box">
@@ -587,7 +546,7 @@ export function PracticeCard({
         </>
       ) : EXERCISE_MODES.has(current.mode) ? (
         <>
-          <div className="index-card nb-card">
+          <div className="nb-card">
             {current.mode === "choose" ? (
               <>
                 {cloze ? (
@@ -596,9 +555,10 @@ export function PracticeCard({
                     text={cloze}
                     target="_____"
                     language={current.word.language}
+                    filledWith={answered ? current.word.form : undefined}
                   />
                 ) : null}
-                <p className="meta">Toca la palabra que falta.</p>
+                {source}
                 {hintBox}
               </>
             ) : current.mode === "context" ? (
@@ -647,12 +607,16 @@ export function PracticeCard({
                     lemma={current.word.lemma ?? undefined}
                   />
                 ) : null}
+                {activeContext ? source : null}
                 <p className="meta">¿Qué acepción corresponde aquí?</p>
                 {hintBox}
               </>
             )}
           </div>
 
+          {current.mode === "choose" && !answered ? (
+            <p className="meta nb-choice-prompt">Toca la palabra que falta.</p>
+          ) : null}
           <div
             className="choice-list"
             role="group"
@@ -718,21 +682,18 @@ export function PracticeCard({
               >
                 {answered.correct
                   ? "Correcto"
-                  : `Incorrecto: era “${
+                  : `La respuesta era «${
                       current.mode === "choose"
                         ? current.word.form
                         : senseLikeAnswer != null
                           ? (senseLikeOptions[senseLikeAnswer] ?? "")
                           : ""
-                    }”`}
+                    }».`}
               </p>
               {/* Corrección con significado: sin esto, fallar el hueco
                   no enseña lo que la palabra quiere decir. */}
-              {current.mode === "choose" ? (
-                <p className="nb-card-back">
-                  <strong>{current.word.form}</strong>
-                  {current.word.meaning ? ` — ${current.word.meaning}` : ""}
-                </p>
+              {current.mode === "choose" && current.word.meaning ? (
+                <p className="nb-answer-meaning">{current.word.meaning}</p>
               ) : null}
             </div>
           ) : null}
@@ -760,7 +721,7 @@ export function PracticeCard({
         </>
       ) : (
         <>
-          <div className="index-card nb-card">
+          <div className="nb-card">
             {current.mode === "form" ? (
               <p className="nb-card-front">{current.word.meaning}</p>
             ) : current.mode === "cloze" || current.mode === "clozeNew" ? (
@@ -770,6 +731,7 @@ export function PracticeCard({
                   text={(current.mode === "clozeNew" ? clozeNewText : cloze) ?? ""}
                   target="_____"
                   language={current.word.language}
+                  filledWith={revealed ? current.word.form : undefined}
                 />
               ) : null
             ) : (
@@ -801,6 +763,8 @@ export function PracticeCard({
                 ) : null}
               </>
             )}
+            {current.mode === "form" || (current.mode === "meaning" && !activeContext) ? null : source}
+            {revealed ? null : <p className="meta">{SELF_PROMPT[current.mode] }</p>}
             {hintBox}
 
             {revealed ? (
@@ -889,7 +853,7 @@ export function PracticeCard({
         </>
       )}
 
-      {current.mode !== "match" && !isLeech ? (
+      {current.mode !== "match" && !isLeech && !resolved ? (
         <div className="nb-card-retire">
           <button
             type="button"

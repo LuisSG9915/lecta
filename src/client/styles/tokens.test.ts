@@ -523,6 +523,6 @@ describe("Herbario: cabecera y botones a 360 px", () => {
   });
 
   it("«Escuchar repasos» alinea el icono con el texto", () => {
-    expect(notebook).toMatch(/\.nb-hero-btn-audio\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/);
+    expect(notebook).toMatch(/\.nb-hero-link\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/);
   });
 });
