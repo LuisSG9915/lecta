@@ -188,7 +188,7 @@ describe("Journey (Camino)", () => {
       });
     const back = container?.querySelector<HTMLButtonElement>("button[aria-label='Volver a Camino']");
     if (back) await press(back);
-    const target = [...(container?.querySelectorAll<HTMLButtonElement>(".journey-row") ?? [])].find(
+    const target = [...(container?.querySelectorAll<HTMLButtonElement>(".page-row") ?? [])].find(
       (btn) => btn.firstChild?.textContent === label,
     );
     expect(target, `No se encontró la fila «${label}»`).toBeTruthy();
@@ -236,7 +236,7 @@ describe("Journey (Camino)", () => {
     // La misma palabra repasada dos veces cuenta una.
     expect(text()).toContain("Leíste 9 min en 1 día y repasaste 2 palabras.");
     expect(text()).toContain("Escudo de Ronroneo");
-    expect([...container!.querySelectorAll(".journey-row")].map((b) => b.textContent)).toEqual([
+    expect([...container!.querySelectorAll(".page-row")].map((b) => b.textContent)).toEqual([
       "Ritmo del mes",
       "Vocabulario",
       "Libros terminados",

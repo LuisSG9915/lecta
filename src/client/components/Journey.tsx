@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useModalBehavior } from "../lib/modal";
 import Dialog from "./Dialog";
 import { defaultLevelTheta, inputsForCoverage, levelThetaOf } from "../lib/coverage";
@@ -57,7 +57,7 @@ const ExlibrisModal = lazy(() => import("./ExlibrisModal"));
 const BookColophonSheet = lazy(() => import("./reader/BookColophonSheet"));
 import PlanNote from "./PlanNote";
 import { Companion } from "./Companion";
-import { useCloseOnBack } from "../hooks/useCloseOnBack";
+import { detailRowId, useDetailView } from "../hooks/useDetailView";
 import { useUserPlan } from "../lib/account-plan";
 import {
   activeDayKeysFromIntervals,
@@ -199,11 +199,13 @@ export default function Journey({
   // Free con plan conocido: una sola nota de Lecta+ agrupa coach, plan y predicción.
   const isFreePlan = useUserPlan()?.plan === "free";
 
-  const [activeTab, setActiveTab] = useState<JourneyView>("today");
-  // Portada: dónde estaba el desplazamiento al abrir un detalle, para volver ahí.
-  const homeScroll = useRef(0);
-  const lastDetail = useRef<JourneyDetail | null>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
+  const {
+    view,
+    open: openDetail,
+    back: closeDetail,
+    backRef,
+  } = useDetailView<JourneyDetail>("journey", { scroller: isPage ? undefined : ref });
+  const activeTab: JourneyView = view ?? "today";
 
   const [loading, setLoading] = useState(true);
   const [loadIssue, setLoadIssue] = useState(false);
@@ -229,26 +231,6 @@ export default function Journey({
 
   const companion = useCompanionSafe();
   const companionEnabled = Boolean(companion?.enabled && companion?.state);
-
-  const openDetail = (view: JourneyDetail) => {
-    homeScroll.current = isPage ? window.scrollY : (ref.current?.scrollTop ?? 0);
-    setActiveTab(view);
-  };
-  const backToHome = () => setActiveTab("today");
-  useCloseOnBack(activeTab !== "today", backToHome);
-  useLayoutEffect(() => {
-    if (activeTab === "today" && !lastDetail.current) return;
-    const top = activeTab === "today" ? homeScroll.current : 0;
-    if (isPage) window.scrollTo(0, top);
-    else if (ref.current) ref.current.scrollTop = top;
-    if (activeTab === "today") {
-      document.getElementById(`journey-row-${lastDetail.current}`)?.focus({ preventScroll: true });
-      lastDetail.current = null;
-    } else {
-      lastDetail.current = activeTab;
-      backRef.current?.focus({ preventScroll: true });
-    }
-  }, [activeTab, isPage]);
 
   const retryLoad = () => {
     setLoadIssue(false);
@@ -740,8 +722,8 @@ export default function Journey({
           <button
             ref={backRef}
             type="button"
-            className="btn--quiet journey-back"
-            onClick={backToHome}
+            className="btn--quiet page-back"
+            onClick={closeDetail}
             aria-label="Volver a Camino"
           >
             <Icon name="back" size={18} /> Camino
@@ -749,7 +731,7 @@ export default function Journey({
         ) : !isPage ? (
           <button
             type="button"
-            className="btn--quiet journey-back"
+            className="btn--quiet page-back"
             onClick={onClose}
             aria-label="Cerrar camino"
             data-autofocus
@@ -909,20 +891,20 @@ export default function Journey({
                   ) : null}
                 </section>
 
-                <nav className="journey-rows" aria-label="Más de Camino">
+                <nav className="page-rows" aria-label="Más de Camino">
                   {(Object.keys(DETAIL_TITLES) as JourneyDetail[])
                     .filter((view) => view !== "companion" || companionEnabled)
                     .map((view) => (
                       <button
                         key={view}
-                        id={`journey-row-${view}`}
+                        id={detailRowId("journey", view)}
                         type="button"
-                        className="journey-row"
+                        className="page-row"
                         onClick={() => openDetail(view)}
                       >
                         {DETAIL_TITLES[view]}
                         {view === "companion" && unreadLettersCount > 0 ? (
-                          <span className="meta journey-row-note">
+                          <span className="meta page-row-note">
                             {unreadLettersCount === 1
                               ? "1 carta nueva"
                               : `${unreadLettersCount} cartas nuevas`}

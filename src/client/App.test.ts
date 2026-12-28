@@ -777,25 +777,22 @@ describe("App · navegación principal (Fase 2)", () => {
     await flush();
     expect(host.querySelector(".account-page")).toBeTruthy();
 
-    const idBeforeJourney =
+    const idBeforeDetail =
       (history.state as { lecta?: number } | null)?.lecta ?? 0;
 
-    // Abrir Journey desde la fila de recorrido en Perfil
-    const journeyRow = host.querySelector<HTMLButtonElement>(".account-journey-row");
-    expect(journeyRow).toBeTruthy();
-    await act(async () => journeyRow!.click());
+    // Abrir un detalle de Tú y cerrarlo con «atrás»
+    await act(async () => host.querySelector<HTMLButtonElement>("#account-row-cat")!.click());
     await flush();
-
-    // Cerrar Journey con atrás
+    expect(host.querySelector(".account-page-title")?.textContent).toBe("Tu gato");
     act(() => {
       const cur = history.state as { s?: string } | null;
-      history.replaceState({ lecta: idBeforeJourney, s: cur?.s }, "");
+      history.replaceState({ lecta: idBeforeDetail, s: cur?.s }, "");
       window.dispatchEvent(new Event("popstate"));
     });
     await flush();
 
-    // Perfil sigue visible
-    expect(host.querySelector(".account-page")).toBeTruthy();
+    // «Atrás» cierra el detalle, no la página
+    expect(host.querySelector(".account-page-title")?.textContent).toBe("Tú");
     expect(accountBtn?.getAttribute("aria-current")).toBe("page");
   });
 
@@ -853,6 +850,7 @@ describe("App · navegación principal (Fase 2)", () => {
     await act(async () => accountBtn!.click());
     await flush();
 
+    await act(async () => host.querySelector<HTMLButtonElement>("#account-row-cat")!.click());
     const customizeBtn = host.querySelector<HTMLButtonElement>(".account-companion-customize-btn");
     expect(customizeBtn).toBeTruthy();
 

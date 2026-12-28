@@ -811,11 +811,11 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
   orden, ritmo de repaso y exportar).
 - **Explora**: una sola etiqueta de mood por libro (`tags.slice(0, 1)`) + la
   píldora de afinidad; los selectores de estrategia llevan `aria-pressed`.
-- **Tú** (`Account.tsx`): todo el contenido en tarjetas `.account-card`
-  uniformes (cuenta/sesión, sincronización, nivel, IA+diccionario,
-  lectura+vocabulario, compañero, Kindle). IA y diccionario viven en UNA sola
-  tarjeta — no volver a duplicar sus controles en «Avanzado». Privacidad,
-  diagnóstico, respaldo y resync van dentro del `<details>` «Avanzado».
+- **Tú** (`Account.tsx`): portada con nombre, correo, plan en una línea y seis filas; ningún ajuste desplegado.
+  Cada fila abre un detalle con `useDetailView` (`src/client/hooks/useDetailView.ts`, el mismo que usa Camino: foco,
+  desplazamiento y «atrás»). El Carné vive en el detalle `plan`: `lecta:open-carne` y `?carne=` abren ahí
+  (`initialView`), y `app:carne-open` cuenta solo cuando se abre ese detalle. IA y diccionario viven en UNA sola
+  vista — no volver a duplicar sus controles.
 - **Tu Kindle es vista previa local** (`KindleAppearancePanel.tsx`): ya no hay
   iframe ni 7 selects; renderiza `KINDLE_PREVIEW_SAMPLE` al instante con los
   mapas compartidos de `src/shared/kindle-prefs.ts` (familia, tamaño,

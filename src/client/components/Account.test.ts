@@ -102,56 +102,102 @@ afterEach(() => {
 
 const render = (node: Parameters<Root["render"]>[0]) => act(() => root.render(node));
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+const row = (view: string) => host.querySelector<HTMLButtonElement>(`#account-row-${view}`);
+const openRow = async (view: string) => {
+  await act(async () => host.querySelector<HTMLButtonElement>("button[aria-label='Volver a Tú']")?.click());
+  expect(row(view), `No se encontró la fila «${view}»`).toBeTruthy();
+  await act(async () => row(view)!.click());
+  await flush();
+};
+const signedIn = (name = "Ana") =>
+  vi.mocked(authClient.useSession).mockReturnValue({
+    data: { user: { id: "u_123", email: "lector@lecta.app", name }, session: { id: "s_123" } },
+    isPending: false,
+  } as never);
 
 describe("Account componente Tú y Login", () => {
-  it("renderiza la vista «Tú» en 2 capas con 3 cajones plegados por defecto", async () => {
-    const onOpenJourney = vi.fn();
+  it("sin sesión: la portada invita a entrar y lista los ajustes sin desplegar ninguno", async () => {
+    render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+    await flush();
+
+    expect(host.querySelector(".account-page-title")?.textContent).toBe("Tú");
+    const accountCard = host.querySelector('section[aria-label="Tu cuenta"]');
+    expect(accountCard?.textContent).toContain("Sincronización en la nube");
+    expect(accountCard?.querySelector("button")?.textContent).toBe("Iniciar sesión o crear cuenta");
+    expect([...host.querySelectorAll(".page-row-text")].map((el) => el.firstChild?.textContent)).toEqual([
+      "Lectura y apariencia",
+      "Tu Kindle",
+      "Tu gato",
+      "Diccionarios y uso de IA",
+      "Avisos y correos",
+      "Cuenta, respaldo y datos",
+    ]);
+    expect(host.querySelector('[role="switch"], select, input')).toBeNull();
+    expect(host.textContent).toContain("Todo queda en este dispositivo.");
+  });
+
+  it("cada fila abre su detalle y volver devuelve el foco a ella", async () => {
+    render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+    await flush();
+    for (const [view, title, content] of [
+      ["reading", "Lectura y apariencia", "Lengua materna"],
+      ["cat", "Tu gato", "El gato del Herbario"],
+      ["ai", "Diccionarios y uso de IA", "Usar IA para definir y corregir"],
+      ["emails", "Avisos y correos", "Recibir resumen semanal"],
+      ["account", "Cuenta, respaldo y datos", "Copia de tus datos"],
+    ]) {
+      await openRow(view);
+      expect(host.querySelector(".account-page-title")?.textContent).toBe(title);
+      expect(host.textContent).toContain(content);
+      expect(host.querySelector(".page-rows")).toBeNull();
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>("button[aria-label='Volver a Tú']")!.click(),
+      );
+      expect(document.activeElement?.id).toBe(`account-row-${view}`);
+    }
+  });
+
+  it.each([
+    [{ plan: "founder_lifetime" }, "Lecta+ para siempre"],
+    [{ plan: "free" }, "Plan Gratis · Ver Lecta+"],
+    [{ plan: "lecta_plus", expiresAt: new Date(2027, 2, 14).getTime() }, "Lecta+ hasta el 14 de marzo"],
+    [{ plan: "lecta_plus", trialEndsAt: new Date(2027, 2, 14).getTime() }, "Prueba de Lecta+ hasta el 14 de marzo"],
+    [
+      { plan: "lecta_plus", pastDue: true, expiresAt: new Date(2027, 2, 14).getTime() },
+      "Lecta+ · No pudimos renovar tu pago",
+    ],
+  ])("la cabecera dice el plan en una línea y lleva al Carné: %o", async (plan, line) => {
+    mockUserPlan = { starterCoat: null, expiresAt: null, ...plan } as never;
+    signedIn();
+    render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+    await flush();
+    expect(host.querySelector(".account-who")?.textContent).toBe(`Analector@lecta.app${line}`);
+    expect(host.querySelector(".reader-card")).toBeNull();
+    await openRow("plan");
+    expect(host.querySelector(".reader-card")).toBeTruthy();
+  });
+
+  it("no repite el correo cuando el nombre es el que inventó el registro", async () => {
+    signedIn("lector");
+    render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
+    await flush();
+    expect(host.querySelector(".account-who")?.textContent).toBe("lector@lecta.app");
+  });
+
+  it("initialView abre directamente el plan", async () => {
+    mockUserPlan = { plan: "free", starterCoat: null, expiresAt: null };
+    signedIn();
     render(
       h(Account, {
         presentation: "page",
         onClose: vi.fn(),
         onOpenCalibration: vi.fn(),
-        onOpenJourney,
+        initialView: "plan",
       }),
     );
     await flush();
-
-    expect(host.querySelector(".account-page")).toBeTruthy();
-    expect(host.querySelector(".account-page-title")?.textContent).toBe("Tú");
-
-    // Capa 1 (primer plano): Camino, cuenta sin sesión y Tu Kindle
-    const primaryLayer = host.querySelector('[data-layer="primary"]');
-    expect(primaryLayer).toBeTruthy();
-    expect(primaryLayer?.querySelector(".account-journey-btn")).toBeTruthy();
-    const accountCard = primaryLayer?.querySelector('section[aria-label="Tu cuenta"]');
-    expect(accountCard).toBeTruthy();
-    expect(accountCard?.textContent).toContain("Sincronización en la nube");
-    expect(accountCard?.querySelector("button")?.textContent).toBe("Iniciar sesión o crear cuenta");
-    expect(primaryLayer?.querySelector('section[aria-label="Tu Kindle y otros lectores de tinta"]')).toBeTruthy();
-
-    // No hay campos de contraseña abiertos en la vista principal
-    expect(host.querySelector('input[type="password"]')).toBeNull();
-
-    // Capa 2 (cajón plegable): 3 pliegues cerrados por defecto
-    const foldsLayer = host.querySelector('[data-layer="folds"]');
-    expect(foldsLayer).toBeTruthy();
-    const folds = Array.from(foldsLayer?.querySelectorAll("details.account-fold") ?? []);
-    expect(folds.length).toBe(3);
-    folds.forEach((f) => expect(f.hasAttribute("open")).toBe(false));
-    expect(folds.map((f) => f.querySelector("summary")?.textContent?.trim())).toEqual([
-      "Lectura y apariencia",
-      "Correos y avisos",
-      "Cuenta, respaldos y datos",
-    ]);
-
-    // Contenido sigue presente dentro de sus tarjetas
-    expect(host.textContent).toContain("Lectura y vocabulario");
-    expect(host.textContent).toContain("Lengua materna");
-    expect(host.textContent).toContain("Tu nivel y calibración");
-    expect(host.textContent).toContain("Meta semanal de lectura");
-    expect(host.textContent).toContain("Inteligencia artificial y diccionario");
-    expect(host.textContent).toContain("Tu gato");
-    expect(host.textContent).toContain("El gato del Herbario");
+    expect(host.querySelector(".account-page-title")?.textContent).toBe("Tu plan");
+    expect(host.querySelector(".reader-card")).toBeTruthy();
   });
 
   it("el nivel de Cuenta sale del umbral de la evidencia, no de θ guardado en el dispositivo", async () => {
@@ -170,6 +216,7 @@ describe("Account componente Tú y Login", () => {
       render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
       await flush();
       await flush();
+      await openRow("reading");
       expect(host.textContent).toContain("Nivel estimado: amplio");
     } finally {
       localStorage.removeItem("lecta:user_language_profile:v1");
@@ -291,7 +338,8 @@ describe("Account componente Tú y Login", () => {
     );
     await flush();
 
-    const accountCard = host.querySelector('section[aria-label="Tu cuenta"]');
+    await openRow("account");
+      const accountCard = host.querySelector('section[aria-label="Tu cuenta"]');
     expect(accountCard).toBeTruthy();
     expect(accountCard?.querySelector(".account-card-email")?.textContent).toBe("lector@lecta.app");
     expect(accountCard?.textContent).toContain("Cerrar sesión");
@@ -321,6 +369,7 @@ describe("Account componente Tú y Login", () => {
       render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
       await flush();
       await flush();
+      await openRow("emails");
       const toggle = host.querySelector('[role="switch"][aria-label="Recibir el correo de regreso"]');
       expect(toggle).toBeTruthy();
       expect(toggle?.getAttribute("aria-checked")).toBe("false");
@@ -366,14 +415,16 @@ describe("Account componente Tú y Login", () => {
     );
     await flush();
 
-    // Tarjeta Kindle dedicada con la ruta corta del e-reader
+    await openRow("kindle");
+      // Tarjeta Kindle dedicada con la ruta corta del e-reader
     const kindleCard = host.querySelector(
       'section[aria-label="Tu Kindle y otros lectores de tinta"]',
     );
     expect(kindleCard).toBeTruthy();
     expect(kindleCard?.textContent).toContain("/k");
 
-    // Tarjeta de Nivel y Calibración: un renglón por idioma con su
+    await openRow("reading");
+      // Tarjeta de Nivel y Calibración: un renglón por idioma con su
     // estado real — sin calibrar ofrece «Calibrar», nunca un
     // porcentaje ni el mensaje viejo de «Aún sin medición».
     const levelCard = host.querySelector(".account-card--level");
@@ -422,7 +473,8 @@ describe("Account componente Tú y Login", () => {
     );
     await flush();
 
-    const connectKindleBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
+    await openRow("kindle");
+      const connectKindleBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
       (b) => b.textContent?.includes("Conectar mi Kindle"),
     );
     expect(connectKindleBtn).toBeTruthy();
@@ -452,9 +504,8 @@ describe("Account componente Tú y Login", () => {
         }),
       );
       await flush();
-      expect(
-        host.querySelector('section[aria-label="Tu Kindle y otros lectores de tinta"]'),
-      ).toBeNull();
+      expect(row("kindle")).toBeNull();
+      expect(row("cat")).toBeTruthy();
       const connectKindleBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
         (b) => b.textContent?.includes("Conectar mi Kindle"),
       );
@@ -474,7 +525,8 @@ describe("Account componente Tú y Login", () => {
     );
     await flush();
 
-    const restoreBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+    await openRow("account");
+      const restoreBtn = Array.from(host.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Restaurar respaldo (JSON)"),
     );
     expect(restoreBtn).toBeTruthy();
@@ -495,7 +547,8 @@ describe("Account componente Tú y Login", () => {
     );
     await flush();
 
-    const diagBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+    await openRow("account");
+      const diagBtn = Array.from(host.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Centro de diagnóstico"),
     );
     expect(diagBtn).toBeTruthy();
@@ -520,29 +573,9 @@ describe("Account componente Tú y Login", () => {
     expect(host.querySelector('[aria-label="Acerca de y Diagnóstico"]')).toBeTruthy();
   });
 
-  it("con sesión iniciada eleva Carné y Kindle sobre los cajones y abre Cuenta automáticamente ante error o resetToken", async () => {
+  it("un error al cambiar la contraseña se avisa sin cerrar el detalle ni el formulario", async () => {
     mockUserPlan = { plan: "free", starterCoat: null, expiresAt: null };
-    vi.mocked(authClient.useSession).mockReturnValue({
-      data: {
-        user: {
-          id: "u_123",
-          email: "lector@lecta.app",
-          name: "Lector",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          emailVerified: true,
-        },
-        session: {
-          id: "s_123",
-          userId: "u_123",
-          token: "tok",
-          expiresAt: new Date(),
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      },
-      isPending: false,
-    } as never);
+    signedIn();
     vi.mocked(authClient.changePassword).mockResolvedValueOnce({
       error: { message: "Invalid password" },
     } as never);
@@ -561,49 +594,21 @@ describe("Account componente Tú y Login", () => {
           presentation: "page",
           onClose: vi.fn(),
           onOpenCalibration: vi.fn(),
-          onOpenJourney: vi.fn(),
         }),
       );
       await flush();
       await flush();
 
-      const primary = host.querySelector('[data-layer="primary"]');
-      const drawer = host.querySelector('[data-layer="folds"]');
-      const journeyRow = primary?.querySelector(".account-journey-row");
-      const readerCard = primary?.querySelector(".reader-card");
-      const kindleCard = primary?.querySelector(
-        'section[aria-label="Tu Kindle y otros lectores de tinta"]',
-      );
-
-      expect(primary).toBeTruthy();
-      expect(drawer).toBeTruthy();
-      expect(journeyRow).toBeTruthy();
-      expect(readerCard).toBeTruthy();
-      expect(kindleCard).toBeTruthy();
-      expect(
-        journeyRow!.compareDocumentPosition(readerCard!) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(
-        readerCard!.compareDocumentPosition(kindleCard!) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(
-        primary!.compareDocumentPosition(drawer!) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-
-      const accountFold = host.querySelector<HTMLDetailsElement>('details.account-fold[data-fold="account"]');
-      expect(accountFold?.hasAttribute("open")).toBe(false);
-
-      // Abrir cambio de contraseña y provocar error -> el pliegue permanece abierto con alerta visible
-      const changeBtn = Array.from(accountFold?.querySelectorAll("button") ?? []).find((b) =>
+      await openRow("account");
+      const changeBtn = Array.from(host.querySelectorAll("button")).find((b) =>
         b.textContent?.includes("Cambiar contraseña"),
       );
       expect(changeBtn).toBeTruthy();
       await act(async () => changeBtn!.click());
       await flush();
-      expect(accountFold?.hasAttribute("open")).toBe(true);
 
-      const curInput = accountFold?.querySelector<HTMLInputElement>("#current-password");
-      const newInput = accountFold?.querySelector<HTMLInputElement>("#new-password");
+      const curInput = host.querySelector<HTMLInputElement>("#current-password");
+      const newInput = host.querySelector<HTMLInputElement>("#new-password");
       expect(curInput).toBeTruthy();
       expect(newInput).toBeTruthy();
       await act(async () => {
@@ -612,27 +617,13 @@ describe("Account componente Tú y Login", () => {
         newInput!.value = "newpass123";
         newInput!.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      const form = accountFold?.querySelector("form");
+      const form = host.querySelector("form");
       await act(async () => {
         form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
       await flush();
-      expect(accountFold?.hasAttribute("open")).toBe(true);
       expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
-
-      // Con resetToken el pliegue también se abre automáticamente aunque el estado previo no estaba forzado
-      render(
-        h(Account, {
-          presentation: "page",
-          onClose: vi.fn(),
-          onOpenCalibration: vi.fn(),
-          resetToken: "tok_reset",
-        }),
-      );
-      await flush();
-      expect(
-        host.querySelector('details.account-fold[data-fold="account"]')?.hasAttribute("open"),
-      ).toBe(true);
+      expect(host.querySelector("#current-password")).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -666,6 +657,7 @@ describe("Account componente Tú y Login", () => {
       mockUserPlan = null;
       render(h(Account, { presentation: "page", onClose: vi.fn(), onOpenCalibration: vi.fn() }));
       await flush();
+      await openRow("kindle");
       expect(host.querySelector(".kindle-prefs-controls")).toBeNull();
       expect(
         fetchMock.mock.calls.some(([url]) => String(url).includes("/api/kindle/prefs")),
