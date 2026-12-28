@@ -331,6 +331,7 @@ export default function App() {
   const retrofilledCoversRef = useRef<Set<string>>(new Set());
   const [showVocabulary, setShowVocabulary] = useState(false);
   const [showJourney, setShowJourney] = useState(false);
+  const [journeyVisit, setJourneyVisit] = useState(0);
   const [showAccount, setShowAccount] = useState(
     Boolean(authLink.token || authLink.urlError || authLink.deleted || authLink.carne),
   );
@@ -842,10 +843,14 @@ export default function App() {
       setHasVisitedVocab(true);
     }
     if (dest === activeNav) {
+      // Tocar «Camino» dentro de un detalle vuelve a la portada de Camino.
+      if (dest === "journey") setJourneyVisit((n) => n + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     scrollPositions.current[activeNav] = window.scrollY;
+    journeyRelease.current?.release();
+    journeyRelease.current = null;
 
     startSafeViewTransition(() => {
       startTransition(() => {
@@ -909,6 +914,12 @@ export default function App() {
   };
 
   const openJourneyFrom = (origin: "shelf" | "vocab" | "account") => {
+    // Desde la estantería Camino es un destino más de la barra. Desde otro
+    // destino, o sobre un libro, lleva su propia capa y «atrás» vuelve ahí.
+    if (!book && !panelRelease.current) {
+      navigateTo("journey");
+      return;
+    }
     journeyOrigin.current = origin;
     if (!journeyRelease.current) {
       journeyRelease.current = pushOverlay(() => {
@@ -2502,6 +2513,16 @@ export default function App() {
       ? lastReadBook
       : null;
 
+  const openBookFromJourney = (hash: string) => {
+    closeJourney();
+    const item = library.find((entry) => entry.hash === hash);
+    if (item) openShelfItem(item);
+  };
+  const openVocabFromJourney = () => {
+    closeJourney();
+    navigateTo("vocab");
+  };
+
   const resumeMiniReader = () => {
     if (!miniReaderBook) return;
     if (miniReaderBook.file) {
@@ -2922,7 +2943,20 @@ export default function App() {
                 </Activity>
               ) : null}
 
-              {showAccount ? (
+              {activeNav === "journey" ? (
+                <Suspense fallback={<LoadingScreen label="Abriendo tu camino…" />}>
+                  <Journey
+                    key={`${sessionUserId ?? "anon"}:${journeyVisit}`}
+                    presentation="page"
+                    onClose={() => navigateTo("shelf")}
+                    books={library}
+                    onOpenBook={openBookFromJourney}
+                    onOpenVocab={openVocabFromJourney}
+                  />
+                </Suspense>
+              ) : null}
+
+              {activeNav === "account" ? (
                 <Suspense fallback={null}>
                   <Account
                     key={sessionUserId ?? "anon"}
@@ -3042,21 +3076,14 @@ export default function App() {
         onDismissError={() => setError("")}
       />
 
-      {showJourney ? (
-        <Suspense fallback={<LoadingScreen label="Abriendo tu recorrido…" />}>
+      {book && showJourney ? (
+        <Suspense fallback={<LoadingScreen label="Abriendo tu camino…" />}>
           <Journey
             key={sessionUserId ?? "anon"}
             onClose={closeJourney}
             books={library}
-            onOpenBook={(hash) => {
-              closeJourney();
-              const item = library.find((entry) => entry.hash === hash);
-              if (item) openShelfItem(item);
-            }}
-            onOpenVocab={() => {
-              closeJourney();
-              navigateTo("vocab");
-            }}
+            onOpenBook={openBookFromJourney}
+            onOpenVocab={openVocabFromJourney}
           />
         </Suspense>
       ) : null}

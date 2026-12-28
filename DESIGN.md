@@ -242,7 +242,7 @@ a `--s-9` (0.25rem a 6rem).
 - **Móvil:** navegación fija abajo (52 px de alto más el área segura), una
   columna, secciones largas plegadas.
 - **Escritorio (≥ 64rem):** la navegación pasa a un riel lateral de 5rem; las
-  vistas densas crecen a 2 columnas (Tu recorrido hasta ~72rem) y las
+  vistas densas crecen a 2 columnas y las
   secciones plegables van siempre abiertas.
 - **Lector:** la posición vive en el scroll del documento; medida de 65ch; un
   solo dock inferior.
@@ -357,6 +357,12 @@ orden, idioma, libro, ritmo y exportar viven tras un solo botón «Filtros».
 La sesión ocupa toda la pantalla: salida, avance y pista arriba; la frase del libro
 al centro con el hueco subrayado; las opciones abajo. Al responder, la palabra
 ocupa el hueco en salvia. Sin gato ni racha mientras se repasa.
+
+### Camino
+Página abierta con la barra siempre a la vista: lo de hoy con su línea de avance, los
+siete días, dos cifras grandes en una fila y la semana contada en una frase. El resto
+(ritmo, vocabulario, libros, gato) son filas con filete que abren su detalle. Una
+cuenta sin nada que contar ve una invitación, nunca ceros.
 
 ### Marcas de lectura
 Pasajes guardados como lavado translúcido (bermellón, ámbar, salvia, azul);

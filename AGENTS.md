@@ -800,12 +800,11 @@ decisiones de producto las tomó Luis; esto documenta las invariantes técnicas.
 - **Breakpoint de escritorio: `64rem`.** El mini-reproductor «Continuar leyendo»
   es un ítem compacto del riel lateral (`AppNav.tsx`) en ≥64rem; la píldora
   flotante solo existe en móvil.
-- **Tu recorrido en Bento** (`Journey.tsx` + `game.css`): a ≥64rem el contenedor
-  crece a ~72rem en 2 columnas (compañero + rango a la izquierda, Sendero de
-  Tinta ocupando la derecha en altura). **El orden del DOM no cambia**: móvil y
-  lectores de pantalla siguen viendo una sola columna lógica. El Sendero usa
-  trazo fino (`stroke-dasharray` ~2px) y etiquetas de hasta 2 líneas sin
-  truncar. El mapa de tinta de 28 días usa celdas compactas.
+- **Camino es una página** (`Journey.tsx`, `presentation="page"`, dentro de `app-main`): portada corta
+  (Hoy, Esta semana, dos cifras, Tu semana) y filas que abren un detalle con su propia capa de «atrás»
+  (`useCloseOnBack`). La hoja (`presentation="overlay"`) solo queda sobre un libro abierto. Un día con
+  lectura lleva borde de acento y, si cumplió la meta diaria guardada (sin meta guardada, un minuto), relleno. Tocar «Camino» en la barra dentro
+  de un detalle vuelve a la portada.
 - **Cuaderno**: los cofres pendientes van en una fila de tarjetas compactas
   tintadas (`GamePanel.tsx`). La barra del Herbario es una sola (`.nb-tools` en
   `notebook.css`) con un solo botón «Filtros» (estado, idioma, libro,

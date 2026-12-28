@@ -812,9 +812,12 @@ describe("App · navegación principal (Fase 2)", () => {
     await flush();
     await flush();
 
-    expect(host.querySelector(".journey-sheet")).toBeTruthy();
+    // Es una página: la barra de navegación sigue a la vista.
+    expect(host.querySelector(".journey-page")).toBeTruthy();
+    expect(host.querySelector(".journey-sheet")).toBeNull();
+    expect(journeyBtn?.getAttribute("aria-current")).toBe("page");
 
-    const companionTab = host.querySelector<HTMLButtonElement>("#journey-tab-companion");
+    const companionTab = host.querySelector<HTMLButtonElement>(".journey-empty-cat");
     expect(companionTab).toBeTruthy();
     await act(async () => companionTab!.click());
     await flush();
